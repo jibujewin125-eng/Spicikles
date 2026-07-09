@@ -1,0 +1,81 @@
+'use client';
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Leaf, Mail, Phone, MapPin } from "lucide-react";
+
+export function Footer() {
+  const year = new Date().getFullYear();
+  const pathname = usePathname();
+  const locale = "en";
+
+  return (
+    <footer className="relative mt-auto border-t border-border bg-card">
+      <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-primary/5 to-transparent opacity-30" />
+      <div className="relative max-w-7xl mx-auto px-6 py-16">
+        <div className="grid md:grid-cols-4 gap-10">
+          <div className="md:col-span-1">
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[var(--cardamom)] to-[var(--primary-hover)] flex items-center justify-center shadow-sm">
+                <Leaf size={20} className="text-white" />
+              </div>
+              <span className="text-lg font-bold text-foreground">I Spice</span>
+            </div>
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
+              Built for the spice ecosystem. From farm to market, simplified.
+            </p>
+            <div className="flex gap-2 mt-6">
+              {["G", "X", "F", "In"].map((s, i) => (
+                <a key={i} href="#" className="w-8 h-8 rounded-full bg-muted/30 border border-border flex items-center justify-center text-xs font-semibold text-muted-foreground hover:text-primary hover:border-primary transition-all">
+                  {s}
+                </a>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Platform</h4>
+            <ul className="space-y-2.5">
+              {[{ label: "Home", href: `/${locale}` }, { label: "Features", href: `/${locale}/features` }, { label: "Pricing", href: `/${locale}/pricing` }, { label: "Contact", href: `/${locale}/contact` }].map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">{item.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">For Farmers</h4>
+            <ul className="space-y-2.5">
+              {[{ label: "Dashboard", href: `/${locale}/dashboard` }, { label: "Calendar", href: `/${locale}/calendar` }, { label: "Profit Calculator", href: `/${locale}/calculator` }].map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">{item.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Connect</h4>
+            <ul className="space-y-2.5">
+              <li className="text-sm text-muted-foreground flex items-center gap-2">
+                <Mail size={14} className="text-primary" /> hello@ispice.in
+              </li>
+              <li className="text-sm text-muted-foreground flex items-center gap-2">
+                <Phone size={14} className="text-primary" /> +91 999 555 4321
+              </li>
+              <li className="text-sm text-muted-foreground flex items-center gap-2">
+                <MapPin size={14} className="text-primary" /> Kochi, Kerala, India
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-12 pt-8 border-t border-border text-center">
+          <p className="text-sm text-muted-foreground">
+            &copy; {year} I Spice. Built for Kerala&apos;s farmers &amp; traders.
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+}

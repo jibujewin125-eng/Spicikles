@@ -1,0 +1,179 @@
+{
+  "app": {
+    "name": "I Spice",
+    "tagline": "Kerala Spice Market Platform"
+  },
+  "auth": {
+    "home": "Home",
+    "features": "Features",
+    "pricing": "Pricing",
+    "contact": "Contact",
+    "dashboard": "Dashboard",
+    "admin": "Admin",
+    "logout": "Logout",
+    "login": "Login",
+    "register": "Register",
+    "email": "Email",
+    "password": "Password",
+    "role": "I am a",
+    "farmer": "Spice Farmer",
+    "trader": "Certified Trader",
+    "loginTitle": "Welcome Back",
+    "registerTitle": "Join I Spice",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?"
+  },
+  "rates": {
+    "title": "Live Market Rates",
+    "loading": "Loading rates...",
+    "lastUpdated": "Last updated",
+    "indicative": "Indicative",
+    "source": "Source: Government Market Data",
+    "noData": "No market data available",
+    "cardamom": "Cardamom",
+    "black_pepper": "Black Pepper",
+    "nutmeg": "Nutmeg",
+    "turmeric": "Turmeric",
+    "perKg": "/kg"
+  },
+  "profit": {
+    "title": "Max Profit Calculator",
+    "subtitle": "Calculate your estimated profit based on current market rates",
+    "commodity": "Commodity",
+    "quantity": "Quantity (kg)",
+    "spiceType": "Spice Type",
+    "yieldQty": "Yield Quantity (kg)",
+    "location": "Your Location",
+    "sellWindow": "Preferred Sell Window",
+    "today": "Today",
+    "thisWeek": "This Week",
+    "flexible": "Flexible",
+    "calculate": "Calculate Best Price",
+    "results": "Top Traders for You",
+    "trader": "Trader",
+    "distance": "Distance",
+    "bidPrice": "Bid Price",
+    "transportCost": "Transport Cost (₹/kg/km)",
+    "netProfit": "Net Profit",
+    "pickRate": "Pick Rate",
+    "trendAdvice": "Market Advice",
+    "tokensRemaining": "tokens remaining",
+    "noResults": "No traders found in your area",
+    "cardamom": "Cardamom",
+    "black_pepper": "Black Pepper",
+    "nutmeg": "Nutmeg",
+    "turmeric": "Turmeric",
+    "useCurrentLocation": "Use current location",
+    "this_week": "This Week",
+    "calculating": "Calculating...",
+    "marketPrice": "Market Price (₹/kg)",
+    "totalRevenue": "Total Revenue",
+    "totalCost": "Total Cost",
+    "margin": "Profit Margin"
+  },
+  "map": {
+    "title": "Nearby Traders",
+    "description": "Discover and connect with verified spice traders near you",
+    "tradersNearby": "traders nearby",
+    "noTraders": "No traders found in your area",
+    "viewDetails": "View Details",
+    "pickRate": "Pick Rate",
+    "distance": "km away",
+    "loading": "Loading map..."
+  },
+  "calendar": {
+    "title": "Transaction Calendar",
+    "breakdown": "Commodity Breakdown",
+    "noData": "No transactions recorded yet",
+    "addEntry": "Add Entry",
+    "editEntry": "Edit Entry",
+    "deleteEntry": "Delete",
+    "date": "Date",
+    "commodity": "Spice Type",
+    "qtyKg": "Quantity (kg)",
+    "pricePerKg": "Price per kg",
+    "traderName": "Trader Name",
+    "totalRevenue": "Total Revenue",
+    "notes": "Notes",
+    "save": "Save",
+    "cancel": "Cancel",
+    "thisMonth": "This Month",
+    "thisYear": "This Year",
+    "bestSpice": "Best Spice",
+    "avgPrice": "Avg Price Realized",
+    "marketAvg": "Market Average"
+  },
+  "upgrade": {
+    "title": "Upgrade to Premium",
+    "subtitle": "Unlock {feature} and more with a premium subscription",
+    "description": "Get unlimited access to all features including live rates, profit calculator, trader map, and calendar.",
+    "starter": "Starter",
+    "pro": "Pro",
+    "featureBlocked": "This feature requires a premium subscription.",
+    "tokensRemaining": "You have {tokens} tokens remaining",
+    "tokensExhausted": "You have used all your free tokens for this month",
+    "cta": "Upgrade to Premium — ₹299/month",
+    "processing": "Processing...",
+    "maybeLater": "Maybe later"
+  },
+  "features": {
+    "title": "Platform Features",
+    "subtitle": "Everything you need to maximize your spice trading profits",
+    "cta": "Start Trading Free",
+    "liveRates": {
+      "title": "Live Market Rates",
+      "desc": "Real-time prices for cardamom, pepper, nutmeg, and turmeric, scraped daily at 6 AM IST."
+    },
+    "profitCalc": {
+      "title": "Profit Calculator",
+      "desc": "Smart algorithm factoring distance, transport costs, and live bids to recommend the best buyer."
+    },
+    "traderMap": {
+      "title": "Interactive Trader Map",
+      "desc": "Mapbox-powered discovery of verified traders with active buying bids near you."
+    },
+    "calendar": {
+      "title": "Transaction Calendar",
+      "desc": "Log sales, visualize revenue trends, and identify your best-performing spices over time."
+    },
+    "notifications": {
+      "title": "Real-time Notifications",
+      "desc": "Socket.IO-powered instant bid alerts so traders never miss a farmer's interest."
+    },
+    "bilingual": {
+      "title": "Bilingual Support",
+      "desc": "Full English and Malayalam interface for every farmer and trader in Kerala."
+    }
+  },
+  "pricing": {
+    "title": "Choose Your Plan",
+    "subtitle": "Select the plan that fits your trading needs",
+    "cta": "Get Started",
+    "plans": {
+      "free": "Free",
+      "freePrice": "₹0",
+      "starter": "Starter",
+      "starterPrice": "₹299",
+      "pro": "Pro",
+      "proPrice": "₹999",
+      "unlimited": "Unlimited",
+      "unlimitedPrice": "₹1,999"
+    },
+    "features": {
+      "priceKey": "Live Market Prices",
+      "tradeMap": "Interactive Trader Map",
+      "calendar": "Transaction Calendar",
+      "profitCalc": "Profit Calculator",
+      "analytics": "Advanced Analytics",
+      "priority": "Priority Support"
+    }
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "retry": "Try Again",
+    "logout": "Logout",
+    "profile": "Profile",
+    "back": "Back"
+  }
+}

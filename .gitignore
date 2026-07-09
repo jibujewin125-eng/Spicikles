@@ -1,0 +1,17 @@
+node_modules/
+.next/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+.env
+*.env.local
+venv/
+.venv/
+.vscode/
+.idea/
+*.log
+.DS_Store
+thumbs.db
+frontend-skeleton-prompt.md
+.opencode

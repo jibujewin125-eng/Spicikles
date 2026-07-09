@@ -1,0 +1,235 @@
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from typing import Optional, Literal
+from datetime import datetime, date
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal["farmer", "trader"]
+    name: Optional[str] = None
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class UserResponse(BaseModel):
+    id: str
+    name: Optional[str] = None
+    email: str
+    role: str
+    tier: str
+    tokens_remaining: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LiveRateResponse(BaseModel):
+    id: str
+    commodity: str
+    price_per_kg: float
+    unit: str
+    source: Optional[str]
+    is_indicative: bool
+    scraped_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class HistoricalRateResponse(BaseModel):
+    commodity: str
+    price_per_kg: float
+    date: datetime
+
+
+class TraderResponse(BaseModel):
+    id: str
+    store_name: str
+    verified: bool
+    distance_km: Optional[float] = None
+    zone: Optional[str] = None
+    commodity: Optional[str] = None
+    bid_price_per_kg: Optional[float] = None
+    active_until: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class TraderDetailPremium(BaseModel):
+    id: str
+    store_name: str
+    verified: bool
+    address: Optional[str] = None
+    contact_phone: Optional[str] = None
+    distance_km: Optional[float] = None
+    zone: Optional[str] = None
+    current_bids: list[dict] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProfitCalculateRequest(BaseModel):
+    commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]
+    yield_qty_kg: float = Field(gt=0)
+    latitude: float
+    longitude: float
+    sell_window: Literal["today", "this_week", "flexible"] = "flexible"
+
+
+class ProfitResultItem(BaseModel):
+    trader_id: str
+    trader_name: str
+    bid_price_per_kg: float
+    bid_id: str = ""
+    distance_km: float
+    transport_cost: float
+    net_profit_per_kg: float
+    net_profit_total: float
+
+
+class TrendAdvice(BaseModel):
+    advice: str
+    reason: str
+
+
+class ProfitCalculateResponse(BaseModel):
+    results: list[ProfitResultItem]
+    trend_advice: TrendAdvice
+    tokens_remaining: int
+
+
+class TraderBidCreate(BaseModel):
+    commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]
+    bid_price_per_kg: float = Field(gt=0)
+    image_url: Optional[str] = None
+    active_until: Optional[datetime] = None
+
+
+class TraderBidUpdate(BaseModel):
+    commodity: Optional[Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]] = None
+    bid_price_per_kg: Optional[float] = Field(default=None, gt=0)
+    active_until: Optional[datetime] = None
+
+
+class TraderBidResponse(BaseModel):
+    id: str
+    trader_id: str
+    commodity: str
+    bid_price_per_kg: float
+    image_url: Optional[str] = None
+    active_until: Optional[datetime]
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode='before')
+    @classmethod
+    def convert_uuids(cls, data):
+        if hasattr(data, '__dict__'):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith('_')}
+        if 'id' in data and not isinstance(data['id'], str):
+            data['id'] = str(data['id'])
+        if 'trader_id' in data and not isinstance(data['trader_id'], str):
+            data['trader_id'] = str(data['trader_id'])
+        if 'bid_price_per_kg' in data and hasattr(data['bid_price_per_kg'], '__float__'):
+            data['bid_price_per_kg'] = float(data['bid_price_per_kg'])
+        return data
+
+
+class BidExpressionCreate(BaseModel):
+    trader_bid_id: str
+    yield_qty_kg: float = Field(gt=0)
+
+
+class TraderLocationUpdate(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class BidExpressionResponse(BaseModel):
+    id: str
+    farmer_id: str
+    trader_bid_id: str
+    yield_qty_kg: float
+    status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CalendarEntryCreate(BaseModel):
+    commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]
+    qty_kg: float = Field(gt=0)
+    price_per_kg: float = Field(gt=0)
+    trader_name: Optional[str] = None
+    sale_date: date
+    notes: Optional[str] = None
+
+
+class CalendarEntryUpdate(BaseModel):
+    commodity: Optional[Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]] = None
+    qty_kg: Optional[float] = None
+    price_per_kg: Optional[float] = None
+    trader_name: Optional[str] = None
+    sale_date: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class CalendarEntryResponse(BaseModel):
+    id: str
+    farmer_id: str
+    commodity: str
+    qty_kg: float
+    price_per_kg: float
+    total_revenue: float
+    trader_name: Optional[str]
+    sale_date: date
+    notes: Optional[str]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CalendarDashboardResponse(BaseModel):
+    total_revenue_this_month: float
+    total_revenue_this_year: float
+    best_performing_spice: Optional[str]
+    avg_price_realized: float
+    avg_market_price: float
+    monthly_revenue: list[dict]
+
+
+class PaymentWebhookResponse(BaseModel):
+    status: str = "ok"
+
+
+class NotificationResponse(BaseModel):
+    id: str
+    type: str
+    title: str
+    body: str
+    metadata: dict
+    is_read: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    push_enabled: Optional[bool] = None
+    email_enabled: Optional[bool] = None
+    sound_enabled: Optional[bool] = None
+    quiet_hours_start: Optional[str] = None
+    quiet_hours_end: Optional[str] = None

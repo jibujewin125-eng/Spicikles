@@ -1,0 +1,270 @@
+"""Notifications REST API.
+
+Endpoints:
+  GET  /notifications              — paginated list (cursor-based)
+  GET  /notifications/unread-count — badge count
+  PATCH /notifications/{id}/read   — mark single read
+  PATCH /notifications/read-all    — mark all read
+  DELETE /notifications/{id}       — delete single
+  GET  /notifications/preferences  — get preferences
+  PATCH /notifications/preferences — update preferences
+  POST /notifications/cleanup      — admin: delete old notifications
+"""
+
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select, update, func, delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import get_current_user, require_role
+from app.models import User, Notification, NotificationPreference
+from app.services.notification_service import notification_to_dict
+
+router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+# ── List notifications (cursor-based pagination) ────────────────────────────
+
+
+@router.get("")
+async def list_notifications(
+    limit: int = Query(20, ge=1, le=50),
+    before: str | None = Query(None, description="ISO timestamp cursor — fetch notifications older than this"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = (
+        select(Notification)
+        .where(Notification.user_id == current_user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(limit + 1)  # fetch one extra to detect has_more
+    )
+
+    if before:
+        try:
+            cursor_dt = datetime.fromisoformat(before.replace("Z", "+00:00"))
+            query = query.where(Notification.created_at < cursor_dt)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"detail": "Invalid cursor format", "code": "INVALID_CURSOR"},
+            )
+
+    result = await db.execute(query)
+    notifications = list(result.scalars().all())
+
+    has_more = len(notifications) > limit
+    if has_more:
+        notifications = notifications[:limit]
+
+    return {
+        "notifications": [notification_to_dict(n) for n in notifications],
+        "has_more": has_more,
+    }
+
+
+# ── Unread count ─────────────────────────────────────────────────────────────
+
+
+@router.get("/unread-count")
+async def unread_count(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(func.count(Notification.id)).where(
+            Notification.user_id == current_user.id,
+            Notification.is_read == False,  # noqa: E712
+        )
+    )
+    count = result.scalar() or 0
+    return {"count": count}
+
+
+# ── Mark single as read ──────────────────────────────────────────────────────
+
+
+@router.patch("/{notification_id}/read")
+async def mark_read(
+    notification_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        nid = uuid.UUID(notification_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Invalid notification ID", "code": "INVALID_ID"},
+        )
+
+    result = await db.execute(
+        select(Notification).where(
+            Notification.id == nid,
+            Notification.user_id == current_user.id,
+        )
+    )
+    notification = result.scalar_one_or_none()
+    if not notification:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Notification not found", "code": "NOTIFICATION_NOT_FOUND"},
+        )
+
+    if not notification.is_read:
+        notification.is_read = True
+        await db.commit()
+
+    return {"status": "read"}
+
+
+# ── Mark all as read ─────────────────────────────────────────────────────────
+
+
+@router.patch("/read-all")
+async def mark_all_read(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    stmt = (
+        update(Notification)
+        .where(
+            Notification.user_id == current_user.id,
+            Notification.is_read == False,  # noqa: E712
+        )
+        .values(is_read=True)
+    )
+    result = await db.execute(stmt)
+    await db.commit()
+    return {"updated": result.rowcount}
+
+
+# ── Delete single notification ───────────────────────────────────────────────
+
+
+@router.delete("/{notification_id}")
+async def delete_notification(
+    notification_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        nid = uuid.UUID(notification_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Invalid notification ID", "code": "INVALID_ID"},
+        )
+
+    result = await db.execute(
+        select(Notification).where(
+            Notification.id == nid,
+            Notification.user_id == current_user.id,
+        )
+    )
+    notification = result.scalar_one_or_none()
+    if not notification:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Notification not found", "code": "NOTIFICATION_NOT_FOUND"},
+        )
+
+    await db.delete(notification)
+    await db.commit()
+    return {"status": "deleted"}
+
+
+# ── Preferences ──────────────────────────────────────────────────────────────
+
+
+@router.get("/preferences")
+async def get_preferences(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(NotificationPreference).where(
+            NotificationPreference.user_id == current_user.id
+        )
+    )
+    pref = result.scalar_one_or_none()
+
+    if not pref:
+        # Return defaults — don't create a row until user explicitly updates
+        return {
+            "push_enabled": True,
+            "email_enabled": True,
+            "sound_enabled": True,
+            "quiet_hours_start": None,
+            "quiet_hours_end": None,
+        }
+
+    return {
+        "push_enabled": pref.push_enabled,
+        "email_enabled": pref.email_enabled,
+        "sound_enabled": pref.sound_enabled,
+        "quiet_hours_start": str(pref.quiet_hours_start) if pref.quiet_hours_start else None,
+        "quiet_hours_end": str(pref.quiet_hours_end) if pref.quiet_hours_end else None,
+    }
+
+
+@router.patch("/preferences")
+async def update_preferences(
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(NotificationPreference).where(
+            NotificationPreference.user_id == current_user.id
+        )
+    )
+    pref = result.scalar_one_or_none()
+
+    if not pref:
+        pref = NotificationPreference(user_id=current_user.id)
+        db.add(pref)
+
+    for field in ("push_enabled", "email_enabled", "sound_enabled"):
+        if field in body and body[field] is not None:
+            setattr(pref, field, body[field])
+
+    for field in ("quiet_hours_start", "quiet_hours_end"):
+        if field in body:
+            value = body[field]
+            if value is None:
+                setattr(pref, field, None)
+            else:
+                # Parse "HH:MM" string to time object
+                try:
+                    from datetime import time
+                    parts = value.split(":")
+                    setattr(pref, field, time(int(parts[0]), int(parts[1])))
+                except (ValueError, IndexError):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail={"detail": f"Invalid time format for {field}. Use HH:MM", "code": "INVALID_TIME"},
+                    )
+
+    await db.commit()
+    return {"status": "updated"}
+
+
+# ── Admin: cleanup old notifications ─────────────────────────────────────────
+
+
+@router.post("/cleanup")
+async def cleanup_old_notifications(
+    days: int = Query(90, ge=7, le=365),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin")),
+):
+    from datetime import timedelta, timezone
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    stmt = delete(Notification).where(Notification.created_at < cutoff)
+    result = await db.execute(stmt)
+    await db.commit()
+    return {"deleted": result.rowcount, "older_than_days": days}
