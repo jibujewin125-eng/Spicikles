@@ -19,7 +19,7 @@ export default function MapPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 animate-in">
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
-          <span className="w-2 h-2 rounded-full bg-primary live-pulse" />
+          <span className="w-2 h-2 rounded-full bg-primary" />
           <span className="text-xs font-semibold text-primary uppercase tracking-wider">Nearby Traders</span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Trader Map</h1>

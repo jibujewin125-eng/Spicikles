@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
 
 const COMMODITIES = ["cardamom", "black_pepper", "nutmeg", "turmeric"];
 
@@ -33,18 +34,24 @@ const COLORS: Record<string, string> = {
 export default function SpiceRateChart() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [insightCommodity, setInsightCommodity] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/rates/chart", { credentials: "include" })
       .then((res) => res.json())
       .then((json) => {
-        const chartData = json.map((point: any) => {
-          const result: any = { date: formatDate(point.date) };
-          COMMODITIES.forEach((c) => {
-            result[c] = point[c] || null;
+        const series: Record<string, { date: string; price_per_kg: number }[]> = json.series || {};
+        const dateMap: Record<string, any> = {};
+        COMMODITIES.forEach((c) => {
+          (series[c] || []).forEach((point) => {
+            const key = formatDate(point.date);
+            if (!dateMap[key]) dateMap[key] = { date: key };
+            dateMap[key][c] = point.price_per_kg;
           });
-          return result;
         });
+        const chartData = Object.values(dateMap).sort(
+          (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+        );
         setData(chartData);
       })
       .catch(() => {})
@@ -64,7 +71,6 @@ export default function SpiceRateChart() {
   if (!data.length) {
     return (
       <div className="bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-xl p-6 text-center text-[hsl(var(--muted-foreground))] shadow-[0_1px_2px_0_rgb(0_0_0/0.05)]">
-        <div className="text-3xl mb-3">📉</div>
         <p className="text-sm">No historical data available yet.</p>
       </div>
     );
@@ -113,6 +119,11 @@ export default function SpiceRateChart() {
             wrapperStyle={{ fontSize: 12, paddingTop: 12, color: "hsl(var(--muted-foreground))" }}
             iconType="circle"
             iconSize={8}
+            onClick={(e: any) => {
+              const key = COMMODITIES.find((c) => LABELS[c] === e.value);
+              if (key) setInsightCommodity(key);
+            }}
+            style={{ cursor: "pointer" }}
           />
           {COMMODITIES.map((c) => (
             <Line
@@ -129,6 +140,11 @@ export default function SpiceRateChart() {
           ))}
         </LineChart>
       </ResponsiveContainer>
+      <PriceInsightModal
+        commodity={insightCommodity || ""}
+        open={!!insightCommodity}
+        onClose={() => setInsightCommodity(null)}
+      />
     </div>
   );
 }

@@ -1,27 +1,38 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
+import { toast } from "sonner";
 import { ArrowLeft, Heart, Share2, Star, MapPin, Truck, MessageCircle, BadgeCheck, Send } from "lucide-react";
 import { sanitize, sanitizeUrl } from "@/lib/sanitize";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
+import { checkBidConversation } from "@/lib/chat";
 
 export default function ProductDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const locale = useLocale();
   const id = params?.id as string || "";
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [wishlisted, setWishlisted] = useState(false);
+  const [existingExpressionId, setExistingExpressionId] = useState<string | null>(null);
+  const [expressing, setExpressing] = useState(false);
 
-  // TODO: Fetches from /api/marketplace/product/[id]
   useEffect(() => {
     fetch(`/api/marketplace/product/${id}`, { credentials: "include" })
       .then(r => r.json())
       .then(d => { if (d) setProduct(d); })
       .catch(() => {})
       .finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    checkBidConversation(id).then((res) => {
+      setExistingExpressionId(res.expression_id);
+    }).catch(() => {});
   }, [id]);
 
   if (loading) {
@@ -159,10 +170,46 @@ export default function ProductDetailPage() {
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            <button className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-primary text-primary-foreground font-bold rounded-xl hover:shadow-xl hover:shadow-primary/30 transition-all">
-              <Send className="w-4 h-4" /> Express Interest
+            <button
+              onClick={async () => {
+                if (expressing) return;
+                setExpressing(true);
+                try {
+                  const res = await fetch("/api/traders/bids/express", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ trader_bid_id: id, yield_qty_kg: 1 }),
+                  });
+                  if (res.ok) {
+                    const data = await res.json();
+                    setExistingExpressionId(data.expression_id);
+                    toast.success("Interest expressed! Opening conversation...");
+                    router.push(`/${locale}/messages/inbox/${data.expression_id}`);
+                  } else {
+                    const err = await res.json().catch(() => ({}));
+                    toast.error(err.detail?.detail || err.detail || "Failed to express interest");
+                  }
+                } catch {
+                  toast.error("Network error");
+                }
+                setExpressing(false);
+              }}
+              disabled={expressing}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-primary text-primary-foreground font-bold rounded-xl hover:shadow-xl hover:shadow-primary/30 transition-all disabled:opacity-60"
+            >
+              <Send className="w-4 h-4" /> {expressing ? "Expressing..." : "Express Interest"}
             </button>
-            <button className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-muted/30 border border-border text-foreground font-bold rounded-xl hover:border-primary hover:text-primary transition-all">
+            <button
+              onClick={() => {
+                if (existingExpressionId) {
+                  router.push(`/${locale}/messages/inbox/${existingExpressionId}`);
+                } else {
+                  toast.info("Express interest first to message the seller");
+                }
+              }}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-muted/30 border border-border text-foreground font-bold rounded-xl hover:border-primary hover:text-primary transition-all"
+            >
               <MessageCircle className="w-4 h-4" /> Message Seller
             </button>
           </div>

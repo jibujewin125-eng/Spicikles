@@ -1,6 +1,7 @@
+import asyncio
 import logging
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, timedelta, timezone
+from typing import Optional, Callable, Awaitable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, delete
@@ -12,6 +13,28 @@ from app.core.database import async_session_factory
 from app.core.config import settings
 
 logger = logging.getLogger("ispice.scraper")
+
+
+async def scrape_with_retry(
+    name: str,
+    fn: Callable[[], Awaitable[dict]],
+    max_retries: int = 3,
+    base_delay_seconds: int = 60,
+) -> dict:
+    for attempt in range(1, max_retries + 1):
+        try:
+            result = await fn()
+            if result.get("scrape_status") != "failed":
+                return result
+            logger.warning(f"{name} returned status=failed on attempt {attempt}/{max_retries}")
+        except Exception as e:
+            logger.error(f"{name} attempt {attempt}/{max_retries} failed: {e}")
+        if attempt < max_retries:
+            delay = base_delay_seconds * attempt
+            logger.info(f"Retrying {name} in {delay}s...")
+            await asyncio.sleep(delay)
+    logger.error(f"{name} failed after {max_retries} attempts")
+    return {"scrape_status": "failed", "name": name}
 
 
 class BaseScraper:
@@ -29,6 +52,7 @@ class BaseScraper:
         unit: str = "kg",
         source: Optional[str] = None,
         is_indicative: bool = False,
+        max_price_per_kg: Optional[float] = None,
     ):
         await db.execute(
             delete(LiveRate).where(LiveRate.commodity == commodity)
@@ -37,6 +61,7 @@ class BaseScraper:
         rate = LiveRate(
             commodity=commodity,
             price_per_kg=price_per_kg,
+            max_price_per_kg=max_price_per_kg if max_price_per_kg is not None else price_per_kg,
             unit=unit,
             source=source or self.source_url,
             is_indicative=is_indicative,

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models import User, Trader, TraderBid
+from app.models import User, Trader, TraderBid, LiveRate
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -169,4 +169,38 @@ async def get_admin_stats(
         "active_traders": active_traders or 0,
         "total_trades": total_trades or 0,
         "recent_users": recent_users,
+    }
+
+
+@router.get("/health")
+async def get_system_health(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    db_ok = False
+    last_scrape = None
+    try:
+        await db.execute(select(func.count(LiveRate.id)))
+        db_ok = True
+    except Exception:
+        pass
+
+    try:
+        scrape_result = await db.execute(
+            select(LiveRate.scraped_at)
+            .order_by(LiveRate.scraped_at.desc())
+            .limit(1)
+        )
+        last_scrape_row = scrape_result.scalar_one_or_none()
+        if last_scrape_row:
+            last_scrape = last_scrape_row.isoformat()
+    except Exception:
+        pass
+
+    return {
+        "database": "Connected" if db_ok else "Error",
+        "database_healthy": db_ok,
+        "last_scrape": last_scrape,
+        "api": "Operational",
+        "api_healthy": True,
     }

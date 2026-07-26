@@ -24,6 +24,7 @@ export default function AdminPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [stats, setStats] = useState<any>(null);
+  const [health, setHealth] = useState<any>(null);
   const [traders, setTraders] = useState<Trader[]>([]);
   const [tradersLoading, setTradersLoading] = useState(true);
   const [verifying, setVerifying] = useState<string | null>(null);
@@ -41,6 +42,11 @@ export default function AdminPage() {
     fetch("/api/admin/stats", { credentials: "include" })
       .then(r => r.json())
       .then(setStats)
+      .catch(() => {});
+
+    fetch("/api/admin/health", { credentials: "include" })
+      .then(r => r.json())
+      .then(setHealth)
       .catch(() => {});
 
     fetch("/api/admin/traders?verified=false", { credentials: "include" })
@@ -78,14 +84,14 @@ export default function AdminPage() {
   const metricCards = [
     { label: "Farmers", value: stats?.active_farmers ?? "—", icon: Users, bg: "bg-primary/10", color: "text-primary" },
     { label: "Traders", value: stats?.active_traders ?? "—", icon: Store, bg: "bg-amber-500/10", color: "text-amber-400" },
-    { label: "Active Bids", value: stats?.total_trades ?? "—", icon: Gavel, bg: "bg-primary/10", color: "text-primary" },
-    { label: "Monthly MRR", value: "—", icon: TrendingUp, bg: "bg-amber-500/10", color: "text-amber-400" },
+    { label: "Total Users", value: stats?.total_users ?? "—", icon: Users, bg: "bg-primary/10", color: "text-primary" },
+    { label: "Active Bids", value: stats?.total_trades ?? "—", icon: Gavel, bg: "bg-amber-500/10", color: "text-amber-400" },
   ];
 
   const systemServices = [
-    { name: "API Status", status: "Operational", icon: Server, healthy: true },
-    { name: "Database", status: "Connected", icon: Database, healthy: true },
-    { name: "Scrapers", status: "Running", icon: Globe, healthy: true },
+    { name: "API Status", status: health?.api || "Checking...", icon: Server, healthy: health?.api_healthy ?? true },
+    { name: "Database", status: health?.database || "Checking...", icon: Database, healthy: health?.database_healthy ?? true },
+    { name: "Last Scrape", status: health?.last_scrape ? new Date(health.last_scrape).toLocaleString("en-IN") : "Checking...", icon: Globe, healthy: !!health?.last_scrape },
     { name: "WebSocket", status: "Active", icon: Wifi, healthy: true },
   ];
 
@@ -94,7 +100,7 @@ export default function AdminPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-primary live-pulse" />
+            <span className="w-2 h-2 rounded-full bg-primary" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Admin</span>
           </div>
           <h1 className="text-xl font-extrabold text-foreground tracking-tight">Admin Dashboard</h1>

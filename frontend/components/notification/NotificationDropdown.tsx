@@ -47,6 +47,15 @@ export function NotificationDropdown({ open, onClose, locale }: NotificationDrop
     const commodity = n.metadata?.commodity;
     const role = n.metadata?.role;
 
+    if (n.type === "new_message") {
+      const expressionId = n.metadata?.expression_id;
+      if (expressionId) {
+        router.push(`/${locale}/messages/inbox/${expressionId}`);
+        onClose();
+        return;
+      }
+    }
+
     if (n.type === "farmer_interested" || n.type === "bid_completed" || n.type === "bid_declined") {
       // Trader notifications — go to bids page
       router.push(`/${locale}/bids`);
@@ -124,7 +133,7 @@ export function NotificationDropdown({ open, onClose, locale }: NotificationDrop
               description="You'll see activity from your bids and expressions here"
             />
           ) : (
-            <div className="space-y-1 stagger-in">
+            <div className="space-y-1">
               {notifications.map((n) => (
                 <NotificationItem
                   key={n.id}

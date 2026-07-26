@@ -133,7 +133,7 @@ export default function TraderMapView() {
         {traders.length > 0 && (
           <div className="absolute top-4 left-4 z-[1000]">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card/90 backdrop-blur-sm border border-border text-xs font-bold text-foreground shadow-lg">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary live-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
               <Users className="w-3 h-3" /> {traders.length} traders nearby
             </span>
           </div>

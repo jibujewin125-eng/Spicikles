@@ -1,0 +1,244 @@
+"use client";
+
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Send, Loader2, Check, CheckCheck } from "lucide-react";
+import { cn } from "@/components/ui/utils";
+import { fetchMessages, sendMessage } from "@/lib/chat";
+import type { MessageData } from "@/lib/chat";
+import { onSocketEvent } from "@/lib/socket";
+
+function timeAgo(dateString: string): string {
+  const now = new Date();
+  const date = new Date(dateString);
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function TypingIndicator() {
+  return (
+    <div className="flex justify-start">
+      <div className="bg-muted/40 border border-border rounded-2xl rounded-bl-md px-4 py-3">
+        <div className="flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ChatThreadProps {
+  expressionId: string;
+  userId: string;
+  otherUserName: string;
+}
+
+export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadProps) {
+  const [messages, setMessages] = useState<MessageData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [inputValue, setInputValue] = useState("");
+  const [hasMore, setHasMore] = useState(false);
+  const [sendPulse, setSendPulse] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const loadMessages = useCallback(async () => {
+    setLoading(true);
+    const oldest = messages.length > 0 ? messages[0].created_at : undefined;
+    const { messages: fetched, has_more } = await fetchMessages(expressionId, oldest);
+    setMessages((prev) => {
+      const existingIds = new Set(prev.map((m) => m.id));
+      const newOnes = fetched.filter((m) => !existingIds.has(m.id));
+      return [...newOnes, ...prev];
+    });
+    setHasMore(has_more);
+    setLoading(false);
+  }, [expressionId, messages]);
+
+  useEffect(() => {
+    setMessages([]);
+    setLoading(true);
+    fetchMessages(expressionId).then(({ messages: fetched, has_more }) => {
+      setMessages(fetched);
+      setHasMore(has_more);
+      setLoading(false);
+      setTimeout(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "instant" });
+      }, 100);
+    });
+  }, [expressionId]);
+
+  useEffect(() => {
+    const unsub = onSocketEvent("chat_message", (data: any) => {
+      if (data.expression_id === expressionId) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === data.id)) return prev;
+          return [...prev, data];
+        });
+        setTimeout(() => {
+          bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
+      }
+    });
+    return unsub;
+  }, [expressionId]);
+
+  const handleSend = async () => {
+    const content = inputValue.trim();
+    if (!content || sending) return;
+    setSending(true);
+    setInputValue("");
+    setSendPulse(true);
+    setTimeout(() => setSendPulse(false), 300);
+
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+
+    const msg = await sendMessage(expressionId, content);
+    if (msg) {
+      setMessages((prev) => [...prev, msg]);
+      setTimeout(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 100);
+    }
+    setSending(false);
+    textareaRef.current?.focus();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInputValue(e.target.value);
+    const el = e.target;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  };
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el || !hasMore || loading) return;
+    if (el.scrollTop < 100) {
+      loadMessages();
+    }
+  };
+
+  if (loading && messages.length === 0) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide"
+      >
+        {hasMore && (
+          <button
+            onClick={loadMessages}
+            className="w-full py-2 text-xs text-muted-foreground hover:text-foreground transition-colors text-center"
+          >
+            Load older messages
+          </button>
+        )}
+
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="w-14 h-14 rounded-full bg-muted/30 border border-border flex items-center justify-center mb-4">
+              <Send size={20} className="text-muted-foreground" />
+            </div>
+            <h3 className="text-sm font-semibold text-foreground mb-1">No messages yet</h3>
+            <p className="text-xs text-muted-foreground max-w-xs">
+              Send a message to {otherUserName} to start the conversation
+            </p>
+          </div>
+        )}
+
+        {messages.map((msg) => {
+          const isMine = msg.sender_id === userId;
+          return (
+            <div
+              key={msg.id}
+              className={cn("flex", isMine ? "justify-end" : "justify-start")}
+            >
+              <div
+                className={cn(
+                  "max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words",
+                  isMine
+                    ? "bg-gradient-to-r from-accent/90 to-accent-hover/90 text-white rounded-br-md"
+                    : "bg-muted/40 border border-border text-foreground rounded-bl-md"
+                )}
+              >
+                <p>{msg.content}</p>
+                <div className={cn(
+                  "flex items-center gap-1 mt-1",
+                  isMine ? "justify-end" : "justify-start"
+                )}>
+                  <p className={cn(
+                    "text-[10px] opacity-70",
+                    isMine ? "text-white/70" : "text-muted-foreground"
+                  )}>
+                    {timeAgo(msg.created_at)}
+                  </p>
+                  {isMine && (
+                    <span className="text-white/70">
+                      <CheckCheck size={12} />
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
+
+      <div className="border-t border-border p-3 bg-background">
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={textareaRef}
+            value={inputValue}
+            onChange={handleTextareaInput}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a message..."
+            rows={1}
+            className="flex-1 px-4 py-2.5 bg-muted/30 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 text-foreground placeholder:text-muted-foreground resize-none overflow-hidden"
+            style={{ minHeight: "42px", maxHeight: "120px" }}
+            disabled={sending}
+          />
+          <button
+            onClick={handleSend}
+            disabled={!inputValue.trim() || sending}
+            className={cn(
+              "w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:bg-primary/90 transition-all active:scale-95 shrink-0",
+              sendPulse
+            )}
+          >
+            {sending ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <Send size={16} />
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

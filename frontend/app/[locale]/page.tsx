@@ -2,6 +2,7 @@ import { getLocale } from "next-intl/server";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Bot, MapPin, ShieldCheck, ArrowRight, TrendingUp, Leaf, Sparkles } from "lucide-react";
+import { ScrollReveal } from "@/components/ui/ScrollReveal";
 
 const LiveRateCard = dynamic(() => import("@/components/rates/LiveRateCard"), {
   loading: () => (
@@ -42,68 +43,76 @@ export default async function LandingPage() {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(22,101,52,0.12)_0%,_transparent_70%)]" />
 
         <div className="relative max-w-4xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/30 text-sm text-primary font-semibold mb-8">
-            <span className="w-2 h-2 rounded-full bg-primary live-pulse" />
-            Live Market Data &middot; Updated Every 60s
-          </div>
+          <ScrollReveal>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/30 text-sm text-primary font-semibold mb-8">
+              <span className="w-2 h-2 rounded-full bg-primary" />
+              Live Market Data &middot; Updated Every 60s
+            </div>
+          </ScrollReveal>
 
-          <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold mb-6 leading-tight">
-            <span className="gradient-text">Bridge the gap</span>
-            <br />
-            <span className="text-foreground">between Farmers &amp; Traders</span>
-          </h1>
-          <p className="text-lg sm:text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
-            Connect directly with verified traders, access real-time commodity prices, and maximize your profits with data-driven market insights. Built exclusively for Kerala&apos;s spice ecosystem.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
-              href={`/${locale}/register`}
-              className="btn-primary"
-            >
-              <Leaf className="w-5 h-5" /> I am a Farmer <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href={`/${locale}/register`}
-              className="btn-secondary"
-            >
-              <TrendingUp className="w-5 h-5" /> I am a Trader <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
+          <ScrollReveal delay={1}>
+            <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold mb-6 leading-tight">
+              <span className="gradient-text">Bridge the gap</span>
+              <br />
+              <span className="text-foreground">between Farmers &amp; Traders</span>
+            </h1>
+            <p className="text-lg sm:text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
+              Connect directly with verified traders, access real-time commodity prices, and maximize your profits with data-driven market insights. Built exclusively for Kerala&apos;s spice ecosystem.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Link
+                href={`/${locale}/register`}
+                className="btn-primary"
+              >
+                <Leaf className="w-5 h-5" /> I am a Farmer <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href={`/${locale}/register`}
+                className="btn-secondary"
+              >
+                <TrendingUp className="w-5 h-5" /> I am a Trader <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </ScrollReveal>
         </div>
       </section>
 
       <section className="relative -mt-24 px-6 pb-24">
         <div className="max-w-7xl mx-auto">
-          <div className="surface rounded-2xl p-6 sm:p-8 shadow-xl">
-            <div className="text-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-2">Live Market Rates</h2>
-              <p className="text-muted-foreground">Real-time prices for cardamom, pepper, nutmeg, and turmeric, scraped daily at 6 AM IST.</p>
+          <ScrollReveal>
+            <div className="surface rounded-2xl p-6 sm:p-8 shadow-xl">
+              <div className="text-center mb-8">
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-2">Live Market Rates</h2>
+                <p className="text-muted-foreground">Real-time prices for cardamom, pepper, nutmeg, and turmeric, scraped daily at 6 AM IST.</p>
+              </div>
+              <LiveRateCard />
             </div>
-            <LiveRateCard />
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
       <section className="py-24 px-6 bg-surface/50 border-t border-border">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
+          <ScrollReveal className="text-center mb-16">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-semibold mb-4 border border-primary/30">
               <Sparkles className="w-4 h-4" />
               Built for the Spice Economy
             </div>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">Built for the Spice Economy</h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">Everything you need to trade smarter, faster, and more profitably.</p>
-          </div>
+          </ScrollReveal>
 
           <div className="grid md:grid-cols-3 gap-6">
             {FEATURES_DATA.map((f, i) => (
-              <div key={i} className="surface rounded-2xl p-8 transition-all duration-300 hover:border-[hsl(var(--border-strong))]">
-                <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
-                  <f.icon className="w-7 h-7 text-primary" />
+              <ScrollReveal key={i} delay={i as 1 | 2 | 3}>
+                <div className="surface rounded-2xl p-8 h-full">
+                  <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
+                    <f.icon className="w-7 h-7 text-primary" />
+                  </div>
+                  <h3 className="text-xl font-bold text-foreground mb-3">{f.title}</h3>
+                  <p className="text-muted-foreground leading-relaxed">{f.desc}</p>
                 </div>
-                <h3 className="text-xl font-bold text-foreground mb-3">{f.title}</h3>
-                <p className="text-muted-foreground leading-relaxed">{f.desc}</p>
-              </div>
+              </ScrollReveal>
             ))}
           </div>
         </div>
@@ -111,28 +120,30 @@ export default async function LandingPage() {
 
       <section className="py-24 px-6">
         <div className="max-w-3xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent/10 text-accent text-sm font-semibold mb-6 border border-accent/20">
-            <TrendingUp className="w-4 h-4" />
-            Limited Free Tier
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">Ready to Trade Smarter?</h2>
-          <p className="text-lg text-muted-foreground mb-10 max-w-xl mx-auto">
-            Join the platform built for Kerala&apos;s spice heritage. Get <strong className="text-primary">free tokens</strong> every month — no credit card required.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
-              href={`/${locale}/register`}
-              className="btn-primary"
-            >
-              Create Free Account <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href={`/${locale}/features`}
-              className="btn-secondary"
-            >
-              See All Features
-            </Link>
-          </div>
+          <ScrollReveal>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent/10 text-accent text-sm font-semibold mb-6 border border-accent/20">
+              <TrendingUp className="w-4 h-4" />
+              Limited Free Tier
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">Ready to Trade Smarter?</h2>
+            <p className="text-lg text-muted-foreground mb-10 max-w-xl mx-auto">
+              Join the platform built for Kerala&apos;s spice heritage. All features <strong className="text-primary">unlocked</strong> — no credit card required.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Link
+                href={`/${locale}/register`}
+                className="btn-primary"
+              >
+                Create Free Account <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href={`/${locale}/features`}
+                className="btn-secondary"
+              >
+                See All Features
+              </Link>
+            </div>
+          </ScrollReveal>
         </div>
       </section>
     </div>

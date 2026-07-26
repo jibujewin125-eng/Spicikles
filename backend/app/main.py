@@ -10,7 +10,8 @@ import socketio
 
 from app.core.config import settings
 from app.core.redis import close_redis
-from app.routers import auth, rates, profit, traders, calendar, payments, admin, contact, marketplace, activity, analytics, users, notifications
+# PAYMENT_GATE_REMOVED — payments router import removed
+from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo
 from app.services.socket_service import sio
 
 logging.basicConfig(
@@ -21,8 +22,15 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from app.scrapers.scheduler import start_scheduler
+    from app.scrapers.scheduler import start_scheduler, daily_scrape
+    from app.core.database import Base, engine
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     start_scheduler()
+    try:
+        await daily_scrape()
+    except Exception as e:
+        logging.warning(f"Startup scrape failed: {e}")
     yield
     await close_redis()
 
@@ -47,7 +55,10 @@ from fastapi.exceptions import HTTPException as FastAPIHTTPException
 @_fastapi_app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     if isinstance(exc, FastAPIHTTPException):
-        raise exc
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail, "code": "HTTP_ERROR"},
+        )
     logging.error(f"Unhandled exception: {exc}", exc_info=True)
     return JSONResponse(
         status_code=500,
@@ -60,7 +71,7 @@ _fastapi_app.include_router(rates.router)
 _fastapi_app.include_router(profit.router)
 _fastapi_app.include_router(traders.router)
 _fastapi_app.include_router(calendar.router)
-_fastapi_app.include_router(payments.router)
+# PAYMENT_GATE_REMOVED — payments.router was here
 _fastapi_app.include_router(admin.router)
 _fastapi_app.include_router(contact.router)
 _fastapi_app.include_router(marketplace.router)
@@ -68,6 +79,9 @@ _fastapi_app.include_router(activity.router)
 _fastapi_app.include_router(analytics.router)
 _fastapi_app.include_router(users.router)
 _fastapi_app.include_router(notifications.router)
+_fastapi_app.include_router(chat.router)
+_fastapi_app.include_router(geo.router)
+# PAYMENT_GATE_REMOVED — _fastapi_app.include_router(payments.router) was here
 
 os.makedirs(settings.upload_dir, exist_ok=True)
 _fastapi_app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")

@@ -30,8 +30,6 @@ class UserResponse(BaseModel):
     name: Optional[str] = None
     email: str
     role: str
-    tier: str
-    tokens_remaining: int
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -41,6 +39,7 @@ class LiveRateResponse(BaseModel):
     id: str
     commodity: str
     price_per_kg: float
+    max_price_per_kg: Optional[float] = None
     unit: str
     source: Optional[str]
     is_indicative: bool
@@ -108,7 +107,10 @@ class TrendAdvice(BaseModel):
 class ProfitCalculateResponse(BaseModel):
     results: list[ProfitResultItem]
     trend_advice: TrendAdvice
-    tokens_remaining: int
+    # TOKEN_SYSTEM_REMOVED — tokens_remaining removed from response
+    current_market_price_per_kg: float = 0
+    market_profit_per_kg: float = 0
+    market_profit_total: float = 0
 
 
 class TraderBidCreate(BaseModel):
@@ -162,12 +164,25 @@ class TraderLocationUpdate(BaseModel):
 class BidExpressionResponse(BaseModel):
     id: str
     farmer_id: str
+    farmer_name: str = ""
     trader_bid_id: str
     yield_qty_kg: float
     status: str
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode='before')
+    @classmethod
+    def convert_uuids(cls, data):
+        if hasattr(data, '__dict__'):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith('_')}
+        for field in ("id", "farmer_id", "trader_bid_id"):
+            if field in data and not isinstance(data[field], str):
+                data[field] = str(data[field])
+        if "yield_qty_kg" in data and hasattr(data["yield_qty_kg"], "__float__"):
+            data["yield_qty_kg"] = float(data["yield_qty_kg"])
+        return data
 
 
 class CalendarEntryCreate(BaseModel):
@@ -211,8 +226,7 @@ class CalendarDashboardResponse(BaseModel):
     monthly_revenue: list[dict]
 
 
-class PaymentWebhookResponse(BaseModel):
-    status: str = "ok"
+# TOKEN_SYSTEM_REMOVED — PaymentWebhookResponse schema removed.
 
 
 class NotificationResponse(BaseModel):
@@ -233,3 +247,47 @@ class NotificationPreferenceUpdate(BaseModel):
     sound_enabled: Optional[bool] = None
     quiet_hours_start: Optional[str] = None
     quiet_hours_end: Optional[str] = None
+
+
+class MessageResponse(BaseModel):
+    id: str
+    sender_id: str
+    sender_name: str = ""
+    sender_role: str = ""
+    receiver_id: str
+    expression_id: str
+    content: str
+    is_read: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert_fields(cls, data):
+        if hasattr(data, "__dict__"):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith("_")}
+        for field in ("id", "sender_id", "receiver_id", "expression_id"):
+            if field in data and not isinstance(data[field], str):
+                data[field] = str(data[field])
+        if "sender" in data and data["sender"]:
+            sender = data["sender"]
+            data["sender_name"] = sender.name or sender.email.split("@")[0]
+            data["sender_role"] = sender.role
+        return data
+
+
+class MessageCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=5000)
+
+
+class ConversationResponse(BaseModel):
+    expression_id: str
+    bid_id: str
+    commodity: str
+    other_user_id: str
+    other_user_name: str
+    other_user_role: str
+    last_message: Optional[MessageResponse] = None
+    unread_count: int = 0
+    updated_at: Optional[datetime] = None

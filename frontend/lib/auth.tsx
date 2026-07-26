@@ -11,8 +11,8 @@ interface User {
   name?: string;
   email: string;
   role: Role;
-  tier: "free" | "premium";
-  tokens_remaining: number;
+  // TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from User interface.
+  // To reinstate: add tier: "free" | "premium", tokens_remaining: number
   created_at: string;
 }
 
@@ -24,10 +24,7 @@ interface AuthContextType {
   logout: () => void;
   refreshUser: () => Promise<void>;
   role: Role;
-  tokens: number;
-  useToken: () => boolean;
-  upgradeModalOpen: boolean;
-  setUpgradeModalOpen: (open: boolean) => void;
+  // TOKEN_SYSTEM_REMOVED — tokens, useToken, upgradeModalOpen, setUpgradeModalOpen removed
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -38,17 +35,11 @@ const AuthContext = createContext<AuthContextType>({
   logout: () => {},
   refreshUser: async () => {},
   role: "public",
-  tokens: 0,
-  useToken: () => false,
-  upgradeModalOpen: false,
-  setUpgradeModalOpen: () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tokens, setTokens] = useState(0);
-  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const router = useRouter();
 
   const fetchUser = useCallback(async () => {
@@ -57,10 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!res.ok) throw new Error("Not authenticated");
       const u: User = await res.json();
       setUser(u);
-      setTokens(u.tokens_remaining);
     } catch {
       setUser(null);
-      setTokens(0);
     } finally {
       setLoading(false);
     }
@@ -77,7 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
     const u = await api.get<User>("/auth/me");
     setUser(u);
-    setTokens(u.tokens_remaining);
     return u;
   };
 
@@ -90,7 +78,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.post("/auth/logout");
     } catch {}
     setUser(null);
-    setTokens(0);
     router.push("/");
   };
 
@@ -98,22 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await fetchUser();
   };
 
-  const useToken = () => {
-    if (tokens > 0) {
-      setTokens(t => t - 1);
-      return true;
-    } else {
-      setUpgradeModalOpen(true);
-      return false;
-    }
-  };
+  // TOKEN_SYSTEM_REMOVED — useToken() function removed.
+  // Previously: const useToken = () => { if (tokens > 0) { setTokens(t => t - 1); return true; } ... }
+  // To reinstate: add tokens state, useToken function, upgradeModalOpen/setUpgradeModalOpen state.
 
   const role = user?.role || "public";
 
   return (
-    <AuthContext.Provider value={{ 
-      user, loading, login, register, logout, refreshUser,
-      role, tokens, useToken, upgradeModalOpen, setUpgradeModalOpen
+    <AuthContext.Provider value={{
+      user, loading, login, register, logout, refreshUser, role,
     }}>
       {children}
     </AuthContext.Provider>

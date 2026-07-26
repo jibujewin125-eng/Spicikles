@@ -316,27 +316,6 @@
     background: linear-gradient(135deg, rgba(22, 101, 52, 0.08), rgba(217, 119, 6, 0.04));
   }
 
-  .live-pulse {
-    animation: pulse 2s ease-in-out infinite;
-  }
-
-  @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
-  }
-
-  /* ── Success celebration ── */
-  .celebrate {
-    animation: celebrate 600ms ease-out;
-  }
-
-  @keyframes celebrate {
-    0% { transform: scale(0.8); opacity: 0; }
-    50% { transform: scale(1.05); }
-    100% { transform: scale(1); opacity: 1; }
-  }
-
-  /* ── Subtle glow behind key elements ── */
   .glow-primary {
     box-shadow: 0 0 20px rgba(22, 101, 52, 0.15), 0 0 40px rgba(22, 101, 52, 0.05);
   }
@@ -345,29 +324,6 @@
     box-shadow: 0 0 20px rgba(217, 119, 6, 0.15), 0 0 40px rgba(217, 119, 6, 0.05);
   }
 
-  /* ── Card hover lift ── */
-  .card-hover {
-    transition: transform 200ms ease, box-shadow 200ms ease;
-  }
-
-  .card-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.3), 0 0 20px rgba(22, 101, 52, 0.08);
-  }
-
-  /* ── Stagger animation for lists ── */
-  .stagger-in > * {
-    animation: fadeUp 250ms ease-out both;
-  }
-
-  .stagger-in > *:nth-child(1) { animation-delay: 0ms; }
-  .stagger-in > *:nth-child(2) { animation-delay: 50ms; }
-  .stagger-in > *:nth-child(3) { animation-delay: 100ms; }
-  .stagger-in > *:nth-child(4) { animation-delay: 150ms; }
-  .stagger-in > *:nth-child(5) { animation-delay: 200ms; }
-  .stagger-in > *:nth-child(6) { animation-delay: 250ms; }
-
-  /* ── Notification panel slide ── */
   @keyframes slideDown {
     from { opacity: 0; transform: translateY(-8px); }
     to { opacity: 1; transform: translateY(0); }

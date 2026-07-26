@@ -2,12 +2,13 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Clock } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
 
 interface Rate {
   id: string;
   commodity: string;
   price_per_kg: number;
+  max_price_per_kg: number;
   unit: string;
   source: string;
   is_indicative: boolean;
@@ -28,6 +29,7 @@ export default function LiveRateCard() {
   const [rates, setRates] = useState<Record<string, Rate>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [insightCommodity, setInsightCommodity] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchRates = async () => {
@@ -68,11 +70,13 @@ export default function LiveRateCard() {
         {COMMODITIES.map((sym) => {
           const r = rates[sym];
           const meta = commodityMeta[sym] || { label: sym, indicator: "●" };
+          const hasBoth = r && r.max_price_per_kg && Math.abs(r.max_price_per_kg - r.price_per_kg) > 0.01;
 
           return (
             <div
               key={sym}
-              className="relative p-5 rounded-lg bg-[hsl(var(--card))] border border-[hsl(var(--border))] hover:border-[hsl(var(--primary))/0.3] transition-all group"
+              onClick={() => setInsightCommodity(sym)}
+              className="relative p-5 rounded-lg bg-[hsl(var(--card))] border border-[hsl(var(--border))] hover:border-[hsl(var(--primary))/0.3] transition-all group cursor-pointer"
             >
               {error && !r ? (
                 <div className="flex flex-col items-center justify-center py-4 text-[hsl(var(--muted-foreground))] text-sm">
@@ -94,14 +98,32 @@ export default function LiveRateCard() {
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       r.is_indicative ? 'bg-amber-500/10 text-amber-400' : 'bg-primary/10 text-primary'
                     }`}>
-                      {!r.is_indicative && <span className="w-1.5 h-1.5 rounded-full bg-current live-pulse" />}
+                      {!r.is_indicative && <span className="w-1.5 h-1.5 rounded-full bg-current" />}
                       {r.is_indicative ? "Indicative" : "Live"}
                     </span>
                   </div>
-                  <div className="flex items-baseline gap-1.5 mb-1">
-                    <span className="text-2xl font-bold text-[hsl(var(--foreground))]">₹{r.price_per_kg?.toFixed(2)}</span>
-                    <span className="text-xs text-[hsl(var(--muted-foreground))]">/{r.unit || "kg"}</span>
-                  </div>
+
+                  {hasBoth ? (
+                    <div className="space-y-1.5 mb-1">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500">Best Deal</span>
+                        <span className="text-2xl font-bold text-amber-500">₹{r.max_price_per_kg?.toFixed(0)}</span>
+                        <span className="text-xs text-amber-500/70">/{r.unit || "kg"}</span>
+                      </div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-500">Save Deal</span>
+                        <span className="text-lg font-semibold text-emerald-500">₹{r.price_per_kg?.toFixed(0)}</span>
+                        <span className="text-xs text-emerald-500/70">/{r.unit || "kg"}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline gap-1.5 mb-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 mr-1">Best Deal</span>
+                      <span className="text-2xl font-bold text-amber-500">₹{r.price_per_kg?.toFixed(0)}</span>
+                      <span className="text-xs text-amber-500/70">/{r.unit || "kg"}</span>
+                    </div>
+                  )}
+
                   <div className="text-xs text-[hsl(var(--muted-foreground))] truncate mt-2" title={r.source}>
                     {r.source?.replace("https://", "").split("/")[0] || "Market"}
                   </div>
@@ -116,6 +138,11 @@ export default function LiveRateCard() {
           {t("rates.source")} • Last updated: {rates[COMMODITIES[0]]?.scraped_at ? new Date(rates[COMMODITIES[0]].scraped_at).toLocaleTimeString() : "—"}
         </span>
       </div>
+      <PriceInsightModal
+        commodity={insightCommodity || ""}
+        open={!!insightCommodity}
+        onClose={() => setInsightCommodity(null)}
+      />
     </div>
   );
 }

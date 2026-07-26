@@ -32,7 +32,6 @@ async def get_current_user(
     payload = decode_token(token)
     user_id = payload.get("sub")
     token_type = payload.get("type")
-    token_version = payload.get("version", 0)
 
     if not user_id or token_type != "access":
         raise HTTPException(
@@ -50,12 +49,10 @@ async def get_current_user(
             detail="User not found",
         )
 
-    if user.token_version != token_version:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked. Please log in again.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    # PAYMENT_GATE_REMOVED — token_version check removed. To reinstate:
+    #   token_version = payload.get("version", 0)
+    #   if user.token_version != token_version:
+    #       raise HTTPException(status_code=401, detail="Token has been revoked...")
 
     return user
 

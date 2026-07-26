@@ -24,7 +24,6 @@ export default function RegisterPage() {
     e.preventDefault();
     setError("");
 
-    // Client-side input validation
     if (!email.includes("@") || !email.includes(".")) {
       setError("Please enter a valid email address");
       setLoading(false);
@@ -45,7 +44,7 @@ export default function RegisterPage() {
     try {
       await register(email, password, role, name);
       const u = await login(email, password);
-      router.push(u.role === "trader" ? `/${locale}/portal` : `/${locale}/dashboard`);
+      router.push(u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
     } catch (err: any) {
       setError(err?.message || "Registration failed");
     } finally { setLoading(false); }
@@ -65,13 +64,13 @@ export default function RegisterPage() {
         <div className="surface rounded-2xl p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2">
+              <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2" style={{ animationDelay: "50ms" }}>
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 {error}
               </div>
             )}
 
-            <div>
+            <div className="" style={{ animationDelay: "100ms" }}>
               <label htmlFor="register-name" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Full Name</label>
               <div className="relative">
                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -88,7 +87,7 @@ export default function RegisterPage() {
                 />
               </div>
             </div>
-            <div>
+            <div className="" style={{ animationDelay: "150ms" }}>
               <label htmlFor="register-email" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -105,7 +104,7 @@ export default function RegisterPage() {
                 />
               </div>
             </div>
-            <div>
+            <div className="" style={{ animationDelay: "200ms" }}>
               <label htmlFor="register-password" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -124,7 +123,7 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" style={{ animationDelay: "250ms" }}>
               <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider">I am a...</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -154,17 +153,19 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <Button
-              type="submit"
-              loading={loading}
-              className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
-              size="lg"
-            >
-              Create Account <ArrowRight className="w-4 h-4" />
-            </Button>
+            <div className="" style={{ animationDelay: "300ms" }}>
+              <Button
+                type="submit"
+                loading={loading}
+                className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
+                size="lg"
+              >
+                Create Account <ArrowRight className="w-4 h-4" />
+              </Button>
+            </div>
           </form>
 
-          <p className="text-center text-muted-foreground text-sm mt-6">
+          <p className="text-center text-muted-foreground text-sm mt-6" style={{ animationDelay: "350ms" }}>
             Already have an account?{" "}
             <Link href={`/${locale}/login`} className="text-primary hover:text-primary/80 font-medium">
               Sign in

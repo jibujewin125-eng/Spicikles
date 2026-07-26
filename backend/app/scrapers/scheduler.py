@@ -1,85 +1,89 @@
+import asyncio
 import logging
-from datetime import datetime, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import update
 
 from app.core.database import async_session_factory
-from app.core.config import settings
-from app.models import User
+from app.services.scraper_service import scrape_with_retry
 
 logger = logging.getLogger("ispice.scheduler")
 scheduler = AsyncIOScheduler()
 
 
 async def scrape_spices_board():
-    try:
-        from app.scrapers.spices_board_scraper import run_spices_board_scrape
-        await run_spices_board_scrape()
-    except ImportError:
-        logger.info("Spices Board scraper not available — skipping")
-    except Exception as e:
-        logger.error(f"Spices Board scrape failed: {e}")
+    from app.scrapers.spices_board_scraper import run_spices_board_scrape
+    return await run_spices_board_scrape()
 
 
 async def scrape_black_pepper():
     from app.scrapers.ipsta import IpstaScraper
     scraper = IpstaScraper()
     async with async_session_factory() as db:
-        await scraper.run(db)
+        return await scraper.run(db)
 
 
 async def scrape_turmeric():
     from app.scrapers.turmeric_scraper import TurmericScraper
     scraper = TurmericScraper()
     async with async_session_factory() as db:
-        await scraper.run(db)
+        return await scraper.run(db)
 
 
 async def scrape_nutmeg():
     from app.scrapers.nutmeg_scraper import NutmegScraper
     scraper = NutmegScraper()
     async with async_session_factory() as db:
-        await scraper.run(db)
+        return await scraper.run(db)
 
 
 async def daily_scrape():
     logger.info("Starting daily scrape run")
-    await scrape_spices_board()
-    await scrape_black_pepper()
-    await scrape_turmeric()
-    await scrape_nutmeg()
+
+    scrapers = [
+        ("spices_board", scrape_spices_board),
+        ("black_pepper", scrape_black_pepper),
+        ("turmeric", scrape_turmeric),
+        ("nutmeg", scrape_nutmeg),
+    ]
+
+    # Run all scrapers in parallel with retry
+    tasks = [
+        scrape_with_retry(name, fn)
+        for name, fn in scrapers
+    ]
+    results = await asyncio.gather(*tasks)
+
+    for name, result in zip([n for n, _ in scrapers], results):
+        status = result.get("scrape_status", "unknown")
+        if status == "failed":
+            logger.error(f"{name} scrape failed after retries — sending alert")
+        else:
+            logger.info(f"{name} scrape completed with status={status}")
+
+    # Clear Redis cache so /rates/live returns fresh data
+    try:
+        from app.core.redis import get_redis
+        redis_conn = await get_redis()
+        if redis_conn:
+            await redis_conn.delete("live_rates")
+            logger.info("Cleared live_rates cache")
+    except Exception as e:
+        logger.warning(f"Failed to clear Redis cache: {e}")
+
     logger.info("Daily scrape run completed")
-
-
-async def monthly_token_reset():
-    async with async_session_factory() as db:
-        stmt = (
-            update(User)
-            .where(User.tier == "free")
-            .values(tokens_remaining=settings.free_tokens_per_month)
-        )
-        await db.execute(stmt)
-        await db.commit()
-        logger.info("Monthly token reset complete for all free users")
 
 
 def start_scheduler():
     if scheduler.running:
         return
+    # Run every 12 hours: 06:00 and 18:00 IST
     scheduler.add_job(
         daily_scrape,
-        CronTrigger(hour=6, minute=0, timezone="Asia/Kolkata"),
+        CronTrigger(hour="6,18", minute=0, timezone="Asia/Kolkata"),
         id="daily_scrape",
         replace_existing=True,
     )
-    scheduler.add_job(
-        monthly_token_reset,
-        CronTrigger(day=1, hour=0, minute=0, timezone="Asia/Kolkata"),
-        id="monthly_token_reset",
-        replace_existing=True,
-    )
-    if not scheduler.running:
-        scheduler.start()
-        logger.info("Scheduler started — daily scrape at 06:00 IST, monthly token reset")
+    # PAYMENT_GATE_REMOVED — monthly_token_reset job removed
+    scheduler.start()
+    logger.info("Scheduler started — daily scrape at 06:00 and 18:00 IST")

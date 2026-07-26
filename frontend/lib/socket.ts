@@ -35,13 +35,7 @@ export function connectSocket(): Socket {
     console.error("[Socket] Connection error:", err.message);
   });
 
-  // Re-register listeners on reconnect
-  socket.io.on("reconnect", () => {
-    console.log("[Socket] Reconnected");
-    listeners.forEach((handlers, event) => {
-      handlers.forEach((h) => socket?.on(event, h));
-    });
-  });
+  // socket.io v4 preserves listeners across reconnections — no need to re-register
 
   return socket;
 }

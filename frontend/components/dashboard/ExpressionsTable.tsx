@@ -1,46 +1,50 @@
 'use client';
+import { useRouter, usePathname } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Eye, Users } from "lucide-react";
+import { Eye, Users, MessageSquare } from "lucide-react";
+import { useEffect, useState } from "react";
 
 interface Expression {
   id: string;
-  farmerName: string;
-  commodity: string;
-  quantityKg: number;
-  pricePerKg: number;
-  status: "new" | "viewed" | "accepted" | "rejected";
-  timeAgo: string;
-  location: string;
+  farmer_id: string;
+  farmer_name?: string;
+  trader_bid_id: string;
+  commodity?: string;
+  yield_qty_kg: number;
+  price_per_kg?: number;
+  status: string;
+  created_at: string;
 }
 
-const mockExpressions: Expression[] = [
-  { id: "1", farmerName: "Rajesh Kumar", commodity: "cardamom", quantityKg: 500, pricePerKg: 2450, status: "new", timeAgo: "12 min ago", location: "Idukki" },
-  { id: "2", farmerName: "Meena Devi", commodity: "turmeric", quantityKg: 200, pricePerKg: 180, status: "new", timeAgo: "3 hrs ago", location: "Wayanad" },
-  { id: "3", farmerName: "Suresh Babu", commodity: "nutmeg", quantityKg: 800, pricePerKg: 850, status: "viewed", timeAgo: "5 hrs ago", location: "Kottayam" },
-  { id: "4", farmerName: "Arun Nair", commodity: "black_pepper", quantityKg: 350, pricePerKg: 620, status: "accepted", timeAgo: "Yesterday", location: "Wayanad" },
-  { id: "5", farmerName: "Priya Menon", commodity: "cardamom", quantityKg: 150, pricePerKg: 2400, status: "new", timeAgo: "Yesterday", location: "Idukki" },
-  { id: "6", farmerName: "Joseph Thomas", commodity: "black_pepper", quantityKg: 1000, pricePerKg: 630, status: "viewed", timeAgo: "2 days ago", location: "Kannur" },
-];
-
 const statusConfig: Record<string, { label: string; className: string }> = {
-  new: { label: "New", className: "bg-primary/10 text-primary" },
+  pending: { label: "New", className: "bg-primary/10 text-primary" },
   viewed: { label: "Viewed", className: "bg-muted/50 text-muted-foreground" },
   accepted: { label: "Accepted", className: "bg-green-500/10 text-green-400" },
   rejected: { label: "Rejected", className: "bg-red-500/10 text-red-400" },
 };
 
-const commodityEmoji: Record<string, string> = {
-  cardamom: "🌿",
-  black_pepper: "🌶️",
-  nutmeg: "🫒",
-  turmeric: "🟡",
-};
-
 export function ExpressionsTable({ loading }: { loading?: boolean }) {
-  if (loading) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const locale = pathname.split("/")[1] || "en";
+  const [expressions, setExpressions] = useState<Expression[]>([]);
+  const [fetching, setFetching] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/traders/bids/incoming", { credentials: "include" })
+      .then(r => r.json())
+      .then((data: any) => {
+        const list = Array.isArray(data) ? data : data?.value || [];
+        setExpressions(list);
+      })
+      .catch(() => {})
+      .finally(() => setFetching(false));
+  }, []);
+
+  if (loading || fetching) {
     return (
       <Card className="p-5 border-border bg-card">
         <Skeleton className="h-5 w-40 mb-4" />
@@ -59,15 +63,31 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
     );
   }
 
+  if (expressions.length === 0) {
+    return (
+      <Card className="p-5 border-border bg-card">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+            <Users className="w-4 h-4 text-primary" />
+            Farmer Expressions
+          </h3>
+        </div>
+        <div className="text-center py-8 text-muted-foreground text-sm">
+          No expressions yet. Create a bid to start receiving farmer interest.
+        </div>
+      </Card>
+    );
+  }
+
   return (
-    <Card className="border-border bg-card overflow-hidden card-hover">
+    <Card className="border-border bg-card overflow-hidden">
       <div className="p-5 pb-3 flex items-center justify-between">
         <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
           <Users className="w-4 h-4 text-primary" />
           Farmer Expressions
         </h3>
         <Badge variant="outline" className="text-xs border-primary/30 text-primary">
-          {mockExpressions.length} Total
+          {expressions.length} Total
         </Badge>
       </div>
       <div className="overflow-x-auto">
@@ -75,46 +95,47 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
           <thead>
             <tr className="bg-muted/30 border-y border-border text-muted-foreground text-xs uppercase tracking-wider">
               <th className="px-5 py-3 font-semibold">Farmer</th>
-              <th className="px-5 py-3 font-semibold">Commodity</th>
-              <th className="px-5 py-3 font-semibold">Qty (kg)</th>
-              <th className="px-5 py-3 font-semibold">Price/kg</th>
+              <th className="px-5 py-3 font-semibold">Quantity</th>
               <th className="px-5 py-3 font-semibold">Status</th>
-              <th className="px-5 py-3 font-semibold">Time</th>
+              <th className="px-5 py-3 font-semibold">Date</th>
               <th className="px-5 py-3 font-semibold text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {mockExpressions.map((expr) => {
-              const cfg = statusConfig[expr.status];
+            {expressions.map((expr) => {
+              const cfg = statusConfig[expr.status] || statusConfig.pending;
               return (
-                <tr key={expr.id} className="hover:bg-muted/20 transition-all duration-200 cursor-pointer active:scale-[0.99]">
+                <tr key={expr.id} className="hover:bg-muted/20 transition-colors">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
-                        {expr.farmerName.charAt(0)}
+                        {(expr.farmer_name || "F").charAt(0)}
                       </div>
                       <div>
-                        <div className="text-sm font-medium text-foreground">{expr.farmerName}</div>
-                        <div className="text-xs text-muted-foreground">{expr.location}</div>
+                        <div className="text-sm font-medium text-foreground">{expr.farmer_name || "Farmer"}</div>
+                        <div className="text-xs text-muted-foreground">{expr.yield_qty_kg} kg</div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-5 py-3">
-                    <span className="text-sm text-foreground capitalize">
-                      {commodityEmoji[expr.commodity] || "🌿"} {expr.commodity.replace("_", " ")}
-                    </span>
+                  <td className="px-5 py-3 text-sm font-medium text-foreground">
+                    {expr.yield_qty_kg ? `${expr.yield_qty_kg.toLocaleString()} kg` : "—"}
                   </td>
-                  <td className="px-5 py-3 text-sm font-medium text-foreground">{expr.quantityKg.toLocaleString()}</td>
-                  <td className="px-5 py-3 text-sm font-bold text-foreground">₹{expr.pricePerKg.toLocaleString()}</td>
                   <td className="px-5 py-3">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold ${cfg.className}`}>
                       {cfg.label}
                     </span>
                   </td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground">{expr.timeAgo}</td>
+                  <td className="px-5 py-3 text-xs text-muted-foreground">
+                    {expr.created_at ? new Date(expr.created_at).toLocaleDateString() : "—"}
+                  </td>
                   <td className="px-5 py-3 text-right">
-                    <Button variant="ghost" size="sm" className="h-10 text-xs px-3 active:scale-95 transition-all duration-200">
-                      <Eye className="w-3.5 h-3.5" /> View
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs px-3"
+                      onClick={() => router.push(`/${locale}/messages/inbox/${expr.id}`)}
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 mr-1" /> Chat
                     </Button>
                   </td>
                 </tr>

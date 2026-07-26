@@ -62,8 +62,7 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
         name=body.name,
         password_hash=hash_password(body.password),
         role=body.role,
-        tier="free",
-        tokens_remaining=2,
+        # PAYMENT_GATE_REMOVED — Removed tier="free" and tokens_remaining=2 from User creation
     )
     db.add(user)
     await db.flush()
@@ -78,8 +77,6 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
     return {
         "user_id": str(user.id),
         "role": user.role,
-        "tier": user.tier,
-        "tokens_remaining": user.tokens_remaining,
     }
 
 
@@ -104,9 +101,11 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
             detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
         )
 
-    token_data = {"sub": str(user.id), "role": user.role, "tier": user.tier, "version": user.token_version}
+    # PAYMENT_GATE_REMOVED — tier and version removed from JWT payload. To reinstate:
+    # token_data = {"sub": str(user.id), "role": user.role, "tier": user.tier, "version": user.token_version}
+    token_data = {"sub": str(user.id), "role": user.role}
     access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token({"sub": str(user.id), "version": user.token_version})
+    refresh_token = create_refresh_token({"sub": str(user.id)})
 
     # Set HttpOnly cookies
     set_auth_cookies(response, access_token, refresh_token)
@@ -133,7 +132,6 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     payload = decode_token(refresh_token)
     user_id = payload.get("sub")
     token_type = payload.get("type")
-    token_version = payload.get("version", 0)
 
     if not user_id or token_type != "refresh":
         raise HTTPException(
@@ -151,21 +149,14 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     if not user:
         raise HTTPException(status_code=401, detail={"detail": "User not found"})
 
-    if user.token_version != token_version:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Token has been revoked. Please log in again.", "code": "TOKEN_REVOKED"},
-        )
+    # PAYMENT_GATE_REMOVED — token_version check and increment removed. To reinstate:
+    #   token_version = payload.get("version", 0)
+    #   if user.token_version != token_version: raise HTTPException(...)
+    #   user.token_version += 1
 
-    # Increment version in memory first — commit only after tokens are created
-    user.token_version += 1
-
-    token_data = {"sub": str(user.id), "role": user.role, "tier": user.tier, "version": user.token_version}
+    token_data = {"sub": str(user.id), "role": user.role}
     access_token = create_access_token(token_data)
-    new_refresh = create_refresh_token({"sub": str(user.id), "version": user.token_version})
-
-    # Commit the version increment now that tokens are created
-    await db.commit()
+    new_refresh = create_refresh_token({"sub": str(user.id)})
 
     # Set new HttpOnly cookies
     set_auth_cookies(response, access_token, new_refresh)
@@ -175,13 +166,13 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 
 @router.get("/me")
 async def get_me(current_user: User = Depends(get_current_user)):
+    # PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from /auth/me response.
+    # To reinstate: add "tier": current_user.tier, "tokens_remaining": current_user.tokens_remaining
     return {
         "id": str(current_user.id),
         "name": current_user.name or current_user.email.split("@")[0],
         "email": current_user.email,
         "role": current_user.role,
-        "tier": current_user.tier,
-        "tokens_remaining": current_user.tokens_remaining,
         "created_at": current_user.created_at.isoformat(),
     }
 

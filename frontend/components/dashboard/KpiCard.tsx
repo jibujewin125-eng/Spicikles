@@ -15,7 +15,7 @@ interface KpiCardProps {
 export function KpiCard({ label, value, change, icon, loading, color }: KpiCardProps) {
   if (loading) {
     return (
-    <Card className="p-5 border-border bg-card card-hover">
+    <Card className="p-5 border-border bg-card">
         <div className="flex items-center justify-between mb-3">
           <Skeleton className="w-10 h-10 rounded-xl" />
           <Skeleton className="h-8 w-16" />
@@ -31,7 +31,7 @@ export function KpiCard({ label, value, change, icon, loading, color }: KpiCardP
         <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color || "bg-primary/10"}`}>
           {icon}
         </div>
-        <span className="text-2xl font-bold text-foreground tabular-nums" style={{ fontVariantNumeric: "tabular-nums" }}>{value}</span>
+        <span className="text-2xl font-bold text-foreground tabular-nums">{value}</span>
       </div>
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-muted-foreground">{label}</span>

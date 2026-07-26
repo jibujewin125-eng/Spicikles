@@ -1,14 +1,12 @@
 CREATE EXTENSION IF NOT EXISTS postgis;
 
+-- TOKEN_SYSTEM_REMOVED — tier, tokens_remaining, token_version columns removed
 CREATE TABLE users (
     id                UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     email             TEXT NOT NULL UNIQUE,
     name              TEXT,
     password_hash     TEXT NOT NULL,
     role              TEXT NOT NULL CHECK (role IN ('farmer', 'trader', 'admin')),
-    tier              TEXT NOT NULL DEFAULT 'free' CHECK (tier IN ('free', 'premium')),
-    tokens_remaining  INTEGER NOT NULL DEFAULT 2,
-    token_version     INTEGER NOT NULL DEFAULT 0,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_users_email ON users (email);
@@ -32,6 +30,7 @@ CREATE TABLE live_rates (
     id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     commodity       TEXT NOT NULL CHECK (commodity IN ('cardamom','black_pepper','nutmeg','turmeric')),
     price_per_kg    NUMERIC(10,2) NOT NULL,
+    max_price_per_kg NUMERIC(12,2),
     unit            TEXT NOT NULL DEFAULT 'kg',
     source          TEXT NOT NULL,
     is_indicative   BOOLEAN NOT NULL DEFAULT FALSE,
@@ -84,14 +83,7 @@ CREATE TABLE transaction_logs (
 );
 CREATE INDEX idx_transaction_logs_farmer_date ON transaction_logs (farmer_id, sale_date DESC);
 
-CREATE TABLE user_usage_logs (
-    id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    feature_key     TEXT NOT NULL,
-    tokens_deducted INTEGER NOT NULL DEFAULT 1,
-    performed_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX idx_user_usage_logs_user_performed ON user_usage_logs (user_id, performed_at DESC);
+-- TOKEN_SYSTEM_REMOVED — user_usage_logs table removed
 
 CREATE TABLE scrape_error_logs (
     id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -102,16 +94,21 @@ CREATE TABLE scrape_error_logs (
 );
 CREATE INDEX idx_scrape_error_logs_occurred ON scrape_error_logs (occurred_at DESC);
 
-CREATE TABLE subscription_events (
-    id                       UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    user_id                  UUID REFERENCES users(id) ON DELETE SET NULL,
-    razorpay_subscription_id TEXT NOT NULL,
-    event_type               TEXT NOT NULL,
-    amount_paise             INTEGER,
-    recorded_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX idx_subscription_events_razorpay ON subscription_events (razorpay_subscription_id);
+-- TOKEN_SYSTEM_REMOVED — subscription_events table removed
 
-INSERT INTO users (email, password_hash, role, tier, tokens_remaining)
-VALUES ('admin@ispice.in', '$2b$12$LJ3m4ys3Lk0TSwHnbfOMiOXPm1Qlq5JFt00VYJ2qGQxq1xKz0gxOe', 'admin', 'premium', 9999)
+CREATE TABLE messages (
+    id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    sender_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    receiver_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expression_id   UUID NOT NULL REFERENCES bid_expressions(id) ON DELETE CASCADE,
+    content         TEXT NOT NULL,
+    is_read         BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_messages_expression_id ON messages (expression_id);
+CREATE INDEX idx_messages_receiver_unread ON messages (receiver_id, is_read);
+
+-- TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from seed
+INSERT INTO users (email, password_hash, role)
+VALUES ('admin@ispice.in', '$2b$12$LJ3m4ys3Lk0TSwHnbfOMiOXPm1Qlq5JFt00VYJ2qGQxq1xKz0gxOe', 'admin')
 ON CONFLICT (email) DO NOTHING;

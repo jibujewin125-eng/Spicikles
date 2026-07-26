@@ -1,0 +1,46 @@
+import logging
+
+from fastapi import APIRouter, Query
+from httpx import AsyncClient
+
+router = APIRouter(prefix="/geo", tags=["geo"])
+
+logger = logging.getLogger("ispice.geo")
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+
+USER_AGENT = "ISpice/1.0 (https://ispice.in; contact@ispice.in)"
+
+
+@router.get("/search")
+async def search_location(q: str = Query(..., min_length=2, max_length=200)):
+    if not q.strip():
+        return {"results": []}
+
+    async with AsyncClient(timeout=10, follow_redirects=True) as client:
+        resp = await client.get(
+            NOMINATIM_URL,
+            params={
+                "q": q.strip(),
+                "format": "json",
+                "limit": 5,
+                "addressdetails": 1,
+            },
+            headers={"User-Agent": USER_AGENT},
+        )
+        resp.raise_for_status()
+        data = resp.json()
+
+    results = []
+    for item in data:
+        addr = item.get("address", {})
+        results.append({
+            "display_name": item.get("display_name", ""),
+            "lat": item.get("lat"),
+            "lon": item.get("lon"),
+            "city": addr.get("city") or addr.get("town") or addr.get("village") or addr.get("county", ""),
+            "state": addr.get("state", ""),
+            "country": addr.get("country", ""),
+        })
+
+    return {"results": results}

@@ -1,12 +1,12 @@
 'use client';
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Leaf, Mail, Phone, MapPin } from "lucide-react";
+import { Leaf, Mail, Phone, MapPin, Globe, ExternalLink, Share2, Hash } from "lucide-react";
 
 export function Footer() {
   const year = new Date().getFullYear();
   const pathname = usePathname();
-  const locale = "en";
+  const locale = pathname.split("/")[1] || "en";
 
   return (
     <footer className="relative mt-auto border-t border-border bg-card">
@@ -24,9 +24,14 @@ export function Footer() {
               Built for the spice ecosystem. From farm to market, simplified.
             </p>
             <div className="flex gap-2 mt-6">
-              {["G", "X", "F", "In"].map((s, i) => (
-                <a key={i} href="#" className="w-8 h-8 rounded-full bg-muted/30 border border-border flex items-center justify-center text-xs font-semibold text-muted-foreground hover:text-primary hover:border-primary transition-all">
-                  {s}
+              {[
+                { icon: Globe, label: "Website" },
+                { icon: ExternalLink, label: "Social" },
+                { icon: Share2, label: "Share" },
+                { icon: Hash, label: "Community" },
+              ].map((social, i) => (
+                <a key={i} href="#" className="w-8 h-8 rounded-full bg-muted/30 border border-border flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary transition-all" title={social.label}>
+                  <social.icon size={14} />
                 </a>
               ))}
             </div>

@@ -1,7 +1,9 @@
 import json
 from datetime import datetime, timezone, timedelta
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +12,7 @@ from app.core.deps import get_current_user
 from app.core.redis import get_redis
 from app.models import LiveRate, HistoricalRate, User
 from app.schemas import LiveRateResponse, HistoricalRateResponse
+from app.services.ai_service import get_commodity_insight
 
 router = APIRouter(prefix="/rates", tags=["rates"])
 
@@ -21,7 +24,11 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
         cached = await redis_conn.get("live_rates")
         if cached:
             rates_data = json.loads(cached)
-            return {"rates": [LiveRateResponse(**r) for r in rates_data]}
+            last_updated = max(
+                (r["scraped_at"] for r in rates_data),
+                default=None,
+            )
+            return {"rates": [LiveRateResponse(**r) for r in rates_data], "last_updated": last_updated}
 
     result = await db.execute(
         select(LiveRate)
@@ -35,6 +42,7 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
             "id": str(r.id),
             "commodity": r.commodity,
             "price_per_kg": float(r.price_per_kg),
+            "max_price_per_kg": float(r.max_price_per_kg) if r.max_price_per_kg is not None else float(r.price_per_kg),
             "unit": r.unit,
             "source": r.source,
             "is_indicative": r.is_indicative,
@@ -46,7 +54,12 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
     if redis_conn:
         await redis_conn.setex("live_rates", 3600, json.dumps(rates_serializable))
 
-    return {"rates": rates_serializable}
+    last_updated = max(
+        (r["scraped_at"] for r in rates_serializable),
+        default=None,
+    )
+
+    return {"rates": rates_serializable, "last_updated": last_updated}
 
 
 @router.get("/chart")
@@ -72,7 +85,6 @@ async def get_historical_rates(
     commodity: str,
     days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ):
     valid = {"cardamom", "black_pepper", "nutmeg", "turmeric"}
     if commodity not in valid:
@@ -92,3 +104,70 @@ async def get_historical_rates(
     )
     rates = result.scalars().all()
     return rates
+
+
+class AIInsightRequest(BaseModel):
+    commodity: str
+
+
+class AIInsightResponse(BaseModel):
+    overview: Optional[str] = None
+    change_percent: float = 0
+    trend: str = "stable"
+    low: float = 0
+    high: float = 0
+    avg: float = 0
+
+
+@router.post("/ai-insight")
+async def get_ai_insight(
+    body: AIInsightRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    valid = {"cardamom", "black_pepper", "nutmeg", "turmeric"}
+    if body.commodity not in valid:
+        raise HTTPException(status_code=400, detail={"detail": f"Invalid commodity: {body.commodity}"})
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    result = await db.execute(
+        select(HistoricalRate)
+        .where(
+            HistoricalRate.commodity == body.commodity,
+            HistoricalRate.date >= cutoff.date(),
+        )
+        .order_by(HistoricalRate.date)
+    )
+    rows = result.scalars().all()
+
+    live_result = await db.execute(
+        select(LiveRate)
+        .where(LiveRate.commodity == body.commodity)
+        .order_by(desc(LiveRate.scraped_at))
+        .limit(1)
+    )
+    live = live_result.scalar_one_or_none()
+    current_price = float(live.price_per_kg) if live else 0
+
+    historical = [
+        {"date": r.date.isoformat(), "price_per_kg": float(r.price_per_kg)}
+        for r in rows
+    ]
+
+    prices = [h["price_per_kg"] for h in historical]
+    low = min(prices) if prices else 0
+    high = max(prices) if prices else 0
+    avg = (sum(prices) / len(prices)) if prices else 0
+    change_pct = ((prices[-1] - prices[0]) / prices[0] * 100) if len(prices) > 1 else 0
+    trend = "up" if change_pct > 1 else "down" if change_pct < -1 else "stable"
+
+    overview = await get_commodity_insight(body.commodity, current_price, historical)
+
+    return AIInsightResponse(
+        overview=overview,
+        change_percent=round(change_pct, 1),
+        trend=trend,
+        low=round(low, 2),
+        high=round(high, 2),
+        avg=round(avg, 2),
+    )

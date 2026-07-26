@@ -88,6 +88,11 @@ async def notify_user(user_id: uuid.UUID, data: dict):
     await sio.emit("notification", data, room=f"user:{user_id}")
 
 
+async def send_chat_message(user_id: uuid.UUID, data: dict):
+    """Emit a 'chat_message' event to a user's room for real-time chat."""
+    await sio.emit("chat_message", data, room=f"user:{user_id}")
+
+
 async def notify_trader_new_bid(trader_id: str, bid_data: dict):
     """Emit new_bid event to a trader's room (legacy helper, kept for backward compat)."""
     await sio.emit("new_bid", bid_data, room=f"trader:{trader_id}")

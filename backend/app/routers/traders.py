@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -14,7 +14,7 @@ from app.schemas import (
     TraderResponse, TraderDetailPremium, TraderBidCreate, TraderBidUpdate, TraderBidResponse,
     BidExpressionCreate, BidExpressionResponse, TraderLocationUpdate,
 )
-from app.middleware.token_guard import deduct_token, token_gate
+# PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
 from app.services.geo_service import find_nearby_traders, calculate_distance
 from app.services.notification_service import NotificationService
 
@@ -36,8 +36,7 @@ async def get_nearby_traders(
         import logging
         logging.getLogger("ispice.traders").error(f"Nearby traders query failed: {e}", exc_info=True)
         return []
-    is_premium = current_user.tier == "premium"
-
+    # PAYMENT_GATE_REMOVED — is_premium tier check removed. All farmers get full trader data.
     result = []
     for t in nearby:
         trader_data = {
@@ -52,14 +51,76 @@ async def get_nearby_traders(
         if t.get("latitude") is not None and t.get("longitude") is not None:
             trader_data["latitude"] = float(t["latitude"])
             trader_data["longitude"] = float(t["longitude"])
-        if is_premium:
-            trader_data["zone"] = t.get("zone")
-            trader_data["address"] = t.get("address")
-        else:
-            trader_data["zone"] = t.get("zone") or "Unknown"
+        trader_data["zone"] = t.get("zone") or "Unknown"
+        trader_data["address"] = t.get("address")
         result.append(trader_data)
 
     return result
+
+
+@router.get("/stats", response_model=dict)
+async def get_trader_stats(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
+
+    now = datetime.now(timezone.utc)
+
+    active_bids_result = await db.execute(
+        select(func.count(TraderBid.id))
+        .where(
+            TraderBid.trader_id == trader.id,
+            (TraderBid.active_until.is_(None)) | (TraderBid.active_until > now),
+        )
+    )
+    active_bids = active_bids_result.scalar() or 0
+
+    all_bids_result = await db.execute(
+        select(func.count(TraderBid.id))
+        .where(TraderBid.trader_id == trader.id)
+    )
+    total_bids = all_bids_result.scalar() or 0
+
+    total_expressions_result = await db.execute(
+        select(func.count(BidExpression.id))
+        .join(TraderBid, BidExpression.trader_bid_id == TraderBid.id)
+        .where(TraderBid.trader_id == trader.id)
+    )
+    total_expressions = total_expressions_result.scalar() or 0
+
+    accepted_result = await db.execute(
+        select(func.count(BidExpression.id))
+        .join(TraderBid, BidExpression.trader_bid_id == TraderBid.id)
+        .where(
+            TraderBid.trader_id == trader.id,
+            BidExpression.status == "accepted",
+        )
+    )
+    accepted_count = accepted_result.scalar() or 0
+
+    volume_result = await db.execute(
+        select(func.coalesce(func.sum(BidExpression.yield_qty_kg), 0))
+        .join(TraderBid, BidExpression.trader_bid_id == TraderBid.id)
+        .where(TraderBid.trader_id == trader.id)
+    )
+    total_volume = float(volume_result.scalar() or 0)
+
+    conversion = round((accepted_count / total_expressions * 100) if total_expressions > 0 else 0)
+
+    return {
+        "active_bids": active_bids,
+        "total_expressions": total_expressions,
+        "total_volume_kg": total_volume,
+        "conversion_rate": conversion,
+        "total_bids": total_bids,
+    }
 
 
 @router.get("/{trader_id}", response_model=TraderDetailPremium)
@@ -86,15 +147,8 @@ async def get_trader_detail(
             detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
         )
 
-    is_premium = current_user.tier == "premium" or current_user.role == "trader"
-
-    if not is_premium and current_user.role == "farmer":
-        allowed = await deduct_token(current_user.id, "trader_detail", db)
-        if not allowed:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail={"detail": "Token required to view trader details", "code": "TOKEN_EXHAUSTED", "upgrade_required": True, "feature": "trader_detail"},
-            )
+    # PAYMENT_GATE_REMOVED — Previously checked user.tier == "premium" and deducted token for farmers.
+    # To reinstate: restore the is_premium check and deduct_token() call above this line.
 
     distance = await calculate_distance(db, lat, lng, tid)
 
@@ -111,8 +165,9 @@ async def get_trader_detail(
         store_name=trader.store_name,
         verified=trader.verified,
         zone=trader.zone or "Unknown",
-        address=trader.address if is_premium else None,
-        contact_phone=trader.contact_phone if is_premium else None,
+        # PAYMENT_GATE_REMOVED — address/contact_phone were premium-only. Now returned freely.
+        address=trader.address,
+        contact_phone=trader.contact_phone,
         distance_km=round(distance, 1) if distance else None,
         current_bids=[
             {
@@ -237,6 +292,32 @@ async def update_bid(
     return bid
 
 
+@router.delete("/bids/{bid_id}", response_model=dict)
+async def delete_bid(
+    bid_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    try:
+        bid_uuid = uuid.UUID(bid_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail={"detail": "Invalid bid ID", "code": "INVALID_ID"})
+
+    result = await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
+    bid = result.scalar_one_or_none()
+    if not bid:
+        raise HTTPException(status_code=404, detail={"detail": "Bid not found", "code": "BID_NOT_FOUND"})
+
+    trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = trader.scalar_one_or_none()
+    if not trader or bid.trader_id != trader.id:
+        raise HTTPException(status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"})
+
+    await db.delete(bid)
+    await db.commit()
+    return {"detail": "Bid deleted", "code": "BID_DELETED"}
+
+
 @router.get("/bids/incoming", response_model=list[BidExpressionResponse])
 async def get_incoming_bids(
     db: AsyncSession = Depends(get_db),
@@ -248,12 +329,19 @@ async def get_incoming_bids(
         raise HTTPException(status_code=404, detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"})
 
     expressions = await db.execute(
-        select(BidExpression)
+        select(BidExpression, User.name.label("farmer_name"))
         .join(TraderBid, BidExpression.trader_bid_id == TraderBid.id)
+        .outerjoin(User, BidExpression.farmer_id == User.id)
         .where(TraderBid.trader_id == trader.id)
         .order_by(desc(BidExpression.created_at))
     )
-    return expressions.scalars().all()
+
+    result = []
+    for expr, farmer_name in expressions:
+        expr_dict = {c.name: getattr(expr, c.name) for c in expr.__table__.columns}
+        expr_dict["farmer_name"] = farmer_name or ""
+        result.append(BidExpressionResponse(**expr_dict))
+    return result
 
 
 @router.patch("/expressions/{expression_id}", response_model=dict)
@@ -375,13 +463,8 @@ async def express_interest(
     if bid.active_until and bid.active_until < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail={"detail": "This bid has expired", "code": "BID_EXPIRED"})
 
-    if current_user.tier == "free":
-        allowed = await deduct_token(current_user.id, "trader_bid_info", db)
-        if not allowed:
-            raise HTTPException(
-                status_code=402,
-                detail={"detail": "Token required to express interest", "code": "TOKEN_EXHAUSTED", "upgrade_required": True, "feature": "trader_bid_info"},
-            )
+    # PAYMENT_GATE_REMOVED — Previously deducted a token for free-tier users expressing interest.
+    # To reinstate: restore the deduct_token("trader_bid_info") check above this line.
 
     expression = BidExpression(
         farmer_id=current_user.id,
@@ -420,13 +503,9 @@ async def express_interest(
     except Exception:
         pass  # Don't fail the expression if notification fails
 
-    if current_user.tier == "free":
-        await db.refresh(current_user)
-
     return {
         "expression_id": str(expression.id),
         "status": expression.status,
-        "tokens_remaining": current_user.tokens_remaining if current_user.tier == "free" else -1,
     }
 
 

@@ -9,19 +9,18 @@ import { EmptyState } from "@/components/ui/emptystate";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import Link from "next/link";
 import { useLocale } from "next-intl";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useState, lazy, Suspense, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { TrendingUp, TrendingDown, Leaf, ArrowRight, Calculator, Clock, Sprout } from "lucide-react";
+import { TrendingUp, TrendingDown, Leaf, ArrowRight, Calculator, Clock, Sprout, MessageSquare } from "lucide-react";
+import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
 
 const SpiceRateChart = lazy(() => import("@/components/rates/SpiceRateChart"));
 
-// TODO: commodityMeta change values should come from API — replace with real data fetching
-// These are hardcoded placeholders; wire to real API endpoint when available
-const commodityMeta: Record<string, { name: string; change: number }> = {
-  cardamom: { name: "Cardamom", change: 0 },
-  black_pepper: { name: "Black Pepper", change: 0 },
-  nutmeg: { name: "Nutmeg", change: 0 },
-  turmeric: { name: "Turmeric", change: 0 },
+const COMMODITY_LABELS: Record<string, string> = {
+  cardamom: "Cardamom",
+  black_pepper: "Black Pepper",
+  nutmeg: "Nutmeg",
+  turmeric: "Turmeric",
 };
 
 interface ActivityItem {
@@ -39,10 +38,44 @@ export default function DashboardPage() {
   const locale = useLocale();
   const geo = useGeolocation();
   const [rates, setRates] = useState<Record<string, any>>({});
+  const [changes, setChanges] = useState<Record<string, number>>({});
   const [traders, setTraders] = useState<any[]>([]);
   const [tradersLoading, setTradersLoading] = useState(true);
   // TODO: Replace with real activity data from /api/activity (auth required)
   const [activities] = useState<ActivityItem[]>([]);
+  const [insightCommodity, setInsightCommodity] = useState<string | null>(null);
+
+  const fetchRates = useCallback(async () => {
+    try {
+      const res = await fetch("/api/rates/live", { credentials: "include" });
+      const data = await res.json();
+      const mapped: Record<string, any> = {};
+      (data.rates || []).forEach((r: any) => { mapped[r.commodity] = r; });
+      setRates(mapped);
+    } catch {}
+  }, []);
+
+  const fetchChanges = useCallback(async () => {
+    try {
+      const res = await fetch("/api/rates/chart", { credentials: "include" });
+      const data = await res.json();
+      const series: Record<string, { date: string; price_per_kg: number }[]> = data.series || {};
+      const computed: Record<string, number> = {};
+      for (const [commodity, points] of Object.entries(series)) {
+        if (points.length >= 2) {
+          const sorted = points.sort(
+            (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+          );
+          const latest = sorted[sorted.length - 1].price_per_kg;
+          const previous = sorted[sorted.length - 2].price_per_kg;
+          computed[commodity] = ((latest - previous) / previous) * 100;
+        } else {
+          computed[commodity] = 0;
+        }
+      }
+      setChanges(computed);
+    } catch {}
+  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -50,15 +83,13 @@ export default function DashboardPage() {
       router.replace("/");
       return;
     }
-    fetch("/api/rates/live", { credentials: "include" })
-      .then(r => r.json())
-      .then(data => {
-        const mapped: Record<string, any> = {};
-        (data.rates || []).forEach((r: any) => { mapped[r.commodity] = r; });
-        setRates(mapped);
-      })
-      .catch(() => {});
-  }, [loading, user, router]);
+    fetchRates();
+    fetchChanges();
+    const interval = setInterval(() => {
+      fetchRates();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [loading, user, router, fetchRates, fetchChanges]);
 
   useEffect(() => {
     const params = new URLSearchParams({ lat: geo.lat, lng: geo.lng, radius: "200" });
@@ -79,7 +110,7 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-primary live-pulse" />
+            <span className="w-2 h-2 rounded-full bg-primary" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Farmer</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
@@ -108,28 +139,48 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between mb-3">
           <span className="text-sm font-bold text-foreground">Live Rates</span>
           <Badge variant="outline" className="flex items-center gap-1 text-xs border-primary/30 text-primary">
-            <span className="w-1.5 h-1.5 rounded-full bg-primary live-pulse" /> Live
+            <span className="w-1.5 h-1.5 rounded-full bg-primary" /> Live
           </Badge>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {liveCommodities.map((sym) => {
             const r = rates[sym];
-            const meta = commodityMeta[sym] || { name: sym, change: 0 };
-            const isUp = meta.change >= 0;
+            const change = changes[sym] ?? 0;
+            const isUp = change >= 0;
             const price = r?.price_per_kg;
+            const maxPrice = r?.max_price_per_kg;
+            const hasBoth = price && maxPrice && Math.abs(maxPrice - price) > 0.01;
             return (
-              <Card key={sym} className="p-4 relative overflow-hidden border-border bg-card">
+              <Card key={sym} className="p-4 relative overflow-hidden border-border bg-card cursor-pointer" onClick={() => setInsightCommodity(sym)}>
                 <div className="flex items-start justify-between mb-2">
-                  <span className="text-xs font-semibold text-muted-foreground">{meta.name}</span>
+                  <span className="text-xs font-semibold text-muted-foreground">{COMMODITY_LABELS[sym] || sym}</span>
                   <span className={`inline-flex items-center gap-0.5 text-xs font-bold ${isUp ? "text-green-400" : "text-red-400"}`}>
                     {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                    {Math.abs(meta.change)}%
+                    {Math.abs(change).toFixed(1)}%
                   </span>
                 </div>
-                <div className="text-lg font-extrabold text-foreground">
-                  {price ? `₹${price.toFixed(0)}` : <div className="skeleton h-6 w-16" />}
-                </div>
-                <div className="text-xs text-muted-foreground">/ kg</div>
+                {hasBoth ? (
+                  <div className="space-y-0.5">
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-[10px] font-bold text-amber-500">Best</span>
+                      <span className="text-lg font-extrabold text-amber-500">₹{maxPrice?.toFixed(0)}</span>
+                      <span className="text-[10px] text-amber-500/70">/kg</span>
+                    </div>
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-[10px] font-bold text-emerald-500">Save</span>
+                      <span className="text-sm font-semibold text-emerald-500">₹{price?.toFixed(0)}</span>
+                      <span className="text-[10px] text-emerald-500/70">/kg</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[10px] font-bold text-amber-500">Best</span>
+                    <span className="text-lg font-extrabold text-amber-500">
+                      {price ? `₹${price.toFixed(0)}` : <div className="skeleton h-6 w-16" />}
+                    </span>
+                    <span className="text-[10px] text-amber-500/70">/kg</span>
+                  </div>
+                )}
               </Card>
             );
           })}
@@ -143,7 +194,7 @@ export default function DashboardPage() {
         </div>
         <div className="relative">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-2 h-2 rounded-full bg-amber-400 live-pulse" />
+            <span className="w-2 h-2 rounded-full bg-amber-400" />
             <span className="text-amber-400 font-bold text-sm uppercase tracking-wider">Market Insight</span>
           </div>
           <h3 className="text-xl font-bold text-white mb-1">Price Summary</h3>
@@ -231,7 +282,26 @@ export default function DashboardPage() {
                     <div className="text-sm font-bold text-foreground truncate">{sanitize(tr.store_name) || "Trader"}</div>
                     <div className="text-xs text-muted-foreground">{tr.distance_km ? `${tr.distance_km} km` : sanitize(tr.zone) || "Kerala"}</div>
                   </div>
-                  <span className="text-xs font-semibold text-primary">{sanitize(tr.commodity) || "Spices"}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-semibold text-primary">{sanitize(tr.commodity) || "Spices"}</span>
+                    {tr.bid_id && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            const { startConversation } = await import("@/lib/chat");
+                            const exprId = await startConversation(tr.bid_id, 100);
+                            if (exprId) router.push(`/${locale}/messages/inbox/${exprId}`);
+                          } catch {
+                            // silently fail
+                          }
+                        }}
+                        className="w-7 h-7 rounded-full bg-amber-500/10 text-amber-400 flex items-center justify-center hover:bg-amber-500/20 transition-all"
+                        title="Chat with trader"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))
             ) : (
@@ -252,6 +322,12 @@ export default function DashboardPage() {
           <SpiceRateChart />
         </Suspense>
       </div>
+
+      <PriceInsightModal
+        commodity={insightCommodity || ""}
+        open={!!insightCommodity}
+        onClose={() => setInsightCommodity(null)}
+      />
     </div>
   );
 }

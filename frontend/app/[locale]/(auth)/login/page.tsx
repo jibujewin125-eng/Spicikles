@@ -47,12 +47,12 @@ export default function LoginPage() {
         <div className="surface rounded-2xl p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2">
+              <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2" style={{ animationDelay: "50ms" }}>
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 {error}
               </div>
             )}
-            <div>
+            <div className="" style={{ animationDelay: "100ms" }}>
               <label htmlFor="login-email" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -69,7 +69,7 @@ export default function LoginPage() {
                 />
               </div>
             </div>
-            <div>
+            <div className="" style={{ animationDelay: "200ms" }}>
               <label htmlFor="login-password" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -86,17 +86,19 @@ export default function LoginPage() {
                 />
               </div>
             </div>
-            <Button
-              type="submit"
-              loading={loading}
-              className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
-              size="lg"
-            >
-              Sign In <ArrowRight className="w-4 h-4" />
-            </Button>
+            <div className="" style={{ animationDelay: "300ms" }}>
+              <Button
+                type="submit"
+                loading={loading}
+                className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
+                size="lg"
+              >
+                Sign In <ArrowRight className="w-4 h-4" />
+              </Button>
+            </div>
           </form>
 
-          <p className="text-center text-muted-foreground text-sm mt-6">
+          <p className="text-center text-muted-foreground text-sm mt-6" style={{ animationDelay: "400ms" }}>
             Don&apos;t have an account?{" "}
             <Link href={`/${locale}/register`} className="text-primary hover:text-primary/80 font-medium">
               Create one

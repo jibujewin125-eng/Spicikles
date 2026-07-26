@@ -61,14 +61,9 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
     throw new Error("SESSION_EXPIRED");
   }
 
-  if (res.status === 402) {
-    const detail = await res.json();
-    const event = new CustomEvent("upgrade-required", {
-      detail: { feature: detail.feature || "unknown" },
-    });
-    window.dispatchEvent(event);
-    throw new Error("UPGRADE_REQUIRED");
-  }
+  // TOKEN_SYSTEM_REMOVED — 402 upgrade-required handler removed.
+  // Previously dispatched "upgrade-required" custom event when res.status === 402.
+  // To reinstate: add if (res.status === 402) { ... dispatch "upgrade-required" ... }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Request failed" }));

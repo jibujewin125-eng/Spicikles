@@ -15,11 +15,14 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    razorpay_key_id: str = ""
-    razorpay_key_secret: str = ""
-    razorpay_webhook_secret: str = ""
-    razorpay_premium_plan_id: str = ""
-    premium_price_monthly_inr: int = 299
+    # PAYMENT_GATE_REMOVED — Razorpay settings removed on 2026-07-24
+    # To reinstate payments, add these fields back:
+    # razorpay_key_id: str = ""
+    # razorpay_key_secret: str = ""
+    # razorpay_webhook_secret: str = ""
+    # razorpay_premium_plan_id: str = ""
+    # premium_price_monthly_inr: int = 299
+    # free_tokens_per_month: int = 2
 
     sendgrid_api_key: str = ""
     alert_email_from: str = "alerts@ispice.in"
@@ -30,7 +33,8 @@ class Settings(BaseSettings):
     app_name: str = "I Spice"
     debug: bool = False
 
-    free_tokens_per_month: int = 2
+    openrouter_api_key: str = ""
+
     transport_base_rate_per_km: int = 8
     upload_dir: str = "uploads"
 

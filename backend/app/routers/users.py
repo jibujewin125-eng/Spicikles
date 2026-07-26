@@ -14,13 +14,12 @@ async def get_profile(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from /users/profile response
     response = {
         "id": str(current_user.id),
         "name": current_user.name or current_user.email.split("@")[0],
         "email": current_user.email,
         "role": current_user.role,
-        "tier": current_user.tier,
-        "tokens_remaining": current_user.tokens_remaining,
         "created_at": current_user.created_at.isoformat(),
         "store": None,
     }

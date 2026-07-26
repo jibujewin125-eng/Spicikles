@@ -8,21 +8,18 @@ interface PipelineStage {
   color: string;
 }
 
-const stages: PipelineStage[] = [
-  { label: "Bid Created", count: 8, color: "bg-blue-500" },
-  { label: "Expression", count: 5, color: "bg-amber-500" },
-  { label: "Negotiation", count: 3, color: "bg-purple-500" },
-  { label: "Deal Closed", count: 2, color: "bg-primary" },
-  { label: "Delivered", count: 1, color: "bg-green-500" },
-];
+interface ProcurementPipelineProps {
+  stats?: { total_bids: number; total_expressions: number; conversion_rate: number } | null;
+  loading?: boolean;
+}
 
-export function ProcurementPipeline({ loading }: { loading?: boolean }) {
-  if (loading) {
+export function ProcurementPipeline({ stats, loading }: ProcurementPipelineProps) {
+  if (loading || !stats) {
     return (
-    <Card className="p-5 border-border bg-card card-hover">
+      <Card className="p-5 border-border bg-card">
         <Skeleton className="h-5 w-40 mb-4" />
         <div className="flex items-end gap-2 h-24">
-          {[1, 2, 3, 4, 5].map(i => (
+          {[1, 2, 3].map(i => (
             <Skeleton key={i} className="flex-1 h-full rounded-t-md" />
           ))}
         </div>
@@ -30,14 +27,20 @@ export function ProcurementPipeline({ loading }: { loading?: boolean }) {
     );
   }
 
-  const maxCount = Math.max(...stages.map(s => s.count));
+  const pipelineStages: PipelineStage[] = [
+    { label: "Bids", count: stats.total_bids, color: "bg-blue-500" },
+    { label: "Expressions", count: stats.total_expressions, color: "bg-amber-500" },
+    { label: "Conversion", count: stats.conversion_rate, color: "bg-green-500" },
+  ];
+
+  const maxCount = Math.max(...pipelineStages.map(s => s.count), 1);
 
   return (
     <Card className="p-5 border-border bg-card">
-      <h3 className="text-sm font-bold text-foreground mb-4">Procurement Pipeline</h3>
+      <h3 className="text-sm font-bold text-foreground mb-4">Pipeline Overview</h3>
       <div className="flex items-end gap-2 h-28 mb-3">
-        {stages.map((stage, i) => {
-          const height = maxCount > 0 ? (stage.count / maxCount) * 100 : 0;
+        {pipelineStages.map((stage, i) => {
+          const height = (stage.count / maxCount) * 100;
           return (
             <div key={i} className="flex-1 flex flex-col items-center gap-1">
               <span className="text-xs font-bold text-foreground tabular-nums">{stage.count}</span>
@@ -50,10 +53,10 @@ export function ProcurementPipeline({ loading }: { loading?: boolean }) {
         })}
       </div>
       <div className="flex gap-2">
-        {stages.map((stage, i) => (
+        {pipelineStages.map((stage, i) => (
           <div key={i} className="flex-1 flex items-center gap-1">
             <div className={`w-2 h-2 rounded-full ${stage.color}`} />
-            <span className="text-[11px] leading-tight text-muted-foreground truncate">{stage.label}</span>
+            <span className="text-xs text-muted-foreground">{stage.label}</span>
           </div>
         ))}
       </div>

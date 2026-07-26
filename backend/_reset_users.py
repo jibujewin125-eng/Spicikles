@@ -15,27 +15,22 @@ from app.core.auth import hash_password
 from app.models import User, Trader
 
 
+# PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from seed users
 SEED_USERS = [
     {
         "email": "admin@ispice.in",
         "password": "admin123",
         "role": "admin",
-        "tier": "premium",
-        "tokens_remaining": 100,
     },
     {
         "email": "farmer@ispice.in",
         "password": "farmer123",
         "role": "farmer",
-        "tier": "premium",
-        "tokens_remaining": 100,
     },
     {
         "email": "trader@ispice.in",
         "password": "trader123",
         "role": "trader",
-        "tier": "premium",
-        "tokens_remaining": 100,
         "store_name": "Kerala Spice Exports",
     },
 ]
@@ -51,14 +46,12 @@ async def reset():
 
             # ── Step 2: Seed fresh test accounts ──
             for acct in SEED_USERS:
+                # PAYMENT_GATE_REMOVED — tier, tokens_remaining, token_version removed from User creation
                 user = User(
                     id=uuid.uuid4(),
                     email=acct["email"],
                     password_hash=hash_password(acct["password"]),
                     role=acct["role"],
-                    tier=acct["tier"],
-                    tokens_remaining=acct["tokens_remaining"],
-                    token_version=0,
                 )
                 db.add(user)
                 await db.flush()

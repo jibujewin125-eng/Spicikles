@@ -9,7 +9,7 @@ const i18nMiddleware = createMiddleware({
   localePrefix: "as-needed",
 });
 
-const protectedPaths = ["/admin", "/farmer", "/trader", "/dashboard", "/calculator", "/map", "/calendar", "/analytics", "/bids", "/portal", "/profile"];
+const protectedPaths = ["/admin", "/farmer", "/trader", "/dashboard", "/calculator", "/map", "/calendar", "/analytics", "/bids", "/portal", "/profile", "/messages"];
 
 function getLocale(req: NextRequest): string {
   return defaultLocale;
@@ -17,6 +17,15 @@ function getLocale(req: NextRequest): string {
 
 export default function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Root-level pages were removed — redirect to locale-prefixed versions
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL("/en", req.url));
+  }
+  const productMatch = pathname.match(/^\/product\/(.+)/);
+  if (productMatch) {
+    return NextResponse.redirect(new URL(`/en/product/${productMatch[1]}`, req.url));
+  }
 
   // Check if path requires authentication (handle both /en/ and bare paths)
   const pathWithoutLocale = pathname.startsWith("/en/")

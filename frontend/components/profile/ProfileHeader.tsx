@@ -1,17 +1,16 @@
 'use client';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Shield, Crown, Sprout, TrendingUp } from "lucide-react";
+import { Shield, Sprout, TrendingUp } from "lucide-react";
 
 interface ProfileHeaderProps {
   name: string;
   email: string;
   role: string;
-  tier: string;
   created_at: string;
 }
 
-export function ProfileHeader({ name, email, role, tier, created_at }: ProfileHeaderProps) {
+export function ProfileHeader({ name, email, role, created_at }: ProfileHeaderProps) {
   const roleConfig: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
     farmer: { icon: <Sprout className="w-3.5 h-3.5" />, color: "text-emerald-400", label: "Farmer" },
     trader: { icon: <TrendingUp className="w-3.5 h-3.5" />, color: "text-amber-400", label: "Trader" },
@@ -36,11 +35,7 @@ export function ProfileHeader({ name, email, role, tier, created_at }: ProfileHe
             <Badge variant="secondary" className={`text-xs gap-1 ${rc.color}`}>
               {rc.icon} {rc.label}
             </Badge>
-            {tier === "premium" && (
-              <Badge variant="default" className="text-xs gap-1 text-amber-400">
-                <Crown className="w-3 h-3" /> Premium
-              </Badge>
-            )}
+            {/* TOKEN_SYSTEM_REMOVED — premium crown badge removed */}
           </div>
         </div>
       </div>

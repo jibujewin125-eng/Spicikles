@@ -51,27 +51,32 @@ class SpicesBoardScraper(BaseScraper):
                 price_table = tables[1]
                 rows = price_table.find_all("tr")[1:]
 
-                # Calculate average price across all auctioneers for Small Cardamom
-                total_price = 0.0
+                # Calculate average price and max price across all auctioneers for Small Cardamom
+                total_avg = 0.0
+                total_max = 0.0
                 count = 0
 
                 for row in rows:
                     cols = row.find_all("td")
                     if len(cols) >= 8:
-                        avg_price_text = cols[7].get_text(strip=True).replace(",", "")
+                        avg_text = cols[7].get_text(strip=True).replace(",", "")
+                        max_text = cols[6].get_text(strip=True).replace(",", "")
                         try:
-                            price = float(avg_price_text)
-                            total_price += price
+                            avg_price = float(avg_text)
+                            max_price = float(max_text)
+                            total_avg += avg_price
+                            total_max += max_price
                             count += 1
                         except (ValueError, TypeError):
                             pass
 
                 if count > 0:
-                    avg_price = round(total_price / count, 2)
-                    await self.upsert_live_rate(db, "cardamom", avg_price)
+                    avg_price = round(total_avg / count, 2)
+                    max_price = round(total_max / count, 2)
+                    await self.upsert_live_rate(db, "cardamom", avg_price, max_price_per_kg=max_price)
                     result["commodities_found"].append("cardamom")
                     result["scrape_status"] = "success"
-                    logger.info(f"Small Cardamom avg price: Rs.{avg_price}/kg (from {count} auctioneers)")
+                    logger.info(f"Small Cardamom: avg=Rs.{avg_price}/kg, max=Rs.{max_price}/kg (from {count} auctioneers)")
                 else:
                     result["scrape_status"] = "partial"
                     logger.warning("No Small Cardamom prices parsed")

@@ -1,12 +1,11 @@
 import logging
-import uuid as _uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import require_role
-from app.middleware.token_guard import deduct_token
+# PAYMENT_GATE_REMOVED — deduct_token import removed from token_guard
 from app.models import User
 from app.schemas import ProfitCalculateRequest, ProfitCalculateResponse
 from app.services.profit_service import calculate_profit
@@ -22,16 +21,10 @@ async def calculate_max_profit(
     current_user: User = Depends(require_role("farmer")),
     db: AsyncSession = Depends(get_db),
 ):
-    allowed = await deduct_token(_uuid.UUID(str(current_user.id)), "max_profit", db)
-    if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail={
-                "detail": "This feature requires a premium subscription or available tokens.",
-                "code": "TOKEN_EXHAUSTED",
-                "upgrade_required": True,
-            },
-        )
+    # PAYMENT_GATE_REMOVED — Previously called deduct_token("max_profit") here.
+    # To reinstate token gating on profit calculator:
+    #   allowed = await deduct_token(_uuid.UUID(str(current_user.id)), "max_profit", db)
+    #   if not allowed: raise HTTPException(status_code=402, detail={...})
 
     try:
         result = await calculate_profit(

@@ -15,3 +15,10 @@ venv/
 thumbs.db
 frontend-skeleton-prompt.md
 .opencode
+.gitignore
+
+# tracked junk — remove from index
+backend/uploads/
+*.tsbuildinfo
+backend/*.html
+cookies.txt

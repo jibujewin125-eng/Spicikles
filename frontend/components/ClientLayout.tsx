@@ -1,13 +1,9 @@
 'use client';
-import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
 import { AuthProvider, useAuth } from "@/lib/auth";
-import { Home, ShoppingBag, Map as MapIcon, Calendar, Calculator, BarChart3, Briefcase, ListOrdered, Settings, CreditCard, HelpCircle, Sprout, Leaf } from "lucide-react";
-import { useState, ReactNode } from "react";
-import UpgradeModal from "@/components/paywall/UpgradeModal";
+import { ReactNode } from "react";
 
 function LayoutContent({ children }: { children: ReactNode }) {
-  const { role, tokens, loading } = useAuth();
+  const { loading } = useAuth();
   const pathname = usePathname();
 
   if (loading) {

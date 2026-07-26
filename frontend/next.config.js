@@ -8,7 +8,7 @@ const csp = [
   `style-src 'self' 'unsafe-inline'`,
   `img-src 'self' data: blob: https:`,
   `font-src 'self' data: https://fonts.gstatic.com`,
-  `connect-src 'self' https: http://localhost:8000 ws://localhost:8000`,
+  `connect-src 'self' http://localhost:8000 ws://localhost:8000 https://tosvyitvlewkwzbueuqs.supabase.co wss://tosvyitvlewkwzbueuqs.supabase.co`,
   `frame-ancestors 'none'`,
   `form-action 'self'`,
   `base-uri 'self'`,
@@ -17,9 +17,7 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
-  env: {
-    NEXT_PUBLIC_RAZORPAY_KEY_ID: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
-  },
+  // TOKEN_SYSTEM_REMOVED — env.NEXT_PUBLIC_RAZORPAY_KEY_ID removed.
   images: {
     remotePatterns: [
       {

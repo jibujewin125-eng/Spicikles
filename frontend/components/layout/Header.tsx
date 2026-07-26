@@ -4,7 +4,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
 import { Menu, ChevronRight, TrendingUp, Leaf } from "lucide-react";
 import { NotificationBell } from "@/components/notification/NotificationBell";
@@ -87,9 +86,7 @@ export function Header({ locale, onMenuToggle }: HeaderProps) {
 
             {user ? (
               <div className="flex items-center gap-3">
-                <Badge variant="outline" className="hidden sm:flex items-center gap-1 text-xs">
-                  <span className="text-amber-400">✦</span> {user.tokens_remaining}
-                </Badge>
+                {/* TOKEN_SYSTEM_REMOVED — token badge removed */}
                 <Link href={`/${locale}/profile`} className="relative">
                   <Avatar className="w-8 h-8">
                     <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">

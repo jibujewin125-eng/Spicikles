@@ -1,10 +1,11 @@
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import LiveRate, HistoricalRate, User
 from app.services.geo_service import find_nearby_traders
+from app.services.ai_service import get_profit_recommendation
 from app.core.config import settings
 
 
@@ -49,60 +50,82 @@ async def calculate_profit(
 
     results.sort(key=lambda r: r["net_profit_total"], reverse=True)
 
-    trend_advice = await _calculate_trend_advice(db, commodity)
-    tokens_remaining = user.tokens_remaining if user.tier == "free" else -1
+    trend_advice = await _calculate_trend_advice(db, commodity, results, yield_qty_kg, sell_window)
 
-    return {
-        "results": results[:5],
-        "trend_advice": trend_advice,
-        "tokens_remaining": tokens_remaining,
-    }
-
-
-async def _calculate_trend_advice(db: AsyncSession, commodity: str) -> dict:
-    today_result = await db.execute(
+    live_result = await db.execute(
         select(LiveRate)
         .where(LiveRate.commodity == commodity)
         .order_by(desc(LiveRate.scraped_at))
         .limit(1)
     )
-    today_rate = today_result.scalar_one_or_none()
-    if not today_rate:
+    live = live_result.scalar_one_or_none()
+    market_price = float(live.price_per_kg) if live else 0
+    market_profit_per_kg = max(market_price - (base_rate / yield_qty_kg if yield_qty_kg > 0 else 0), 0)
+    market_profit_total = market_price * yield_qty_kg
+
+    return {
+        "results": results[:5],
+        "trend_advice": trend_advice,
+        "current_market_price_per_kg": round(market_price, 2),
+        "market_profit_per_kg": round(market_profit_per_kg, 2),
+        "market_profit_total": round(market_profit_total, 2),
+    }
+
+
+async def _calculate_trend_advice(
+    db: AsyncSession,
+    commodity: str,
+    top_bids: list[dict],
+    quantity: float,
+    sell_window: str,
+) -> dict:
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    hist_result = await db.execute(
+        select(HistoricalRate)
+        .where(
+            HistoricalRate.commodity == commodity,
+            HistoricalRate.date >= cutoff.date(),
+        )
+        .order_by(HistoricalRate.date)
+    )
+    rows = hist_result.scalars().all()
+
+    live_result = await db.execute(
+        select(LiveRate)
+        .where(LiveRate.commodity == commodity)
+        .order_by(desc(LiveRate.scraped_at))
+        .limit(1)
+    )
+    live = live_result.scalar_one_or_none()
+    current_price = float(live.price_per_kg) if live else 0
+
+    historical = [
+        {"date": r.date.isoformat(), "price_per_kg": float(r.price_per_kg)}
+        for r in rows
+    ]
+
+    ai_result = await get_profit_recommendation(
+        commodity=commodity,
+        current_price=current_price,
+        historical_prices=historical,
+        top_bids=top_bids[:3],
+        quantity=quantity,
+        sell_window=sell_window,
+    )
+
+    if ai_result:
+        return {"advice": ai_result["advice"], "reason": ai_result["reason"]}
+
+    if not live:
         return {"advice": "HOLD", "reason": "No live rate data available"}
 
-    current_price = float(today_rate.price_per_kg)
+    prices = [h["price_per_kg"] for h in historical if h.get("price_per_kg")]
+    if len(prices) < 2:
+        return {"advice": "HOLD", "reason": "Insufficient historical data for AI analysis"}
 
-    fourteen_days_ago = datetime.now(timezone.utc).date() - timedelta(days=14)
-    hist_result = await db.execute(
-        select(func.avg(HistoricalRate.price_per_kg))
-        .where(
-            HistoricalRate.commodity == commodity,
-            HistoricalRate.date >= fourteen_days_ago,
-        )
-    )
-    sma_14 = hist_result.scalar()
-    if not sma_14:
-        return {"advice": "HOLD", "reason": "Insufficient historical data"}
+    sma_14 = sum(prices[-14:]) / min(len(prices[-14:]), 14) if prices else current_price
 
-    sma_14_val = float(sma_14)
-
-    if current_price > sma_14_val:
-        return {"advice": "SELL_NOW", "reason": "Price above 14-day average"}
-
-    seven_days_ago = datetime.now(timezone.utc).date() - timedelta(days=7)
-    hist_7_result = await db.execute(
-        select(func.avg(HistoricalRate.price_per_kg))
-        .where(
-            HistoricalRate.commodity == commodity,
-            HistoricalRate.date >= seven_days_ago,
-        )
-    )
-    sma_7 = hist_7_result.scalar()
-    sma_7_val = float(sma_7) if sma_7 else current_price
-
-    downtrend_pct = ((sma_14_val - current_price) / sma_14_val) * 100
-
-    if downtrend_pct < 5:
-        return {"advice": "HOLD", "reason": "Market recovering"}
+    if current_price > sma_14:
+        return {"advice": "SELL_NOW", "reason": f"Price (₹{current_price:.0f}) above 14-day average (₹{sma_14:.0f}) — favourable to sell."}
     else:
-        return {"advice": "SELL_NOW", "reason": "Declining market"}
+        return {"advice": "HOLD", "reason": f"Price (₹{current_price:.0f}) below 14-day average (₹{sma_14:.0f}) — consider waiting for a better rate."}

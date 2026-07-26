@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { Notification, NotificationType } from "./types";
 
 const notificationConfig: Record<string, { icon: string; duration: number }> = {
-  farmer_interested: { icon: "👨‍🌾", duration: 5000 },
+  farmer_interested: { icon: "🌱", duration: 5000 },
   trader_contacted: { icon: "🤝", duration: 5000 },
   bid_declined: { icon: "✕", duration: 4000 },
   bid_completed: { icon: "✓", duration: 6000 },

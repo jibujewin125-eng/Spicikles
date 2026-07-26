@@ -2,9 +2,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { useNotifications } from "@/lib/NotificationContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, Leaf, ArrowRight, LogOut, X, MapPin, Calculator, Briefcase } from "lucide-react";
+import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, Leaf, LogOut, X, MapPin, Calculator, Briefcase, MessageSquare } from "lucide-react";
 
 interface SidebarProps {
   locale: string;
@@ -29,12 +30,14 @@ const navItems: NavItem[] = [
   { href: "/calendar", label: "Calendar", icon: <Calendar size={18} />, roles: ["farmer"] },
   { href: "/map", label: "Trader Map", icon: <MapPin size={18} />, roles: ["farmer"] },
   { href: "/calculator", label: "Profit Calc", icon: <Calculator size={18} />, roles: ["farmer"] },
+  { href: "/messages/inbox", label: "Messages", icon: <MessageSquare size={18} />, roles: ["farmer", "trader"] },
   { href: "/admin", label: "Admin", icon: <ShieldCheck size={18} />, roles: ["admin"] },
 ];
 
 export function Sidebar({ locale, open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { unreadCount } = useNotifications();
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === `/${locale}` || pathname === `/${locale}/dashboard`;
@@ -92,9 +95,9 @@ export function Sidebar({ locale, open, onClose }: SidebarProps) {
                   {item.icon}
                 </span>
                 <span>{item.label}</span>
-                {item.badge && (
+                {(item.badge || (item.href === "/messages/inbox" && unreadCount > 0)) && (
                   <span className="ml-auto px-1.5 py-0.5 bg-red-500/20 text-red-400 text-xs font-bold rounded-md">
-                    {item.badge}
+                    {item.badge || unreadCount}
                   </span>
                 )}
               </Link>
@@ -105,22 +108,11 @@ export function Sidebar({ locale, open, onClose }: SidebarProps) {
         {user && (
           <div className="px-4 mb-3">
             <div className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-color)]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-[var(--text-muted)] font-medium">Tokens</span>
-                <span className="text-sm font-semibold text-[var(--turmeric-light)]">{user.tokens_remaining}</span>
+              <div className="text-xs text-[var(--text-muted)] font-medium text-center">
+                {/* TOKEN_SYSTEM_REMOVED — token gauge removed */}
+                <span className="text-[var(--text-primary)] text-sm font-semibold">Free Plan</span>
+                <span className="block text-[10px] mt-0.5">All features unlocked</span>
               </div>
-              <div className="w-full bg-[var(--border-color)] rounded-full h-1.5 mb-2 overflow-hidden">
-                <div
-                  className="bg-gradient-to-r from-[var(--turmeric)] to-[var(--turmeric-light)] h-1.5 rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, ((user.tokens_remaining || 0) / 100) * 100)}%` }}
-                />
-              </div>
-              <Link
-                href={`/${locale}/pricing`}
-                className="text-xs text-[var(--turmeric-light)] hover:text-[var(--turmeric)] flex items-center gap-1 transition-colors font-medium"
-              >
-                Upgrade <ArrowRight size={12} />
-              </Link>
             </div>
           </div>
         )}

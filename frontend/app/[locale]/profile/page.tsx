@@ -8,13 +8,12 @@ import { TransactionHistory } from "@/components/profile/TransactionHistory";
 import { ExpressionHistory } from "@/components/profile/ExpressionHistory";
 import { VerifiedTraders } from "@/components/profile/VerifiedTraders";
 
+// TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from UserProfile.
 interface UserProfile {
   id: string;
   name: string;
   email: string;
   role: string;
-  tier: string;
-  tokens_remaining: number;
   created_at: string;
   store?: {
     store_name: string;
@@ -127,12 +126,11 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-20 pb-8">
-      <div className="space-y-6 stagger-in">
+      <div className="space-y-6">
         <ProfileHeader
           name={profile.name}
           email={profile.email}
           role={profile.role}
-          tier={profile.tier}
           created_at={profile.created_at}
         />
 

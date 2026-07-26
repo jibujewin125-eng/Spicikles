@@ -17,9 +17,14 @@ class User(Base):
     name = Column(String(255), nullable=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(20), nullable=False)
-    tier = Column(String(20), nullable=False, default="free")
-    tokens_remaining = Column(Integer, nullable=False, default=2)
-    token_version = Column(Integer, nullable=False, default=0)
+    # PAYMENT_GATE_REMOVED — Three columns were removed from User:
+    #   tier = Column(String(20), nullable=False, default="free")
+    #   tokens_remaining = Column(Integer, nullable=False, default=2)
+    #   token_version = Column(Integer, nullable=False, default=0)
+    # To reinstate: uncomment columns above, then run:
+    #   ALTER TABLE users ADD COLUMN tier VARCHAR(20) NOT NULL DEFAULT 'free';
+    #   ALTER TABLE users ADD COLUMN tokens_remaining INTEGER NOT NULL DEFAULT 2;
+    #   ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     trader = relationship("Trader", back_populates="user", uselist=False)
@@ -45,13 +50,14 @@ class Trader(Base):
 class LiveRate(Base):
     __tablename__ = "live_rates"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    commodity = Column(String(50), nullable=False, index=True)
-    price_per_kg = Column(Numeric(12, 2), nullable=False)
-    unit = Column(String(20), nullable=False, default="kg")
-    source = Column(String(255), nullable=False)
-    is_indicative = Column(Boolean, nullable=False, default=False)
-    scraped_at = Column(DateTime(timezone=True), server_default=func.now())
+    id               = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    commodity        = Column(String(50), nullable=False, index=True)
+    price_per_kg     = Column(Numeric(12, 2), nullable=False)
+    max_price_per_kg = Column(Numeric(12, 2), nullable=True)
+    unit             = Column(String(20), nullable=False, default="kg")
+    source           = Column(String(255), nullable=False)
+    is_indicative    = Column(Boolean, nullable=False, default=False)
+    scraped_at       = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class HistoricalRate(Base):
@@ -89,6 +95,23 @@ class BidExpression(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     trader_bid = relationship("TraderBid", back_populates="expressions")
+    messages = relationship("Message", back_populates="expression", order_by="Message.created_at")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    sender_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    receiver_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    expression_id = Column(UUID(as_uuid=True), ForeignKey("bid_expressions.id", ondelete="CASCADE"), nullable=False)
+    content = Column(Text, nullable=False)
+    is_read = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    sender = relationship("User", foreign_keys=[sender_id], lazy="joined")
+    receiver = relationship("User", foreign_keys=[receiver_id], lazy="joined")
+    expression = relationship("BidExpression", back_populates="messages")
 
 
 class TransactionLog(Base):
@@ -106,14 +129,17 @@ class TransactionLog(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class UserUsageLog(Base):
-    __tablename__ = "user_usage_logs"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    feature_key = Column(String(100), nullable=False)
-    tokens_deducted = Column(Integer, nullable=False, default=1)
-    performed_at = Column(DateTime(timezone=True), server_default=func.now())
+# PAYMENT_GATE_REMOVED — UserUsageLog model removed on 2026-07-24
+# This table tracked every token deduction for audit purposes.
+# To reinstate:
+#   class UserUsageLog(Base):
+#       __tablename__ = "user_usage_logs"
+#       id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+#       user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+#       feature_key = Column(String(100), nullable=False)
+#       tokens_deducted = Column(Integer, nullable=False, default=1)
+#       performed_at = Column(DateTime(timezone=True), server_default=func.now())
+#   Then run: CREATE TABLE user_usage_logs (...);
 
 
 class ScrapeErrorLog(Base):
@@ -126,15 +152,18 @@ class ScrapeErrorLog(Base):
     occurred_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class SubscriptionEvent(Base):
-    __tablename__ = "subscription_events"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    razorpay_subscription_id = Column(String(255), nullable=False)
-    event_type = Column(String(100), nullable=False)
-    amount_paise = Column(Integer)
-    recorded_at = Column(DateTime(timezone=True), server_default=func.now())
+# PAYMENT_GATE_REMOVED — SubscriptionEvent model removed on 2026-07-24
+# This table logged Razorpay subscription lifecycle events.
+# To reinstate:
+#   class SubscriptionEvent(Base):
+#       __tablename__ = "subscription_events"
+#       id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+#       user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+#       razorpay_subscription_id = Column(String(255), nullable=False)
+#       event_type = Column(String(100), nullable=False)
+#       amount_paise = Column(Integer)
+#       recorded_at = Column(DateTime(timezone=True), server_default=func.now())
+#   Then run: CREATE TABLE subscription_events (...);
 
 
 class Notification(Base):

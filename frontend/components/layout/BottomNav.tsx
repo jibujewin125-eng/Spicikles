@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { Home, ShoppingBag, Plus, BarChart3, User, MapPin, ListOrdered, Calendar, Calculator } from "lucide-react";
+import { Home, ShoppingBag, Plus, BarChart3, User, MapPin, ListOrdered, Calendar, Calculator, MessageSquare } from "lucide-react";
 
 interface BottomNavProps {
   locale: string;
@@ -22,17 +22,17 @@ export function BottomNav({ locale }: BottomNavProps) {
   const traderTabs = [
     { href: "/portal", icon: Home, label: "Home" },
     { href: "/marketplace", icon: ShoppingBag, label: "Market" },
+    { href: "/messages/inbox", icon: MessageSquare, label: "Messages" },
     { href: "/bids", icon: ListOrdered, label: "Bids" },
     { href: "/analytics", icon: BarChart3, label: "Analytics" },
-    { href: "/profile", icon: User, label: "Profile" },
   ];
 
   const farmerTabs = [
     { href: "", icon: Home, label: "Home" },
     { href: "/marketplace", icon: ShoppingBag, label: "Market" },
+    { href: "/messages/inbox", icon: MessageSquare, label: "Messages" },
     { href: "/calendar", icon: Calendar, label: "Calendar" },
     { href: "/map", icon: MapPin, label: "Map" },
-    { href: "/profile", icon: User, label: "Profile" },
   ];
 
   const tabs = isTrader ? traderTabs : farmerTabs;

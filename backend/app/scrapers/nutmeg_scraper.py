@@ -62,10 +62,10 @@ class NutmegScraper(BaseScraper):
             commodity = "nutmeg"
             if db is None:
                 async with async_session_factory() as session:
-                    await self.upsert_live_rate(session, commodity, price)
+                    await self.upsert_live_rate(session, commodity, price, max_price_per_kg=price)
                     await session.commit()
             else:
-                await self.upsert_live_rate(db, commodity, price)
+                await self.upsert_live_rate(db, commodity, price, max_price_per_kg=price)
                 await db.commit()
 
             result["commodities"].append({"commodity": commodity, "price": price})

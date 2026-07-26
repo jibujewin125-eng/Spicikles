@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_role
 from app.models import User, Notification, NotificationPreference
+from app.schemas import NotificationPreferenceUpdate
 from app.services.notification_service import notification_to_dict
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -213,7 +214,7 @@ async def get_preferences(
 
 @router.patch("/preferences")
 async def update_preferences(
-    body: dict,
+    body: NotificationPreferenceUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -228,19 +229,19 @@ async def update_preferences(
         pref = NotificationPreference(user_id=current_user.id)
         db.add(pref)
 
+    update_data = body.model_dump(exclude_unset=True)
     for field in ("push_enabled", "email_enabled", "sound_enabled"):
-        if field in body and body[field] is not None:
-            setattr(pref, field, body[field])
+        if field in update_data:
+            setattr(pref, field, update_data[field])
 
     for field in ("quiet_hours_start", "quiet_hours_end"):
-        if field in body:
-            value = body[field]
+        if field in update_data:
+            value = update_data[field]
             if value is None:
                 setattr(pref, field, None)
             else:
-                # Parse "HH:MM" string to time object
+                from datetime import time
                 try:
-                    from datetime import time
                     parts = value.split(":")
                     setattr(pref, field, time(int(parts[0]), int(parts[1])))
                 except (ValueError, IndexError):

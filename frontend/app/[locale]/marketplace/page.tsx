@@ -40,7 +40,7 @@ export default function MarketplacePage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-primary live-pulse" />
+            <span className="w-2 h-2 rounded-full bg-primary" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Marketplace</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Marketplace</h1>
