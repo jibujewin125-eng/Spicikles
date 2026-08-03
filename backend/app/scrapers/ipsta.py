@@ -79,5 +79,6 @@ class IpstaScraper(BaseScraper):
 
         if not results:
             logger.warning("No black pepper prices found from CML")
+            return {"commodities": [], "source": self.source_name, "scrape_status": "failed"}
 
-        return {"commodities": results, "source": self.source_name}
+        return {"commodities": results, "source": self.source_name, "scrape_status": "success"}

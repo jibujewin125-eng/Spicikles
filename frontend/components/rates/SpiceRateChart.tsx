@@ -116,14 +116,13 @@ export default function SpiceRateChart() {
           />
           <Tooltip content={<CustomTooltip />} />
           <Legend
-            wrapperStyle={{ fontSize: 12, paddingTop: 12, color: "hsl(var(--muted-foreground))" }}
+            wrapperStyle={{ fontSize: 12, paddingTop: 12, color: "hsl(var(--muted-foreground))", cursor: "pointer" }}
             iconType="circle"
             iconSize={8}
             onClick={(e: any) => {
               const key = COMMODITIES.find((c) => LABELS[c] === e.value);
               if (key) setInsightCommodity(key);
             }}
-            style={{ cursor: "pointer" }}
           />
           {COMMODITIES.map((c) => (
             <Line

@@ -4,7 +4,6 @@ import { ReactNode } from "react";
 
 function LayoutContent({ children }: { children: ReactNode }) {
   const { loading } = useAuth();
-  const pathname = usePathname();
 
   if (loading) {
     return (

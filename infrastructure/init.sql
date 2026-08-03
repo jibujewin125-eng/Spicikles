@@ -40,7 +40,7 @@ CREATE UNIQUE INDEX idx_live_rates_commodity ON live_rates (commodity);
 CREATE INDEX idx_live_rates_scraped_at ON live_rates (scraped_at DESC);
 
 CREATE TABLE historical_rates (
-    id              UUID DEFAULT gen_random_uuid() NOT NULL,
+    id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     commodity       TEXT NOT NULL CHECK (commodity IN ('cardamom','black_pepper','nutmeg','turmeric')),
     price_per_kg    NUMERIC(10,2) NOT NULL,
     date            DATE NOT NULL
@@ -107,6 +107,29 @@ CREATE TABLE messages (
 );
 CREATE INDEX idx_messages_expression_id ON messages (expression_id);
 CREATE INDEX idx_messages_receiver_unread ON messages (receiver_id, is_read);
+
+CREATE TABLE notifications (
+    id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type            TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    metadata        JSONB NOT NULL DEFAULT '{}',
+    is_read         BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_notifications_user_unread ON notifications (user_id, is_read);
+
+CREATE TABLE notification_preferences (
+    user_id             UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE PRIMARY KEY,
+    push_enabled        BOOLEAN NOT NULL DEFAULT TRUE,
+    email_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
+    sound_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
+    quiet_hours_start   TIME,
+    quiet_hours_end     TIME,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from seed
 INSERT INTO users (email, password_hash, role)

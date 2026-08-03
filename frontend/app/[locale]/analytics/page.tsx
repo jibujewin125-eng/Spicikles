@@ -2,29 +2,55 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sparkline } from "@/components/ui/sparkline";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/emptystate";
-import { TrendingUp, TrendingDown, BarChart3, DollarSign, Package, Target, ShoppingCart } from "lucide-react";
+import { TrendingUp, TrendingDown, BarChart3, DollarSign, Package, ShoppingCart, AlertCircle } from "lucide-react";
+import { analyticsApi, monthOverMonthChange, AnalyticsOverview, SalesSummary } from "@/lib/analytics";
 
-// TODO: Fetch real data from /api/analytics/overview, /api/analytics/sales
-const earningsSparkData: number[] = [];
-const priceTrendData: number[] = [];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const stats: { label: string; value: string; change: string; up: boolean; icon: any }[] = [];
+function monthLabel(raw: string): string {
+  const n = parseInt(raw.replace(/\D+/g, ""), 10);
+  return n >= 1 && n <= 12 ? MONTH_NAMES[n - 1] : raw;
+}
 
-const commodityBreakdown: { name: string; revenue: string; share: number; color: string }[] = [];
-
-const marketTrends: { commodity: string; price: string; change: string; up: boolean }[] = [];
-
-const monthlyRevenue: { month: string; value: number }[] = [];
-
-function getPricePath(data: number[]) {
-  return data.map((v, i) => { const x = (i / (data.length - 1)) * 300; const y = 110 - (v / 100) * 90; return `${i === 0 ? "M" : "L"} ${x} ${y}`; }).join(" ");
+function SectionError() {
+  return (
+    <EmptyState
+      icon={<AlertCircle className="w-5 h-5" />}
+      title="Couldn't load analytics"
+      description="Sign in again or try refreshing the page."
+      className="py-12"
+    />
+  );
 }
 
 export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState("overview");
-  const maxRevenue = Math.max(...monthlyRevenue.map(m => m.value));
+  const [overview, setOverview] = useState<AnalyticsOverview | undefined>();
+  const [sales, setSales] = useState<SalesSummary | undefined>();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [ov, sl] = await Promise.allSettled([
+        analyticsApi.getOverview(),
+        analyticsApi.getSales(),
+      ]);
+      if (!active) return;
+      if (ov.status === "fulfilled") setOverview(ov.value);
+      if (sl.status === "fulfilled") setSales(sl.value);
+      if (ov.status === "rejected" && sl.status === "rejected") setFailed(true);
+      setLoading(false);
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const change = overview ? monthOverMonthChange(overview.monthly_revenue) : null;
+  const maxRevenue = Math.max(...(overview?.monthly_revenue.map((m) => m.value) ?? []));
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 animate-in">
@@ -45,193 +71,240 @@ export default function AnalyticsPage() {
         </TabsList>
 
         <TabsContent value="overview" className="space-y-5 mt-5">
-          <Card className="relative overflow-hidden bg-card border-border">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
-            <CardHeader>
-              <span className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Total Earnings</span>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <DollarSign className="w-5 h-5 text-muted-foreground" />
-                  <span className="text-3xl font-black text-foreground">₹2,45,000</span>
-                </div>
-                <span className="text-success font-bold text-sm">+18.6%</span>
+          {failed ? (
+            <SectionError />
+          ) : loading || !overview ? (
+            <>
+              <Card className="relative overflow-hidden bg-card border-border">
+                <CardHeader>
+                  <Skeleton className="h-3 w-28" />
+                  <Skeleton className="h-9 w-40" />
+                  <Skeleton className="h-3 w-24" />
+                </CardHeader>
+                <CardContent>
+                  <Skeleton className="h-16 w-full" />
+                </CardContent>
+              </Card>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <Card key={i} className="p-6 bg-card border-border">
+                    <Skeleton className="h-4 w-24 mb-3" />
+                    <Skeleton className="h-7 w-20 mb-1" />
+                    <Skeleton className="h-3 w-16" />
+                  </Card>
+                ))}
               </div>
-              <span className="text-xs text-muted-foreground">this month</span>
-            </CardHeader>
-            <CardContent>
-              <div className="h-16">
-                {earningsSparkData.length > 0 ? (
-                  <Sparkline data={earningsSparkData} width={400} height={64} color="var(--cardamom)" />
-                ) : (
-                  <div className="h-full flex items-center justify-center">
-                    <EmptyState icon={<BarChart3 className="w-5 h-5" />} title="No earnings data" description="Your earnings chart will appear here once you start trading." className="py-4" />
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {stats.length > 0 && (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {stats.map((stat, i) => (
-                <Card key={i} className="p-6 bg-card border-border">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="text-xs text-muted-foreground font-bold">{stat.label}</div>
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${stat.up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
-                      <stat.icon className="w-4 h-4" />
+              <Card className="p-6 bg-card border-border">
+                <Skeleton className="h-5 w-44 mb-1" />
+                <Skeleton className="h-3 w-56" />
+                <Skeleton className="h-48 w-full mt-4" />
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card className="relative overflow-hidden bg-card border-border">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
+                <CardHeader>
+                  <span className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Total Earnings</span>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="w-5 h-5 text-muted-foreground" />
+                      <span className="text-3xl font-black text-foreground">{overview.total_revenue_formatted}</span>
                     </div>
+                    {change !== null && (
+                      <span className={`font-bold text-sm inline-flex items-center gap-1 ${change >= 0 ? "text-success" : "text-destructive"}`}>
+                        {change >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                        {change >= 0 ? "+" : ""}{change.toFixed(1)}%
+                      </span>
+                    )}
                   </div>
-                  <div className="text-xl font-black text-foreground mb-1">{stat.value}</div>
-                  <div className={`text-xs font-bold ${stat.up ? "text-success" : "text-destructive"}`}>{stat.change}</div>
-                  <div className="mt-3 h-6">
-                    <Sparkline data={[30, 35, 32, 38, 42, 40, 45, 48, 44, 50]} width={80} height={24} color={stat.up ? "var(--cardamom)" : "var(--danger)"} />
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-
-          <Card className="p-6 bg-card border-border">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-lg font-bold text-foreground">14-Day Price Trends</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">Select a commodity to view trends</p>
-              </div>
-            </div>
-            <div className="h-48 flex items-center justify-center">
-              {priceTrendData.length > 0 ? (
-                <svg className="w-full h-full" viewBox="0 0 300 120" preserveAspectRatio="none">
-                  <defs>
-                    <linearGradient id="priceGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="var(--cardamom)" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="var(--cardamom)" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                  {[20, 50, 80].map((y, i) => (<line key={i} x1="0" y1={y} x2="300" y2={y} stroke="hsl(var(--border))" strokeDasharray="2" />))}
-                  <path d={getPricePath(priceTrendData)} fill="none" stroke="var(--cardamom)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d={`${getPricePath(priceTrendData)} L 300,110 L 0,110 Z`} fill="url(#priceGradient)" />
-                  <circle cx="295" cy={110 - (priceTrendData[priceTrendData.length - 1] / 100) * 90} r="4" fill="var(--cardamom)" stroke="hsl(var(--background))" strokeWidth="2" />
-                </svg>
-              ) : (
-                <EmptyState icon={<TrendingUp className="w-5 h-5" />} title="No price trends" description="Price trend data will appear here as market data flows in." className="py-8" />
-              )}
-            </div>
-          </Card>
-
-          <div className="grid lg:grid-cols-2 gap-5">
-            <Card className="p-6 bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-lg font-bold text-foreground">Revenue by Commodity</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {commodityBreakdown.length > 0 ? (
-                  <div className="flex items-center gap-6">
-                    <div className="relative w-28 h-28 flex-shrink-0">
-                      <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                        {commodityBreakdown.map((item, i) => {
-                          const prev = commodityBreakdown.slice(0, i).reduce((s, c) => s + c.share, 0);
-                          const offset = (prev / 100) * 251.2;
-                          const len = (item.share / 100) * 251.2;
-                          return (<circle key={i} cx="50" cy="50" r="40" fill="none" stroke={item.color} strokeWidth="12" strokeDasharray={`${len} ${251.2 - len}`} strokeDashoffset={-offset} strokeLinecap="round" />);
-                        })}
-                      </svg>
-                    </div>
-                    <div className="flex-1 space-y-2">
-                      {commodityBreakdown.map((item, i) => (
-                        <div key={i} className="flex items-center justify-between text-sm">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
-                            <span className="font-bold text-foreground">{item.name}</span>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="text-muted-foreground">{item.revenue}</span>
-                            <span className="text-xs text-muted-foreground w-8 text-right font-bold">{item.share}%</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <EmptyState icon={<Package className="w-5 h-5" />} title="No revenue data" description="Revenue breakdown by commodity will appear here." className="py-8" />
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="p-6 bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-lg font-bold text-foreground">Monthly Revenue</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {monthlyRevenue.length > 0 ? (
-                  <div className="h-48 flex items-end gap-1.5">
-                    {monthlyRevenue.map((m, i) => (
-                      <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                        <div className="w-full bg-primary hover:opacity-80 rounded-t transition-all cursor-pointer relative group" style={{ height: `${(m.value / maxRevenue) * 100}%` }}>
-                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card border border-border text-foreground text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-lg font-bold">
-                            ₹{(m.value / 1000).toFixed(0)}k
-                          </div>
-                        </div>
-                        <span className="text-xs text-muted-foreground">{m.month}</span>
+                  <span className="text-xs text-muted-foreground">this month</span>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-16">
+                    {overview.earnings_spark.length > 0 ? (
+                      <Sparkline data={overview.earnings_spark} width={400} height={64} color="var(--cardamom)" />
+                    ) : (
+                      <div className="h-full flex items-center justify-center">
+                        <EmptyState icon={<BarChart3 className="w-5 h-5" />} title="No earnings data" description="Your earnings chart will appear here once you start trading." className="py-4" />
                       </div>
-                    ))}
+                    )}
                   </div>
-                ) : (
-                  <EmptyState icon={<BarChart3 className="w-5 h-5" />} title="No monthly data" description="Monthly revenue chart will appear here as you complete transactions." className="py-12" />
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                </CardContent>
+              </Card>
+
+              {overview.stats.length > 0 && (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {overview.stats.map((stat, i) => (
+                    <Card key={i} className="p-6 bg-card border-border">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="text-xs text-muted-foreground font-bold">{stat.label}</div>
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${stat.up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                          {i === 0 ? <DollarSign className="w-4 h-4" /> : i === 1 ? <ShoppingCart className="w-4 h-4" /> : i === 2 ? <BarChart3 className="w-4 h-4" /> : <Package className="w-4 h-4" />}
+                        </div>
+                      </div>
+                      <div className="text-xl font-black text-foreground mb-1">{stat.value}</div>
+                      <div className="text-xs font-bold text-muted-foreground">{stat.change}</div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+
+              <Card className="p-6 bg-card border-border">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="text-lg font-bold text-foreground">14-Day Price Trends</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">Live market rates per kg</p>
+                  </div>
+                </div>
+                <div className="h-48">
+                  {overview.price_trend.length > 0 ? (
+                    <Sparkline data={overview.price_trend} width={600} height={190} color="var(--cardamom)" className="w-full h-full" />
+                  ) : (
+                    <div className="h-full flex items-center justify-center">
+                      <EmptyState icon={<TrendingUp className="w-5 h-5" />} title="No price trends" description="Price trend data will appear here as market data flows in." className="py-8" />
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              <div className="grid lg:grid-cols-2 gap-5">
+                <Card className="p-6 bg-card border-border">
+                  <CardHeader>
+                    <CardTitle className="text-lg font-bold text-foreground">Revenue by Commodity</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {overview.commodity_breakdown.length > 0 ? (
+                      <div className="flex items-center gap-6">
+                        <div className="relative w-28 h-28 flex-shrink-0">
+                          <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                            {overview.commodity_breakdown.map((item, i) => {
+                              const prev = overview.commodity_breakdown.slice(0, i).reduce((s, c) => s + c.share, 0);
+                              const offset = (prev / 100) * 251.2;
+                              const len = (item.share / 100) * 251.2;
+                              return (<circle key={i} cx="50" cy="50" r="40" fill="none" stroke={item.color} strokeWidth="12" strokeDasharray={`${len} ${251.2 - len}`} strokeDashoffset={-offset} strokeLinecap="round" />);
+                            })}
+                          </svg>
+                        </div>
+                        <div className="flex-1 space-y-2">
+                          {overview.commodity_breakdown.map((item, i) => (
+                            <div key={i} className="flex items-center justify-between text-sm">
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
+                                <span className="font-bold text-foreground">{item.name}</span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <span className="text-muted-foreground">{item.revenue}</span>
+                                <span className="text-xs text-muted-foreground w-8 text-right font-bold">{item.share}%</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <EmptyState icon={<Package className="w-5 h-5" />} title="No revenue data" description="Revenue breakdown by commodity will appear here." className="py-8" />
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="p-6 bg-card border-border">
+                  <CardHeader>
+                    <CardTitle className="text-lg font-bold text-foreground">Monthly Revenue</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {overview.monthly_revenue.length > 0 ? (
+                      <div className="h-48 flex items-end gap-1.5">
+                        {overview.monthly_revenue.map((m, i) => (
+                          <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                            <div className="w-full bg-primary hover:opacity-80 rounded-t transition-all cursor-pointer relative group" style={{ height: `${(m.value / maxRevenue) * 100}%` }}>
+                              <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card border border-border text-foreground text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-lg font-bold">
+                                ₹{(m.value / 1000).toFixed(0)}k
+                              </div>
+                            </div>
+                            <span className="text-xs text-muted-foreground">{monthLabel(m.month)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState icon={<BarChart3 className="w-5 h-5" />} title="No monthly data" description="Monthly revenue chart will appear here as you complete transactions." className="py-12" />
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="sales" className="space-y-5 mt-5">
-          {/* TODO: Fetch real sales stats from /api/analytics/sales */}
-          <div className="grid sm:grid-cols-3 gap-4">
-            {[
-              { label: "This Month", value: "—", change: "—", icon: DollarSign },
-              { label: "Last Month", value: "—", change: "—", icon: BarChart3 },
-              { label: "Best Month", value: "—", change: "—", icon: TrendingUp },
-            ].map((s, i) => (
-              <Card key={i} className="p-6 bg-card border-border">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="text-xs text-muted-foreground font-bold">{s.label}</div>
-                  <div className="w-7 h-7 bg-success/10 rounded-lg text-success flex items-center justify-center">
-                    <s.icon className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-                <div className="text-xl font-black text-foreground mb-1">{s.value}</div>
-                <div className="text-xs font-bold text-muted-foreground">{s.change}</div>
+          {failed ? (
+            <SectionError />
+          ) : loading || !sales ? (
+            <div className="grid sm:grid-cols-3 gap-4">
+              {[0, 1, 2].map((i) => (
+                <Card key={i} className="p-6 bg-card border-border">
+                  <Skeleton className="h-4 w-24 mb-2" />
+                  <Skeleton className="h-7 w-28 mb-1" />
+                  <Skeleton className="h-3 w-16" />
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="grid sm:grid-cols-3 gap-4">
+                {[
+                  { label: "This Month", value: sales.this_month, icon: DollarSign },
+                  { label: "Last Month", value: sales.last_month, icon: BarChart3 },
+                  { label: "Best Month", value: sales.best_month, icon: TrendingUp },
+                ].map((s, i) => (
+                  <Card key={i} className="p-6 bg-card border-border">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="text-xs text-muted-foreground font-bold">{s.label}</div>
+                      <div className="w-7 h-7 bg-success/10 rounded-lg text-success flex items-center justify-center">
+                        <s.icon className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                    <div className="text-xl font-black text-foreground mb-1">{s.value}</div>
+                  </Card>
+                ))}
+              </div>
+              <Card className="p-6 bg-card border-border">
+                <CardHeader>
+                  <CardTitle className="text-lg font-bold text-foreground">Sales History</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <EmptyState icon={<ShoppingCart className="w-5 h-5" />} title="No sales yet" description="Detailed sales history will appear here as you trade." className="py-8" />
+                </CardContent>
               </Card>
-            ))}
-          </div>
-          <Card className="p-6 bg-card border-border">
-            <CardHeader>
-              <CardTitle className="text-lg font-bold text-foreground">Sales History</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <EmptyState icon={<ShoppingCart className="w-5 h-5" />} title="No sales yet" description="Detailed sales history will appear here as you trade." className="py-8" />
-            </CardContent>
-          </Card>
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="trends" className="space-y-5 mt-5">
-          {marketTrends.length > 0 ? (
+          {failed ? (
+            <SectionError />
+          ) : loading || !overview ? (
             <div className="grid sm:grid-cols-2 gap-4">
-              {marketTrends.map((item, i) => (
+              {[0, 1, 2, 3].map((i) => (
+                <Card key={i} className="p-4 bg-card border-border">
+                  <Skeleton className="h-4 w-32 mb-2" />
+                  <Skeleton className="h-8 w-24 mb-2" />
+                  <Skeleton className="h-8 w-full" />
+                </Card>
+              ))}
+            </div>
+          ) : overview.market_trends.length > 0 ? (
+            <div className="grid sm:grid-cols-2 gap-4">
+              {overview.market_trends.map((item, i) => (
                 <Card key={i} className="p-4 bg-card border-border">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-bold text-foreground">{item.commodity}</span>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${item.up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
-                      {item.change}
-                    </span>
-                  </div>
-                  <div className="text-2xl font-black text-foreground">{item.price}<span className="text-xs text-muted-foreground font-normal">/kg</span></div>
-                  <div className="mt-2 h-8">
-                    {item.up ? (
-                      <Sparkline data={[40, 45, 42, 48, 52, 50, 55, 58, 54, 60]} width={120} height={32} color="var(--cardamom)" />
-                    ) : (
-                      <Sparkline data={[60, 58, 55, 52, 50, 48, 45, 43, 42, 40]} width={120} height={32} color="var(--danger)" />
+                    {item.change && item.change !== "+0%" && item.change !== "—" && (
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${item.up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                        {item.change}
+                      </span>
                     )}
                   </div>
+                  <div className="text-2xl font-black text-foreground">{item.price}<span className="text-xs text-muted-foreground font-normal">/kg</span></div>
                 </Card>
               ))}
             </div>

@@ -6,7 +6,7 @@ import { Search, MapPin, Heart, SlidersHorizontal, Star } from "lucide-react";
 import { sanitize, sanitizeUrl } from "@/lib/sanitize";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 
-const categories = ["All Spices", "Black Pepper", "Cardamom", "Turmeric", "Nutmeg", "Premium"];
+const categories = ["All Spices", "Black Pepper", "Cardamom", "Turmeric", "Nutmeg"];
 
 export default function MarketplacePage() {
   const locale = useLocale();

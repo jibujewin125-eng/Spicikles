@@ -140,7 +140,7 @@ export function PriceInsightModal({ commodity, open, onClose }: Props) {
                       borderRadius: "8px",
                       fontSize: "12px",
                     }}
-                    formatter={(value: number) => [`₹${value.toFixed(2)}`, "Price"]}
+                    formatter={(value) => [`₹${Number(value ?? 0).toFixed(2)}`, "Price"]}
                   />
                   <Line
                     type="monotone"

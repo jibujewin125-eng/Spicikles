@@ -18,10 +18,7 @@ function getLocale(req: NextRequest): string {
 export default function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Root-level pages were removed — redirect to locale-prefixed versions
-  if (pathname === "/") {
-    return NextResponse.redirect(new URL("/en", req.url));
-  }
+    // Removed manual redirect loop
   const productMatch = pathname.match(/^\/product\/(.+)/);
   if (productMatch) {
     return NextResponse.redirect(new URL(`/en/product/${productMatch[1]}`, req.url));

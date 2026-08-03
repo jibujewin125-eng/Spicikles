@@ -47,14 +47,19 @@ async def connect(sid, environ, auth):
 
     if not token:
         logger.warning(f"Socket connect without token: {sid}")
-        raise ConnectionRefusedError("Authentication required")
+        raise socketio.exceptions.ConnectionRefusedError("Authentication required")
 
-    payload = decode_token(token)
+    try:
+        payload = decode_token(token)
+    except Exception as e:
+        logger.warning(f"Socket connect with invalid token: {sid} ({e})")
+        raise socketio.exceptions.ConnectionRefusedError("Invalid token")
+
     user_id = payload.get("sub")
     role = payload.get("role")
 
     if not user_id:
-        raise ConnectionRefusedError("Invalid token")
+        raise socketio.exceptions.ConnectionRefusedError("Invalid token")
 
     # Store user info in session
     await sio.save_session(sid, {"user_id": user_id, "role": role})

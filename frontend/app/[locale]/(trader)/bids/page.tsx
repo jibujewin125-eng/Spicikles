@@ -314,5 +314,6 @@ export default function TraderBidsPage() {
           </div>
         </div>
       )}
+    </div>
   );
 }

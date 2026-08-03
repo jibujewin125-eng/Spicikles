@@ -23,13 +23,16 @@ export function AppShell({ children }: AppShellProps) {
 
   const pathWithoutLocale = "/" + pathname.split("/").slice(2).join("/");
   const isLanding = landingRoutes.includes(pathWithoutLocale);
+  const isMessages = pathWithoutLocale.startsWith("/messages");
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <div className="flex flex-1">
         <Sidebar locale={locale} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <div className="flex-1 flex flex-col min-w-0">
-          <Header locale={locale} onMenuToggle={() => setSidebarOpen(true)} />
+          <div className={isMessages ? "hidden lg:block" : "block"}>
+            <Header locale={locale} onMenuToggle={() => setSidebarOpen(true)} />
+          </div>
           <main className="flex-1">
             {children}
           </main>

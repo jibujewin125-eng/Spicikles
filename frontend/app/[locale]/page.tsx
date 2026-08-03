@@ -123,7 +123,7 @@ export default async function LandingPage() {
           <ScrollReveal>
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent/10 text-accent text-sm font-semibold mb-6 border border-accent/20">
               <TrendingUp className="w-4 h-4" />
-              Limited Free Tier
+              Free for Everyone
             </div>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">Ready to Trade Smarter?</h2>
             <p className="text-lg text-muted-foreground mb-10 max-w-xl mx-auto">

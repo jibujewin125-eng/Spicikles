@@ -56,7 +56,7 @@ class NutmegScraper(BaseScraper):
                             price = val
                             break
 
-        result = {"commodities": [], "source": self.source_name}
+        result = {"commodities": [], "source": self.source_name, "scrape_status": "success"}
 
         if price:
             commodity = "nutmeg"
