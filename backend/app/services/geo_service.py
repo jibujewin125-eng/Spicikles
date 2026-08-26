@@ -42,7 +42,6 @@ async def find_nearby_traders(
                 t.verified,
                 t.zone,
                 t.address,
-                t.contact_phone,
                 ST_Distance(
                     ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
                     t.location
@@ -80,7 +79,6 @@ async def find_nearby_traders(
                 t.verified,
                 t.zone,
                 t.address,
-                t.contact_phone,
                 ST_Distance(
                     ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
                     t.location

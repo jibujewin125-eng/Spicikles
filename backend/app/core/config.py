@@ -7,7 +7,7 @@ _DEFAULT_SECRET = "change-this-to-a-random-256-bit-secret"
 
 
 class Settings(BaseSettings):
-    database_url: str = "postgresql+asyncpg://ispice:ispice_pass@localhost:5432/ispice"
+    database_url: str = "postgresql+asyncpg://spicyin:spicyin_pass@localhost:5432/spicyin"
     redis_url: str = "redis://localhost:6379/0"
 
     jwt_secret_key: str = ""
@@ -25,12 +25,12 @@ class Settings(BaseSettings):
     # free_tokens_per_month: int = 2
 
     sendgrid_api_key: str = ""
-    alert_email_from: str = "alerts@ispice.in"
-    alert_email_to: str = "admin@ispice.in"
+    alert_email_from: str = "alerts@spicyin.com"
+    alert_email_to: str = "admin@spicyin.com"
 
     frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000"
-    app_name: str = "I Spice"
+    app_name: str = "SpicyIN"
     debug: bool = False
 
     openrouter_api_key: str = ""

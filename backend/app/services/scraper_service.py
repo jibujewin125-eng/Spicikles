@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Callable, Awaitable
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, delete
+from sqlalchemy import select, desc, text, delete
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
 
@@ -12,7 +12,7 @@ from app.models import LiveRate, ScrapeErrorLog, HistoricalRate
 from app.core.database import async_session_factory
 from app.core.config import settings
 
-logger = logging.getLogger("ispice.scraper")
+logger = logging.getLogger("spicyin.scraper")
 
 
 async def scrape_with_retry(
@@ -54,19 +54,30 @@ class BaseScraper:
         is_indicative: bool = False,
         max_price_per_kg: Optional[float] = None,
     ):
-        await db.execute(
-            delete(LiveRate).where(LiveRate.commodity == commodity)
-        )
+        effective_max = max_price_per_kg if max_price_per_kg is not None else price_per_kg
+        effective_source = source or self.source_url
 
-        rate = LiveRate(
-            commodity=commodity,
-            price_per_kg=price_per_kg,
-            max_price_per_kg=max_price_per_kg if max_price_per_kg is not None else price_per_kg,
-            unit=unit,
-            source=source or self.source_url,
-            is_indicative=is_indicative,
+        await db.execute(
+            text("""
+                INSERT INTO live_rates (id, commodity, price_per_kg, max_price_per_kg, unit, source, is_indicative, scraped_at)
+                VALUES (gen_random_uuid(), :commodity, :price, :max_price, :unit, :source, :indicative, NOW())
+                ON CONFLICT (commodity) DO UPDATE SET
+                    price_per_kg = EXCLUDED.price_per_kg,
+                    max_price_per_kg = EXCLUDED.max_price_per_kg,
+                    unit = EXCLUDED.unit,
+                    source = EXCLUDED.source,
+                    is_indicative = EXCLUDED.is_indicative,
+                    scraped_at = EXCLUDED.scraped_at
+            """),
+            {
+                "commodity": commodity,
+                "price": price_per_kg,
+                "max_price": effective_max,
+                "unit": unit,
+                "source": effective_source,
+                "indicative": is_indicative,
+            },
         )
-        db.add(rate)
 
         # Insert into historical rates
         today = datetime.now(timezone.utc).date()
@@ -112,7 +123,7 @@ class BaseScraper:
             mail = Mail(
                 from_email=settings.alert_email_from,
                 to_emails=settings.alert_email_to,
-                subject=f"[I Spice Alert] Scrape Failed: {self.source_name}",
+                subject=f"[SpicyIN Alert] Scrape Failed: {self.source_name}",
                 html_content=f"""
                     <h3>Scrape Failure Alert</h3>
                     <p><strong>Source:</strong> {self.source_name}</p>
@@ -126,3 +137,14 @@ class BaseScraper:
             logger.info(f"Alert email sent, status: {response.status_code}")
         except Exception as e:
             logger.error(f"Failed to send alert email: {e}")
+
+
+async def cleanup_old_scrape_errors(db: AsyncSession, retention_days: int = 90):
+    """Delete scrape_error_logs older than retention_days. Called daily during scrape."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    result = await db.execute(
+        delete(ScrapeErrorLog).where(ScrapeErrorLog.occurred_at < cutoff)
+    )
+    if result.rowcount > 0:
+        logger.info(f"Cleaned up {result.rowcount} scrape error logs older than {retention_days} days")
+    await db.commit()

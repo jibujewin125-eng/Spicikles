@@ -6,6 +6,7 @@ from datetime import datetime, date
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    confirm_password: str
     role: Literal["farmer", "trader"]
     name: Optional[str] = None
 
@@ -58,6 +59,7 @@ class TraderResponse(BaseModel):
     id: str
     store_name: str
     verified: bool
+    business_type: Optional[str] = None
     distance_km: Optional[float] = None
     zone: Optional[str] = None
     commodity: Optional[str] = None
@@ -71,13 +73,19 @@ class TraderDetailPremium(BaseModel):
     id: str
     store_name: str
     verified: bool
+    business_type: Optional[str] = None
     address: Optional[str] = None
-    contact_phone: Optional[str] = None
     distance_km: Optional[float] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     zone: Optional[str] = None
     current_bids: list[dict] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TraderBusinessTypeUpdate(BaseModel):
+    business_type: Literal["exporter", "processor", "wholesaler", "retail_buyer"]
 
 
 class ProfitCalculateRequest(BaseModel):
@@ -247,6 +255,67 @@ class NotificationPreferenceUpdate(BaseModel):
     sound_enabled: Optional[bool] = None
     quiet_hours_start: Optional[str] = None
     quiet_hours_end: Optional[str] = None
+    per_type: Optional[dict] = None
+
+
+class UserProfileUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    email: Optional[EmailStr] = None
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str
+
+
+class ChangeUsernameRequest(BaseModel):
+    new_name: str = Field(min_length=1, max_length=100)
+
+
+class UserSettingsUpdate(BaseModel):
+    preferred_commodities: Optional[list[str]] = None
+    preferred_unit: Optional[str] = None
+    preferred_payment_method: Optional[str] = None
+    preferred_delivery_method: Optional[str] = None
+    preferred_buying_area: Optional[str] = None
+    preferred_quantity_range: Optional[str] = None
+    preferred_quality_grade: Optional[str] = None
+    theme: Optional[str] = None
+    language: Optional[str] = None
+    currency: Optional[str] = None
+
+
+class PrivacySettingsUpdate(BaseModel):
+    profile_discoverable: Optional[bool] = None
+    show_approximate_location: Optional[bool] = None
+    contact_permissions: Optional[str] = None
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    qr_uri: str
+    backup_codes: list[str]
+
+
+class TwoFactorVerifyRequest(BaseModel):
+    code: str
+
+
+class AccountDeactivationRequest(BaseModel):
+    password: str
+    reason: Optional[str] = None
+
+
+class AccountDeletionRequest(BaseModel):
+    password: str
+    confirmation: str
+
+
+class TraderProfileUpdate(BaseModel):
+    store_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    zone: Optional[str] = Field(default=None, max_length=100)
+    address: Optional[str] = Field(default=None, max_length=500)
 
 
 class MessageResponse(BaseModel):

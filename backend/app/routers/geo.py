@@ -5,11 +5,11 @@ from httpx import AsyncClient
 
 router = APIRouter(prefix="/geo", tags=["geo"])
 
-logger = logging.getLogger("ispice.geo")
+logger = logging.getLogger("spicyin.geo")
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
-USER_AGENT = "ISpice/1.0 (https://ispice.in; contact@ispice.in)"
+USER_AGENT = "SpicyIN/1.0 (https://spicyin.com; contact@spicyin.com)"
 
 
 @router.get("/search")

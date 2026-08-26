@@ -1,5 +1,6 @@
 import time
 from collections import defaultdict
+from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException, status
 
 
@@ -18,3 +19,17 @@ def check_rate_limit(key: str, max_attempts: int = 10, window_seconds: int = 60)
         )
 
     _attempts[key].append(now)
+
+
+def check_cooldown(cooldown_timestamp: datetime | None, hours: int = 24) -> tuple[bool, int]:
+    """Check if a cool-off period has elapsed.
+    Returns (allowed, remaining_seconds)."""
+    if cooldown_timestamp is None:
+        return True, 0
+    now = datetime.now(timezone.utc)
+    elapsed = now - cooldown_timestamp
+    cooloff_duration = timedelta(hours=hours)
+    if elapsed >= cooloff_duration:
+        return True, 0
+    remaining = cooloff_duration - elapsed
+    return False, int(remaining.total_seconds())

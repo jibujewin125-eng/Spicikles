@@ -86,7 +86,6 @@ async def update_trader(
     store_name: str = None,
     zone: str = None,
     address: str = None,
-    contact_phone: str = None,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -112,8 +111,6 @@ async def update_trader(
         trader.zone = zone
     if address is not None:
         trader.address = address
-    if contact_phone is not None:
-        trader.contact_phone = contact_phone
 
     await db.commit()
 

@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 from app.core.database import async_session_factory
 from app.services.scraper_service import BaseScraper
 
-logger = logging.getLogger("ispice.scraper.spices_board")
+logger = logging.getLogger("spicyin.scraper.spices_board")
 
 SMALL_CARDAMOM_URL = "https://www.indianspices.com/marketing/price/domestic/daily-price-small.html"
 LARGE_CARDAMOM_URL = "https://www.indianspices.com/marketing/price/domestic/daily-price-large.html"

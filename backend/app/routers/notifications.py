@@ -201,6 +201,7 @@ async def get_preferences(
             "sound_enabled": True,
             "quiet_hours_start": None,
             "quiet_hours_end": None,
+            "per_type": {},
         }
 
     return {
@@ -209,6 +210,7 @@ async def get_preferences(
         "sound_enabled": pref.sound_enabled,
         "quiet_hours_start": str(pref.quiet_hours_start) if pref.quiet_hours_start else None,
         "quiet_hours_end": str(pref.quiet_hours_end) if pref.quiet_hours_end else None,
+        "per_type": pref.per_type if pref.per_type else {},
     }
 
 
@@ -249,6 +251,11 @@ async def update_preferences(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail={"detail": f"Invalid time format for {field}. Use HH:MM", "code": "INVALID_TIME"},
                     )
+
+    if "per_type" in update_data and update_data["per_type"] is not None:
+        existing = pref.per_type if pref.per_type else {}
+        existing.update(update_data["per_type"])
+        pref.per_type = existing
 
     await db.commit()
     return {"status": "updated"}

@@ -117,7 +117,7 @@ export default function AdminPage() {
 
       <footer className="pt-6 pb-8 border-t border-border">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-          <span>iSpice Admin Console — Kerala&apos;s Premium Spice Marketplace</span>
+          <span>SpicyIN Admin Console — Kerala&apos;s Premium Spice Marketplace</span>
           <span>Protected by admin authentication</span>
         </div>
       </footer>

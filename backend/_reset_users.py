@@ -18,17 +18,17 @@ from app.models import User, Trader
 # PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from seed users
 SEED_USERS = [
     {
-        "email": "admin@ispice.in",
+        "email": "admin@spicyin.com",
         "password": "admin123",
         "role": "admin",
     },
     {
-        "email": "farmer@ispice.in",
+        "email": "farmer@spicyin.com",
         "password": "farmer123",
         "role": "farmer",
     },
     {
-        "email": "trader@ispice.in",
+        "email": "trader@spicyin.com",
         "password": "trader123",
         "role": "trader",
         "store_name": "Kerala Spice Exports",
@@ -71,9 +71,9 @@ async def reset():
             await db.commit()
             print("\nDone. Database reset complete.\n")
             print("Test accounts:")
-            print("  admin@ispice.in  / admin123   (admin)")
-            print("  farmer@ispice.in / farmer123  (farmer)")
-            print("  trader@ispice.in / trader123  (trader)")
+            print("  admin@spicyin.com  / admin123   (admin)")
+            print("  farmer@spicyin.com / farmer123  (farmer)")
+            print("  trader@spicyin.com / trader123  (trader)")
 
         except Exception as e:
             await db.rollback()

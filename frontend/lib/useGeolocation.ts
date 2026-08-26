@@ -7,22 +7,34 @@ interface GeoPosition {
 }
 
 const DEFAULT: GeoPosition = { lat: "10.0", lng: "76.5" };
+const CACHE_KEY = "ispice_geo";
 
 export function useGeolocation(): GeoPosition {
-  const [position, setPosition] = useState<GeoPosition>(DEFAULT);
+  const [position, setPosition] = useState<GeoPosition>(() => {
+    if (typeof window === "undefined") return DEFAULT;
+    const cached = sessionStorage.getItem(CACHE_KEY);
+    if (cached) {
+      try { return JSON.parse(cached); } catch {}
+    }
+    return DEFAULT;
+  });
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const cached = sessionStorage.getItem(CACHE_KEY);
+    if (cached) return;
+
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setPosition({
+        const newPos = {
           lat: pos.coords.latitude.toFixed(4),
           lng: pos.coords.longitude.toFixed(4),
-        });
+        };
+        sessionStorage.setItem(CACHE_KEY, JSON.stringify(newPos));
+        setPosition(newPos);
       },
-      () => {
-        // Permission denied or error — use default
-      },
+      () => {},
       { enableHighAccuracy: false, timeout: 5000 }
     );
   }, []);

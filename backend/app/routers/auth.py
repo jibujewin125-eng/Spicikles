@@ -1,5 +1,6 @@
 import uuid
 import bcrypt as _bcrypt
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,12 +9,13 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.auth import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
 from app.core.deps import get_current_user
-from app.core.rate_limiter import check_rate_limit
+from app.core.rate_limiter import check_rate_limit, check_cooldown
 from app.models import User, Trader
 from pydantic import BaseModel
 
 from app.schemas import (
     RegisterRequest, LoginRequest, TokenResponse, RefreshRequest, UserResponse,
+    PasswordChangeRequest, ChangeUsernameRequest,
 )
 
 
@@ -49,7 +51,14 @@ def clear_auth_cookies(response: Response):
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterRequest, request: Request, db: AsyncSession = Depends(get_db)):
     client_ip = request.client.host if request.client else "unknown"
-    check_rate_limit(f"register:{client_ip}", max_attempts=5, window_seconds=300)
+    check_rate_limit(f"register:{client_ip}", max_attempts=5, window_seconds=18000)
+
+    if body.password != body.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Passwords do not match", "code": "PASSWORD_MISMATCH"},
+        )
+
     existing = await db.execute(select(User).where(User.email == body.email))
     if existing.scalar_one_or_none():
         raise HTTPException(
@@ -83,7 +92,7 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
 @router.post("/login", response_model=TokenResponse)
 async def login(body: LoginRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
     client_ip = request.client.host if request.client else "unknown"
-    check_rate_limit(f"login:{body.email}:{client_ip}", max_attempts=10, window_seconds=300)
+    check_rate_limit(f"login:{body.email}:{client_ip}", max_attempts=5, window_seconds=18000)
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
 
@@ -177,17 +186,116 @@ async def get_me(current_user: User = Depends(get_current_user)):
     }
 
 
+@router.post("/change-password", response_model=dict)
+async def change_password(
+    body: PasswordChangeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if body.new_password != body.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "New passwords do not match", "code": "PASSWORD_MISMATCH"},
+        )
+
+    allowed, remaining = check_cooldown(current_user.password_changed_at, hours=24)
+    if not allowed:
+        hours = remaining // 3600
+        minutes = (remaining % 3600) // 60
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"detail": f"Password change cool-off active. Try again in {hours}h {minutes}m", "code": "COOLDOWN_ACTIVE"},
+        )
+
+    if not verify_password(body.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Current password is incorrect", "code": "INVALID_PASSWORD"},
+        )
+    if body.new_password == body.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "New password must be different from the current one", "code": "PASSWORD_UNCHANGED"},
+        )
+    current_user.password_hash = hash_password(body.new_password)
+    current_user.password_changed_at = datetime.now(timezone.utc)
+    await db.commit()
+    return {"id": str(current_user.id), "updated": True}
+
+
+@router.post("/change-username", response_model=dict)
+async def change_username(
+    body: ChangeUsernameRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    allowed, remaining = check_cooldown(current_user.username_changed_at, hours=24)
+    if not allowed:
+        hours = remaining // 3600
+        minutes = (remaining % 3600) // 60
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"detail": f"Username change cool-off active. Try again in {hours}h {minutes}m", "code": "COOLDOWN_ACTIVE"},
+        )
+
+    current_user.name = body.new_name
+    current_user.username_changed_at = datetime.now(timezone.utc)
+    await db.commit()
+    return {"id": str(current_user.id), "name": current_user.name, "updated": True}
+
+
+@router.get("/security-status")
+async def get_security_status(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.models import ActiveSession
+    from sqlalchemy import func as sqlfunc
+
+    password_remaining = None
+    if current_user.password_changed_at:
+        allowed, remaining = check_cooldown(current_user.password_changed_at, hours=24)
+        if not allowed:
+            password_remaining = remaining
+
+    username_remaining = None
+    if current_user.username_changed_at:
+        allowed, remaining = check_cooldown(current_user.username_changed_at, hours=24)
+        if not allowed:
+            username_remaining = remaining
+
+    session_count = await db.execute(
+        select(sqlfunc.count()).select_from(ActiveSession).where(ActiveSession.user_id == current_user.id)
+    )
+
+    return {
+        "password_cooldown_remaining": password_remaining,
+        "username_cooldown_remaining": username_remaining,
+        "two_factor_enabled": current_user.two_factor_enabled,
+        "active_sessions_count": session_count.scalar() or 0,
+        "last_password_change": current_user.password_changed_at.isoformat() if current_user.password_changed_at else None,
+    }
+
+
 @router.post("/role")
 async def update_role(
     body: RoleUpdateRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if body.role not in ("farmer", "trader", "admin"):
+    if body.role not in ("farmer", "trader"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Invalid role. Must be farmer, trader, or admin.", "code": "INVALID_ROLE"},
+            detail={"detail": "Invalid role. Must be farmer or trader.", "code": "INVALID_ROLE"},
         )
+    if current_user.role == "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"detail": "Admin role cannot be changed", "code": "ADMIN_ROLE_FIXED"},
+        )
+    if body.role == current_user.role:
+        return {"id": str(current_user.id), "role": current_user.role}
+
     current_user.role = body.role
     await db.commit()
     return {"id": str(current_user.id), "role": current_user.role}

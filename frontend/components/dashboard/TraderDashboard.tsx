@@ -7,7 +7,6 @@ import { MarketOverview } from "./MarketOverview";
 import { ExpressionsTable } from "./ExpressionsTable";
 import { QuickActions } from "./QuickActions";
 import { ProcurementPipeline } from "./ProcurementPipeline";
-import { StoreLocationCard } from "./StoreLocationCard";
 import { Gavel, Users, TrendingUp, BarChart3, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -17,6 +16,7 @@ interface DashboardStats {
   total_volume_kg: number;
   conversion_rate: number;
   total_bids: number;
+  accepted_count: number;
 }
 
 export function TraderDashboard() {
@@ -86,7 +86,6 @@ export function TraderDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-8">
-        <StoreLocationCard />
         <MarketOverview />
       </div>
 

@@ -20,7 +20,6 @@ interface UserProfile {
     verified: boolean;
     address?: string | null;
     zone?: string | null;
-    contact_phone?: string | null;
   } | null;
 }
 
@@ -140,7 +139,6 @@ export default function ProfilePage() {
             verified={profile.store.verified}
             address={profile.store.address}
             zone={profile.store.zone}
-            contact_phone={profile.store.contact_phone}
           />
         )}
 

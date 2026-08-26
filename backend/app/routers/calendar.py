@@ -17,13 +17,8 @@ router = APIRouter(prefix="/calendar", tags=["calendar"])
 @router.get("/dashboard", response_model=CalendarDashboardResponse)
 async def get_calendar_dashboard(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role("farmer")),
 ):
-    if current_user.role != "farmer":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"detail": "Only farmers have a transaction calendar", "code": "NOT_A_FARMER"},
-        )
 
     now = datetime.now(timezone.utc)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -102,13 +97,8 @@ async def get_entries(
     month: int,
     year: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role("farmer")),
 ):
-    if current_user.role != "farmer":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"detail": "Only farmers have a transaction calendar", "code": "NOT_A_FARMER"},
-        )
 
     result = await db.execute(
         select(TransactionLog)
@@ -126,13 +116,8 @@ async def get_entries(
 async def create_entry(
     body: CalendarEntryCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role("farmer")),
 ):
-    if current_user.role != "farmer":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"detail": "Only farmers can create calendar entries", "code": "NOT_A_FARMER"},
-        )
 
     from datetime import date as date_type
     if body.sale_date > date_type.today():

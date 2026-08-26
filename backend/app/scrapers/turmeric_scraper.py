@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 from app.services.scraper_service import BaseScraper
 from app.core.database import async_session_factory
 
-logger = logging.getLogger("ispice.scraper.turmeric")
+logger = logging.getLogger("spicyin.scraper.turmeric")
 
 TURMERIC_URL = "https://www.commoditymarketlive.com/mandi-price/turmeric"
 

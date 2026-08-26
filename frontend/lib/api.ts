@@ -4,7 +4,27 @@ interface FetchOptions extends RequestInit {
   token?: string;
 }
 
-// Track refresh state to avoid thundering herd
+// --- Backend health tracking ---
+// Tracks whether the backend is reachable. When offline, requests fail fast
+// instead of hammering the proxy and flooding the terminal with ECONNREFUSED.
+let backendOnline = true;
+let lastCheck = 0;
+const CHECK_INTERVAL = 30_000; // re-probe backend every 30s when offline
+
+async function probeBackend(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// --- Refresh deduplication ---
 let refreshing: Promise<boolean> | null = null;
 
 async function refreshAccessToken(): Promise<boolean> {
@@ -19,6 +39,7 @@ async function refreshAccessToken(): Promise<boolean> {
   }
 }
 
+// --- Core fetch ---
 async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
   const { token, ...fetchOpts } = options;
   const headers: Record<string, string> = {
@@ -30,23 +51,39 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_URL}${endpoint}`, {
-    ...fetchOpts,
-    headers,
-    credentials: "include",
-  });
+  // Fast-fail when backend is known offline (unless this IS the health check)
+  const now = Date.now();
+  if (!backendOnline && endpoint !== "/health" && now - lastCheck < CHECK_INTERVAL) {
+    throw new Error("BACKEND_OFFLINE");
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${endpoint}`, {
+      ...fetchOpts,
+      headers,
+      credentials: "include",
+    });
+  } catch (fetchErr) {
+    // Network error — backend unreachable
+    backendOnline = false;
+    lastCheck = Date.now();
+    throw new Error("BACKEND_OFFLINE");
+  }
+
+  // Success — mark backend as online
+  if (res.ok) {
+    backendOnline = true;
+  }
 
   // Token expired — attempt refresh
-  // Skip refresh for login/register endpoints (401 means wrong credentials, not expired session)
   const isAuthEndpoint = endpoint === "/auth/login" || endpoint === "/auth/register";
   if (res.status === 401 && !isAuthEndpoint) {
-    // Deduplicate concurrent refresh attempts
     if (!refreshing) {
       refreshing = refreshAccessToken().finally(() => { refreshing = null; });
     }
     const refreshed = await refreshing;
     if (refreshed) {
-      // Retry original request with fresh cookie
       const retryRes = await fetch(`${API_URL}${endpoint}`, {
         ...fetchOpts,
         headers,
@@ -56,14 +93,9 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
         return retryRes.json();
       }
     }
-    // Refresh failed — user must log in again
     window.dispatchEvent(new CustomEvent("auth-expired"));
     throw new Error("SESSION_EXPIRED");
   }
-
-  // TOKEN_SYSTEM_REMOVED — 402 upgrade-required handler removed.
-  // Previously dispatched "upgrade-required" custom event when res.status === 402.
-  // To reinstate: add if (res.status === 402) { ... dispatch "upgrade-required" ... }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Request failed" }));
@@ -90,3 +122,8 @@ export const api = {
   delete: <T>(endpoint: string, token?: string) =>
     apiFetch<T>(endpoint, { method: "DELETE", token }),
 };
+
+/** Check if error is from backend being offline */
+export function isOfflineError(err: unknown): boolean {
+  return err instanceof Error && err.message === "BACKEND_OFFLINE";
+}

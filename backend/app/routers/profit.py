@@ -10,7 +10,7 @@ from app.models import User
 from app.schemas import ProfitCalculateRequest, ProfitCalculateResponse
 from app.services.profit_service import calculate_profit
 
-logger = logging.getLogger("ispice.profit")
+logger = logging.getLogger("spicyin.profit")
 
 router = APIRouter(prefix="/profit", tags=["profit"])
 

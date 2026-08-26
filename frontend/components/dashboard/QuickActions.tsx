@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useLocale } from "next-intl";
 import { Card } from "@/components/ui/card";
-import { Plus, ShoppingBag, BarChart3, ListOrdered } from "lucide-react";
+import { Plus, ShoppingBag, BarChart3, ListOrdered, Map } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 
 export function QuickActions() {
@@ -11,6 +11,7 @@ export function QuickActions() {
   const actions = [
     { label: "New Bid", href: `/${locale}/bids`, icon: <Plus className="w-4 h-4" />, variant: "default" as const },
     { label: "Marketplace", href: `/${locale}/marketplace`, icon: <ShoppingBag className="w-4 h-4" />, variant: "outline" as const },
+    { label: "Map", href: `/${locale}/find-farmers`, icon: <Map className="w-4 h-4" />, variant: "outline" as const },
     { label: "Analytics", href: `/${locale}/analytics`, icon: <BarChart3 className="w-4 h-4" />, variant: "outline" as const },
     { label: "All Bids", href: `/${locale}/bids`, icon: <ListOrdered className="w-4 h-4" />, variant: "outline" as const },
   ];

@@ -4,7 +4,7 @@ from typing import Optional
 
 from app.core.config import settings
 
-logger = logging.getLogger("ispice.ai")
+logger = logging.getLogger("spicyin.ai")
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "inclusionai/ling-3.0-flash:free"

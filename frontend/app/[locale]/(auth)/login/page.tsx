@@ -1,12 +1,38 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { Mail, Lock, AlertCircle, Leaf, ArrowRight } from "lucide-react";
+import { Mail, Lock, AlertCircle, ArrowRight, Clock } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+
+function parseRetryAfter(message: string): number | null {
+  const match = message.match(/(\d+)h\s*(\d+)m/);
+  if (match) return parseInt(match[1]) * 3600 + parseInt(match[2]) * 60;
+  const matchMin = message.match(/(\d+)m/);
+  if (matchMin) return parseInt(matchMin[1]) * 60;
+  return null;
+}
+
+function Countdown({ seconds }: { seconds: number }) {
+  const [remaining, setRemaining] = useState(seconds);
+  useEffect(() => {
+    if (remaining <= 0) return;
+    const timer = setInterval(() => setRemaining(r => r - 1), 1000);
+    return () => clearInterval(timer);
+  }, [remaining]);
+  const h = Math.floor(remaining / 3600);
+  const m = Math.floor((remaining % 3600) / 60);
+  const s = remaining % 60;
+  return (
+    <span className="font-mono text-xs">
+      {h > 0 ? `${h}h ` : ""}{m}m {s.toString().padStart(2, "0")}s
+    </span>
+  );
+}
 
 export default function LoginPage() {
   const t = useTranslations("auth");
@@ -18,10 +44,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [rateLimitRetry, setRateLimitRetry] = useState<number | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
+    setRateLimitRetry(null);
     setLoading(true);
     try {
       const u = await login(email, password);
@@ -29,7 +57,10 @@ export default function LoginPage() {
         (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
       router.push(redirect);
     } catch (err: any) {
-      setError(err?.message || "Login failed");
+      const msg = err?.message || "Login failed";
+      setError(msg);
+      const retry = parseRetryAfter(msg);
+      if (retry) setRateLimitRetry(retry);
     } finally { setLoading(false); }
   };
 
@@ -37,11 +68,11 @@ export default function LoginPage() {
     <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-primary flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/30">
-            <Leaf className="w-7 h-7 text-white" />
+          <div className="flex justify-center mb-4">
+            <BrandLogo variant="symbol" size={56} />
           </div>
           <h1 className="text-2xl font-extrabold text-foreground">Welcome back</h1>
-          <p className="text-muted-foreground text-sm mt-1">Sign in to I Spice</p>
+          <p className="text-muted-foreground text-sm mt-1">Sign in to SpicyIN</p>
         </div>
 
         <div className="surface rounded-2xl p-6">
@@ -49,7 +80,14 @@ export default function LoginPage() {
             {error && (
               <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2" style={{ animationDelay: "50ms" }}>
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                {error}
+                <div className="flex-1">
+                  <p>{error}</p>
+                  {rateLimitRetry && (
+                    <p className="flex items-center gap-1 mt-1 text-xs opacity-80">
+                      <Clock className="h-3 w-3" /> Try again in <Countdown seconds={rateLimitRetry} />
+                    </p>
+                  )}
+                </div>
               </div>
             )}
             <div className="" style={{ animationDelay: "100ms" }}>
@@ -90,6 +128,7 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 loading={loading}
+                disabled={!!rateLimitRetry}
                 className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
                 size="lg"
               >

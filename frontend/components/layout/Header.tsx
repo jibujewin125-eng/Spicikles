@@ -8,6 +8,7 @@ import { useState, useEffect } from "react";
 import { Menu, ChevronRight, TrendingUp, Leaf } from "lucide-react";
 import { NotificationBell } from "@/components/notification/NotificationBell";
 import { NotificationDropdown } from "@/components/notification/NotificationDropdown";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 interface HeaderProps {
   locale: string;
@@ -47,13 +48,9 @@ export function Header({ locale, onMenuToggle }: HeaderProps) {
               <Menu size={20} />
             </button>
 
-            <Link href={`/${locale}`} className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-sm">
-                <Leaf size={16} className="text-primary-foreground" />
-              </div>
-              <span className="hidden sm:inline text-base font-bold tracking-tight text-foreground">
-                I Spice
-              </span>
+            <Link href={`/${locale}`} className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
+              <BrandLogo variant="full" size={32} className="hidden sm:flex" />
+              <BrandLogo variant="symbol" size={32} className="flex sm:hidden" />
             </Link>
 
             {pathname !== `/${locale}` && pathname !== "/" && (

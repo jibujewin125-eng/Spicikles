@@ -20,11 +20,12 @@ CREATE TABLE traders (
     location        GEOGRAPHY(Point, 4326),
     zone            TEXT,
     address         TEXT,
-    contact_phone   TEXT,
+    business_type   TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_traders_location ON traders USING GIST (location);
 CREATE INDEX idx_traders_verified ON traders (verified);
+CREATE INDEX idx_traders_business_type ON traders (business_type);
 
 CREATE TABLE live_rates (
     id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -131,7 +132,20 @@ CREATE TABLE notification_preferences (
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE farmer_locations (
+    id              UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id         UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    latitude        NUMERIC(10, 7) NOT NULL,
+    longitude       NUMERIC(10, 7) NOT NULL,
+    village         TEXT,
+    district        TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_farmer_locations_coords ON farmer_locations (latitude, longitude);
+CREATE INDEX idx_farmer_locations_user ON farmer_locations (user_id);
+
 -- TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from seed
 INSERT INTO users (email, password_hash, role)
-VALUES ('admin@ispice.in', '$2b$12$LJ3m4ys3Lk0TSwHnbfOMiOXPm1Qlq5JFt00VYJ2qGQxq1xKz0gxOe', 'admin')
+VALUES ('admin@spicyin.com', '$2b$12$LJ3m4ys3Lk0TSwHnbfOMiOXPm1Qlq5JFt00VYJ2qGQxq1xKz0gxOe', 'admin')
 ON CONFLICT (email) DO NOTHING;

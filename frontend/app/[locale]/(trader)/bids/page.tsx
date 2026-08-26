@@ -96,17 +96,30 @@ export default function TraderBidsPage() {
   };
 
   const handleDelete = async (bidId: string) => {
+    setDeleting(true);
     try {
       const res = await fetch(`/api/traders/bids/${bidId}`, {
         method: "DELETE",
         credentials: "include",
       });
-      if (res.ok) setBids(prev => prev.filter(b => b.id !== bidId));
-    } catch {}
+      if (res.ok) {
+        setBids(prev => prev.filter(b => b.id !== bidId));
+        setExpressionsByBid(prev => {
+          const next = { ...prev };
+          delete next[bidId];
+          return next;
+        });
+        setDeletingBid(null);
+      }
+    } catch {} finally {
+      setDeleting(false);
+    }
   };
 
   const [viewingBid, setViewingBid] = useState<Bid | null>(null);
   const [editingBid, setEditingBid] = useState<Bid | null>(null);
+  const [deletingBid, setDeletingBid] = useState<Bid | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [editPrice, setEditPrice] = useState("");
   const [editCommodity, setEditCommodity] = useState("");
   const [editSaving, setEditSaving] = useState(false);
@@ -210,7 +223,7 @@ export default function TraderBidsPage() {
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
-                          {isActive ? (
+                          {isActive && (
                             <button
                               onClick={() => handleDeactivate(bid.id)}
                               className="p-2 text-muted-foreground hover:text-amber-400 bg-muted/30 hover:bg-amber-500/10 rounded-lg transition-all"
@@ -218,15 +231,14 @@ export default function TraderBidsPage() {
                             >
                               <Power className="w-4 h-4" />
                             </button>
-                          ) : (
-                            <button
-                              onClick={() => handleDelete(bid.id)}
-                              className="p-2 text-muted-foreground hover:text-destructive bg-muted/30 hover:bg-destructive/10 rounded-lg transition-all"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
                           )}
+                          <button
+                            onClick={() => setDeletingBid(bid)}
+                            className="p-2 text-muted-foreground hover:text-destructive bg-muted/30 hover:bg-destructive/10 rounded-lg transition-all"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -311,6 +323,27 @@ export default function TraderBidsPage() {
                 <Button type="submit" className="flex-1" loading={editSaving}>Save</Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deletingBid && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDeletingBid(null)}>
+          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold text-foreground">Delete Bid?</h2>
+              <button onClick={() => setDeletingBid(null)} className="text-muted-foreground hover:text-foreground text-xl leading-none">&times;</button>
+            </div>
+            <p className="text-sm text-muted-foreground mb-2">
+              This will permanently delete your <span className="font-semibold text-foreground capitalize">{(deletingBid.commodity || "spice").replace(/_/g, " ")}</span> bid.
+            </p>
+            <p className="text-sm text-muted-foreground mb-6">
+              Any expressions and chat history attached to it will also be removed. This cannot be undone.
+            </p>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className="flex-1" onClick={() => setDeletingBid(null)}>Cancel</Button>
+              <Button type="button" variant="destructive" className="flex-1" loading={deleting} onClick={() => handleDelete(deletingBid.id)}>Delete</Button>
+            </div>
           </div>
         </div>
       )}

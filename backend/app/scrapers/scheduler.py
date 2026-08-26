@@ -7,7 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.core.database import async_session_factory
 from app.services.scraper_service import scrape_with_retry
 
-logger = logging.getLogger("ispice.scheduler")
+logger = logging.getLogger("spicyin.scheduler")
 scheduler = AsyncIOScheduler()
 
 
@@ -70,6 +70,14 @@ async def daily_scrape():
             logger.info("Cleared live_rates cache")
     except Exception as e:
         logger.warning(f"Failed to clear Redis cache: {e}")
+
+    # Cleanup old scrape error logs (90-day retention)
+    try:
+        from app.services.scraper_service import cleanup_old_scrape_errors
+        async with async_session_factory() as db:
+            await cleanup_old_scrape_errors(db, retention_days=90)
+    except Exception as e:
+        logger.warning(f"Failed to cleanup old scrape errors: {e}")
 
     logger.info("Daily scrape run completed")
 

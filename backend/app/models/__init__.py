@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Column, String, Integer, Numeric, Boolean, DateTime, Date, Time, Text, ForeignKey, Computed
+from sqlalchemy import Column, String, Integer, Numeric, Boolean, DateTime, Date, Time, Text, ForeignKey, Computed, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -17,14 +17,12 @@ class User(Base):
     name = Column(String(255), nullable=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(20), nullable=False)
-    # PAYMENT_GATE_REMOVED — Three columns were removed from User:
-    #   tier = Column(String(20), nullable=False, default="free")
-    #   tokens_remaining = Column(Integer, nullable=False, default=2)
-    #   token_version = Column(Integer, nullable=False, default=0)
-    # To reinstate: uncomment columns above, then run:
-    #   ALTER TABLE users ADD COLUMN tier VARCHAR(20) NOT NULL DEFAULT 'free';
-    #   ALTER TABLE users ADD COLUMN tokens_remaining INTEGER NOT NULL DEFAULT 2;
-    #   ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
+    username_changed_at = Column(DateTime(timezone=True), nullable=True)
+    avatar_url = Column(Text, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    two_factor_enabled = Column(Boolean, nullable=False, default=False)
+    two_factor_secret = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     trader = relationship("Trader", back_populates="user", uselist=False)
@@ -40,7 +38,7 @@ class Trader(Base):
     location = Column(Geography(geometry_type="POINT", srid=4326))
     zone = Column(String(100))
     address = Column(Text)
-    contact_phone = Column(String(20))
+    business_type = Column(String(20))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="trader")
@@ -49,6 +47,9 @@ class Trader(Base):
 
 class LiveRate(Base):
     __tablename__ = "live_rates"
+    __table_args__ = (
+        UniqueConstraint("commodity", name="uq_live_rates_commodity"),
+    )
 
     id               = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     commodity        = Column(String(50), nullable=False, index=True)
@@ -188,5 +189,59 @@ class NotificationPreference(Base):
     sound_enabled = Column(Boolean, nullable=False, default=True)
     quiet_hours_start = Column(Time(timezone=True))
     quiet_hours_end = Column(Time(timezone=True))
+    per_type = Column(JSONB, nullable=False, default={})
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class UserSettings(Base):
+    __tablename__ = "user_settings"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    preferred_commodities = Column(JSONB, nullable=False, default=list)
+    preferred_unit = Column(String(10), nullable=False, default="kg")
+    preferred_payment_method = Column(String(50), nullable=False, default="")
+    preferred_delivery_method = Column(String(50), nullable=False, default="")
+    preferred_buying_area = Column(String(200), nullable=False, default="")
+    preferred_quantity_range = Column(String(50), nullable=False, default="")
+    preferred_quality_grade = Column(String(50), nullable=False, default="")
+    theme = Column(String(20), nullable=False, default="system")
+    language = Column(String(10), nullable=False, default="en")
+    currency = Column(String(10), nullable=False, default="INR")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PrivacySettings(Base):
+    __tablename__ = "privacy_settings"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    profile_discoverable = Column(Boolean, nullable=False, default=True)
+    show_approximate_location = Column(Boolean, nullable=False, default=True)
+    contact_permissions = Column(String(50), nullable=False, default="relevant")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ActiveSession(Base):
+    __tablename__ = "active_sessions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    device_info = Column(Text, nullable=False, default="")
+    ip_address = Column(String(45), nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_active = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class TotpBackupCode(Base):
+    __tablename__ = "totp_backup_codes"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code_hash = Column(Text, nullable=False)
+    used = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+

@@ -18,3 +18,5 @@ sendgrid==6.11.0
 razorpay==1.4.1
 python-dotenv==1.0.1
 python-socketio[asyncio]==5.11.0
+pyotp==2.10.0
+qrcode[pil]==8.0

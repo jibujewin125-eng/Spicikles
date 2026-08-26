@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "I Spice",
+    "name": "SpicyIN",
     "tagline": "Kerala Spice Market Platform"
   },
   "auth": {
@@ -19,7 +19,7 @@
     "farmer": "Spice Farmer",
     "trader": "Certified Trader",
     "loginTitle": "Welcome Back",
-    "registerTitle": "Join I Spice",
+    "registerTitle": "Join SpicyIN",
     "noAccount": "Don't have an account?",
     "hasAccount": "Already have an account?"
   },

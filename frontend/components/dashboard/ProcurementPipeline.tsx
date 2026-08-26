@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Package, ArrowRight, Plus } from "lucide-react";
 
 interface ProcurementPipelineProps {
-  stats?: { total_bids: number; total_expressions: number; conversion_rate: number; total_volume_kg: number; active_bids: number } | null;
+  stats?: { total_bids: number; total_expressions: number; conversion_rate: number; total_volume_kg: number; active_bids: number; accepted_count: number } | null;
   loading?: boolean;
 }
 
@@ -52,14 +52,14 @@ export function ProcurementPipeline({ stats, loading }: ProcurementPipelineProps
     );
   }
 
-  const accepted = Math.round((stats.total_expressions * stats.conversion_rate) / 100);
-  const maxWidth = Math.max(stats.total_expressions, 1);
+  const accepted = stats.accepted_count ?? Math.round((stats.total_expressions * stats.conversion_rate) / 100);
+  const maxWidth = Math.max(stats.total_bids, stats.total_expressions, accepted, 1);
   const expressionsPerBid = stats.total_bids > 0 ? (stats.total_expressions / stats.total_bids).toFixed(1) : "0";
   const volumeT = ((stats.total_volume_kg ?? 0) / 1000).toFixed(1);
 
   const stages = [
     { label: "Bids", value: stats.total_bids, width: (stats.total_bids / maxWidth) * 100, gradient: "from-blue-500 to-blue-400" },
-    { label: "Expressions", value: stats.total_expressions, width: 100, gradient: "from-amber-500 to-amber-400" },
+    { label: "Expressions", value: stats.total_expressions, width: (stats.total_expressions / maxWidth) * 100, gradient: "from-amber-500 to-amber-400" },
     { label: "Accepted", value: accepted, width: (accepted / maxWidth) * 100, gradient: "from-green-500 to-green-400" },
   ];
 

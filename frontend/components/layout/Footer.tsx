@@ -1,7 +1,8 @@
 'use client';
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Leaf, Mail, Phone, MapPin, Globe, ExternalLink, Share2, Hash } from "lucide-react";
+import { Mail, Phone, MapPin, Globe, ExternalLink, Share2, Hash } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 export function Footer() {
   const year = new Date().getFullYear();
@@ -14,11 +15,8 @@ export function Footer() {
       <div className="relative max-w-7xl mx-auto px-6 py-16">
         <div className="grid md:grid-cols-4 gap-10">
           <div className="md:col-span-1">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[var(--cardamom)] to-[var(--primary-hover)] flex items-center justify-center shadow-sm">
-                <Leaf size={20} className="text-white" />
-              </div>
-              <span className="text-lg font-bold text-foreground">I Spice</span>
+            <div className="flex items-center mb-4">
+              <BrandLogo variant="full" size={32} />
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
               Built for the spice ecosystem. From farm to market, simplified.
@@ -63,7 +61,7 @@ export function Footer() {
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Connect</h4>
             <ul className="space-y-2.5">
               <li className="text-sm text-muted-foreground flex items-center gap-2">
-                <Mail size={14} className="text-primary" /> hello@ispice.in
+                <Mail size={14} className="text-primary" /> hello@spicyin.com
               </li>
               <li className="text-sm text-muted-foreground flex items-center gap-2">
                 <Phone size={14} className="text-primary" /> +91 999 555 4321
@@ -77,7 +75,7 @@ export function Footer() {
 
         <div className="mt-12 pt-8 border-t border-border text-center">
           <p className="text-sm text-muted-foreground">
-            &copy; {year} I Spice. Built for Kerala&apos;s farmers &amp; traders.
+            &copy; {year} SpicyIN. Built for Kerala&apos;s farmers &amp; traders.
           </p>
         </div>
       </div>

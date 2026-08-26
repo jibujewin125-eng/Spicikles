@@ -1,12 +1,38 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { User, Mail, Lock, AlertCircle, Sprout, TrendingUp, Leaf, ArrowRight } from "lucide-react";
+import { User, Mail, Lock, AlertCircle, Sprout, TrendingUp, ArrowRight, Clock } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+
+function parseRetryAfter(message: string): number | null {
+  const match = message.match(/(\d+)h\s*(\d+)m/);
+  if (match) return parseInt(match[1]) * 3600 + parseInt(match[2]) * 60;
+  const matchMin = message.match(/(\d+)m/);
+  if (matchMin) return parseInt(matchMin[1]) * 60;
+  return null;
+}
+
+function Countdown({ seconds }: { seconds: number }) {
+  const [remaining, setRemaining] = useState(seconds);
+  useEffect(() => {
+    if (remaining <= 0) return;
+    const timer = setInterval(() => setRemaining(r => r - 1), 1000);
+    return () => clearInterval(timer);
+  }, [remaining]);
+  const h = Math.floor(remaining / 3600);
+  const m = Math.floor((remaining % 3600) / 60);
+  const s = remaining % 60;
+  return (
+    <span className="font-mono text-xs">
+      {h > 0 ? `${h}h ` : ""}{m}m {s.toString().padStart(2, "0")}s
+    </span>
+  );
+}
 
 export default function RegisterPage() {
   const t = useTranslations("auth");
@@ -16,9 +42,11 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<"farmer" | "trader">("farmer");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [rateLimitRetry, setRateLimitRetry] = useState<number | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -34,6 +62,11 @@ export default function RegisterPage() {
       setLoading(false);
       return;
     }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match");
+      setLoading(false);
+      return;
+    }
     if (name.trim().length === 0) {
       setError("Please enter your name");
       setLoading(false);
@@ -42,11 +75,14 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      await register(email, password, role, name);
+      await register(email, password, role, name, confirmPassword);
       const u = await login(email, password);
       router.push(u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
     } catch (err: any) {
-      setError(err?.message || "Registration failed");
+      const msg = err?.message || "Registration failed";
+      setError(msg);
+      const retry = parseRetryAfter(msg);
+      if (retry) setRateLimitRetry(retry);
     } finally { setLoading(false); }
   };
 
@@ -54,8 +90,8 @@ export default function RegisterPage() {
     <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-primary flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/30">
-            <Leaf className="w-7 h-7 text-white" />
+          <div className="flex justify-center mb-4">
+            <BrandLogo variant="symbol" size={56} />
           </div>
           <h1 className="text-2xl font-extrabold text-foreground">Create your account</h1>
           <p className="text-muted-foreground text-sm mt-1">Join the spice trading revolution</p>
@@ -66,7 +102,14 @@ export default function RegisterPage() {
             {error && (
               <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2" style={{ animationDelay: "50ms" }}>
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                {error}
+                <div className="flex-1">
+                  <p>{error}</p>
+                  {rateLimitRetry && (
+                    <p className="flex items-center gap-1 mt-1 text-xs opacity-80">
+                      <Clock className="h-3 w-3" /> Try again in <Countdown seconds={rateLimitRetry} />
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -122,6 +165,27 @@ export default function RegisterPage() {
                 />
               </div>
             </div>
+            <div className="" style={{ animationDelay: "225ms" }}>
+              <label htmlFor="register-confirm-password" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Confirm Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <input
+                  id="register-confirm-password"
+                  name="confirmPassword"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  required
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="Confirm your password"
+                  className="w-full pl-10 pr-4 py-3 bg-muted/30 border border-border rounded-xl focus:ring-2 focus:ring-primary/30 focus:outline-none text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+              {confirmPassword && password !== confirmPassword && (
+                <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
+              )}
+            </div>
 
             <div className="space-y-1.5" style={{ animationDelay: "250ms" }}>
               <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider">I am a...</label>
@@ -157,6 +221,7 @@ export default function RegisterPage() {
               <Button
                 type="submit"
                 loading={loading}
+                disabled={!!rateLimitRetry}
                 className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
                 size="lg"
               >

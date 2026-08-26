@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import User, Trader, TraderBid, BidExpression, TransactionLog
+from app.schemas import UserProfileUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -33,7 +34,6 @@ async def get_profile(
                 "verified": trader.verified,
                 "address": trader.address,
                 "zone": trader.zone,
-                "contact_phone": trader.contact_phone,
             }
 
     return response
@@ -160,3 +160,32 @@ async def get_transactions(
         ]
 
     return []
+
+
+@router.patch("/profile", response_model=dict)
+async def update_profile(
+    body: UserProfileUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if body.email is not None and body.email.lower() != current_user.email.lower():
+        existing = await db.execute(select(User.id).where(User.email == body.email.lower()))
+        if existing.scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"detail": "Email is already in use", "code": "EMAIL_TAKEN"},
+            )
+        current_user.email = body.email.lower()
+
+    if body.name is not None:
+        current_user.name = body.name.strip()
+
+    await db.commit()
+    await db.refresh(current_user)
+
+    return {
+        "id": str(current_user.id),
+        "name": current_user.name or current_user.email.split("@")[0],
+        "email": current_user.email,
+        "role": current_user.role,
+    }

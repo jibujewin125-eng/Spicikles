@@ -1,10 +1,10 @@
-# PROMPT: Rebuild the iSpice Admin Dashboard
+# PROMPT: Rebuild the SpicyIN Admin Dashboard
 
 ## Role
 You are a senior product designer + frontend engineer with deep expertise in data-dense admin dashboards, dark-mode design systems, and modern React/Next.js UI.
 
 ## Mission
-Redesign and rebuild the **Admin Dashboard** for **iSpice** — a spice trading marketplace connecting Kerala's farmers and traders with real-time commodity price data. Keep the existing dark, spice-inspired design language but elevate it to a world-class analytics dashboard. Improve information architecture, data visualization, interactions, and visual polish while reusing the existing API and design tokens.
+Redesign and rebuild the **Admin Dashboard** for **SpicyIN** — a spice trading marketplace connecting Kerala's farmers and traders with real-time commodity price data. Keep the existing dark, spice-inspired design language but elevate it to a world-class analytics dashboard. Improve information architecture, data visualization, interactions, and visual polish while reusing the existing API and design tokens.
 
 ## Tech Stack (MUST use)
 - **Frontend**: Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS v3, `lucide-react` icons, `next-intl` (locale in path: `/{locale}/admin`)
@@ -52,7 +52,7 @@ Redesign and rebuild the **Admin Dashboard** for **iSpice** — a spice trading 
 - `.skeleton` shimmer, `.gradient-text` (green) / `.gradient-text-gold` (gold), `.glow-primary` / `.glow-accent`, `.scrollbar-hide`
 
 ## App Shell / Layout Context (current)
-- `AppShell`: fixed `Sidebar` (w-64, dark `--bg-canvas`, right border, mobile slide-in with backdrop) + `Header` (sticky, h-16, glass on scroll, contains logo "I Spice" with leaf icon in green rounded square, breadcrumb, "Live Market" pulsing-dot pill, notification bell, avatar) + `BottomNav` on mobile + `Footer` on landing pages only
+- `AppShell`: fixed `Sidebar` (w-64, dark `--bg-canvas`, right border, mobile slide-in with backdrop) + `Header` (sticky, h-16, glass on scroll, contains logo "SpicyIN" with leaf icon in green rounded square, breadcrumb, "Live Market" pulsing-dot pill, notification bell, avatar) + `BottomNav` on mobile + `Footer` on landing pages only
 - Admin is only reachable when `user.role === "admin"` (else `router.replace("/")`); route guard with `useAuth()`
 - Sidebar admin entry: ShieldCheck icon, label "Admin", roles: ["admin"]
 

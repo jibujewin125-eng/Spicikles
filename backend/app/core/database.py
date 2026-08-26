@@ -19,7 +19,13 @@ class Base(DeclarativeBase):
     pass
 
 
+import uuid
+from fastapi import Request
+from sqlalchemy import text
+from app.core.auth import decode_token
+
 async def get_db() -> AsyncSession:
+    from sqlalchemy.ext.asyncio import AsyncSession
     async with async_session_factory() as session:
         try:
             yield session
@@ -29,3 +35,4 @@ async def get_db() -> AsyncSession:
             raise
         finally:
             await session.close()
+

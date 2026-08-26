@@ -20,11 +20,10 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (email: string, password: string, registerRole: string, name?: string) => Promise<void>;
+  register: (email: string, password: string, registerRole: string, name?: string, confirmPassword?: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   role: Role;
-  // TOKEN_SYSTEM_REMOVED — tokens, useToken, upgradeModalOpen, setUpgradeModalOpen removed
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -44,9 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchUser = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/me", { credentials: "include" });
-      if (!res.ok) throw new Error("Not authenticated");
-      const u: User = await res.json();
+      const u = await api.get<User>("/auth/me");
       setUser(u);
     } catch {
       setUser(null);
@@ -69,8 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return u;
   };
 
-  const register = async (email: string, password: string, registerRole: string, name?: string) => {
-    await api.post("/auth/register", { name, email, password, role: registerRole });
+  const register = async (email: string, password: string, registerRole: string, name?: string, confirmPassword?: string) => {
+    await api.post("/auth/register", { name, email, password, confirm_password: confirmPassword || password, role: registerRole });
   };
 
   const logout = async () => {

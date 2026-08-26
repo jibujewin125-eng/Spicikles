@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 from app.services.scraper_service import BaseScraper
 from app.core.database import async_session_factory
 
-logger = logging.getLogger("ispice.scraper.nutmeg")
+logger = logging.getLogger("spicyin.scraper.nutmeg")
 
 NUTMEG_URL = "https://www.kisandeals.com/mandiprices/Nutmeg/ALL/ALL"
 

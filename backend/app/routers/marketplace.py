@@ -97,7 +97,6 @@ async def get_marketplace_product(
             Trader.verified,
             Trader.zone,
             Trader.address,
-            Trader.contact_phone,
             Trader.user_id,
         )
         .join(Trader, TraderBid.trader_id == Trader.id)
@@ -143,7 +142,6 @@ async def get_marketplace_product(
         "verified": bool(row.verified),
         "location": row.zone or "Kerala",
         "address": row.address,
-        "contact_phone": row.contact_phone,
         "quantity": "Available",
         "grade": "Premium",
         "description": defaults["description"],

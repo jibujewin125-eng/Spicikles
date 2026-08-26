@@ -5,7 +5,10 @@ import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, Leaf, LogOut, X, MapPin, Calculator, Briefcase, MessageSquare } from "lucide-react";
+import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, Leaf, LogOut, X, MapPin, Calculator, Briefcase, MessageSquare, Settings, UserCheck } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 
 interface SidebarProps {
   locale: string;
@@ -31,6 +34,7 @@ const navItems: NavItem[] = [
   { href: "/map", label: "Trader Map", icon: <MapPin size={18} />, roles: ["farmer"] },
   { href: "/calculator", label: "Profit Calc", icon: <Calculator size={18} />, roles: ["farmer"] },
   { href: "/messages/inbox", label: "Messages", icon: <MessageSquare size={18} />, roles: ["farmer", "trader"] },
+  { href: "/settings", label: "Settings", icon: <Settings size={18} /> },
   { href: "/admin", label: "Admin", icon: <ShieldCheck size={18} />, roles: ["admin"] },
 ];
 
@@ -38,6 +42,29 @@ export function Sidebar({ locale, open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { unreadCount } = useNotifications();
+  const [completeness, setCompleteness] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    async function check() {
+      let score = 0;
+      let total = 0;
+      total++; if (user!.name) score++;
+      total++; if (user!.email) score++;
+      try {
+        const s = await api.get<any>("/settings/user");
+        total++; if (s.preferred_unit && s.preferred_payment_method) score++;
+      } catch { total++; }
+      try {
+        const sec = await api.get<any>("/auth/security-status");
+        total++; if (sec.two_factor_enabled) score++;
+      } catch { total++; }
+      if (!cancelled) setCompleteness(Math.round((score / total) * 100));
+    }
+    check();
+    return () => { cancelled = true; };
+  }, [user]);
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === `/${locale}` || pathname === `/${locale}/dashboard`;
@@ -59,14 +86,8 @@ export function Sidebar({ locale, open, onClose }: SidebarProps) {
         } lg:translate-x-0 lg:sticky lg:z-auto`}
       >
         <div className="flex items-center justify-between h-16 px-5 border-b border-[var(--border-color)] flex-shrink-0">
-          <Link href={`/${locale}`} className="flex items-center gap-3" onClick={onClose}>
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[var(--cardamom)] to-[var(--primary-hover)] flex items-center justify-center shadow-sm">
-              <Leaf size={20} className="text-white" />
-            </div>
-            <div>
-              <div className="text-base font-bold text-[var(--text-primary)] tracking-tight">I Spice</div>
-              <div className="text-[10px] text-[var(--text-muted)] -mt-0.5 font-medium">Trading Platform</div>
-            </div>
+          <Link href={`/${locale}`} className="flex items-center gap-3 hover:opacity-90 transition-opacity" onClick={onClose}>
+            <BrandLogo variant="full" size={28} />
           </Link>
           <button
             onClick={onClose}
@@ -105,15 +126,27 @@ export function Sidebar({ locale, open, onClose }: SidebarProps) {
           })}
         </nav>
 
-        {user && (
+        {user && completeness !== null && completeness < 100 && (
           <div className="px-4 mb-3">
-            <div className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-color)]">
-              <div className="text-xs text-[var(--text-muted)] font-medium text-center">
-                {/* TOKEN_SYSTEM_REMOVED — token gauge removed */}
-                <span className="text-[var(--text-primary)] text-sm font-semibold">Free Plan</span>
-                <span className="block text-[10px] mt-0.5">All features unlocked</span>
+            <Link
+              href={`/${locale}/settings`}
+              onClick={onClose}
+              className="block p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-color)] hover:border-[var(--cardamom)]/40 transition-colors group"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <UserCheck size={14} className="text-[var(--cardamom-light)]" />
+                  <span className="text-xs font-medium text-[var(--text-primary)]">Complete profile</span>
+                </div>
+                <span className="text-xs font-bold text-[var(--cardamom-light)]">{completeness}%</span>
               </div>
-            </div>
+              <div className="w-full h-1.5 rounded-full bg-[var(--bg-hover)]">
+                <div
+                  className="h-full rounded-full bg-[var(--cardamom)] transition-all duration-500"
+                  style={{ width: `${completeness}%` }}
+                />
+              </div>
+            </Link>
           </div>
         )}
 

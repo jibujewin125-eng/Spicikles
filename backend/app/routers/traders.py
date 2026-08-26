@@ -12,7 +12,7 @@ from app.core.deps import get_current_user, require_role
 from app.models import User, Trader, TraderBid, BidExpression
 from app.schemas import (
     TraderResponse, TraderDetailPremium, TraderBidCreate, TraderBidUpdate, TraderBidResponse,
-    BidExpressionCreate, BidExpressionResponse, TraderLocationUpdate,
+    BidExpressionCreate, BidExpressionResponse, TraderLocationUpdate, TraderBusinessTypeUpdate, TraderProfileUpdate,
 )
 # PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
 from app.services.geo_service import find_nearby_traders, calculate_distance
@@ -34,7 +34,7 @@ async def get_nearby_traders(
         nearby = await find_nearby_traders(db, lat, lng, radius, commodity)
     except Exception as e:
         import logging
-        logging.getLogger("ispice.traders").error(f"Nearby traders query failed: {e}", exc_info=True)
+        logging.getLogger("spicyin.traders").error(f"Nearby traders query failed: {e}", exc_info=True)
         return []
     # PAYMENT_GATE_REMOVED — is_premium tier check removed. All farmers get full trader data.
     result = []
@@ -53,9 +53,32 @@ async def get_nearby_traders(
             trader_data["longitude"] = float(t["longitude"])
         trader_data["zone"] = t.get("zone") or "Unknown"
         trader_data["address"] = t.get("address")
+        trader_data["verified"] = t.get("verified", False)
         result.append(trader_data)
 
     return result
+
+
+@router.get("/profile", response_model=dict)
+async def get_my_profile(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
+    return {
+        "id": str(trader.id),
+        "store_name": trader.store_name,
+        "verified": trader.verified,
+        "business_type": trader.business_type,
+        "zone": trader.zone,
+        "address": trader.address,
+    }
 
 
 @router.get("/stats", response_model=dict)
@@ -120,6 +143,7 @@ async def get_trader_stats(
         "total_volume_kg": total_volume,
         "conversion_rate": conversion,
         "total_bids": total_bids,
+        "accepted_count": accepted_count,
     }
 
 
@@ -165,12 +189,14 @@ async def get_trader_detail(
         store_name=trader.store_name,
         verified=trader.verified,
         zone=trader.zone or "Unknown",
-        # PAYMENT_GATE_REMOVED — address/contact_phone were premium-only. Now returned freely.
+        # PAYMENT_GATE_REMOVED — address was premium-only. Now returned freely.
         address=trader.address,
-        contact_phone=trader.contact_phone,
         distance_km=round(distance, 1) if distance else None,
+        latitude=lat,
+        longitude=lng,
         current_bids=[
             {
+                "bid_id": str(b.id),
                 "commodity": b.commodity,
                 "bid_price_per_kg": float(b.bid_price_per_kg),
                 "active_until": b.active_until.isoformat() if b.active_until else None,
@@ -363,6 +389,8 @@ async def update_bid_status(
 
     trader_result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader_result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(status_code=404, detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"})
 
     bid_result = await db.execute(select(TraderBid).where(TraderBid.id == expression.trader_bid_id))
     bid = bid_result.scalar_one_or_none()
@@ -509,6 +537,63 @@ async def express_interest(
     }
 
 
+@router.patch("/profile", response_model=dict)
+async def update_my_profile(
+    body: TraderProfileUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
+
+    if body.store_name is not None:
+        trader.store_name = body.store_name.strip()
+    if body.zone is not None:
+        trader.zone = body.zone.strip() or None
+    if body.address is not None:
+        trader.address = body.address.strip() or None
+
+    await db.commit()
+    await db.refresh(trader)
+
+    return {
+        "id": str(trader.id),
+        "store_name": trader.store_name,
+        "zone": trader.zone,
+        "address": trader.address,
+        "verified": trader.verified,
+        "business_type": trader.business_type,
+    }
+
+
+@router.patch("/business-type", response_model=dict)
+async def update_business_type(
+    body: TraderBusinessTypeUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
+
+    trader.business_type = body.business_type
+    await db.commit()
+
+    return {
+        "id": str(trader.id),
+        "business_type": trader.business_type,
+    }
+
+
 @router.patch("/location", response_model=dict)
 async def update_store_location(
     body: TraderLocationUpdate,
@@ -536,3 +621,70 @@ async def update_store_location(
         "lat": body.lat,
         "lng": body.lng,
     }
+
+
+@router.get("/map/farmers")
+async def get_map_farmers(
+    minLat: float = Query(...),
+    minLng: float = Query(...),
+    maxLat: float = Query(...),
+    maxLng: float = Query(...),
+    query: str = Query(None),
+    spices: str = Query(None),
+    minRating: float = Query(None),
+    organic: bool = Query(None),
+    export_ready: bool = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    from sqlalchemy import text as sa_text
+
+    sql = """
+        SELECT
+            t.id,
+            u.name,
+            t.verified AS is_verified,
+            false AS is_premium,
+            false AS is_organic,
+            false AS is_export_ready,
+            NULL::float AS rating,
+            ST_Y(t.location::geometry) AS latitude,
+            ST_X(t.location::geometry) AS longitude,
+            t.zone AS village,
+            t.address AS district,
+            '[]'::jsonb AS inventory
+        FROM traders t
+        JOIN users u ON u.id = t.user_id
+        WHERE t.location IS NOT NULL
+          AND ST_Y(t.location::geometry) BETWEEN :min_lat AND :max_lat
+          AND ST_X(t.location::geometry) BETWEEN :min_lng AND :max_lng
+    """
+    params = {"min_lat": minLat, "min_lng": minLng, "max_lat": maxLat, "max_lng": maxLng}
+
+    if query:
+        sql += " AND u.name ILIKE :q"
+        params["q"] = f"%{query}%"
+
+    sql += " ORDER BY u.name LIMIT 200"
+
+    result = await db.execute(sa_text(sql), params)
+    rows = result.fetchall()
+
+    data = []
+    for row in rows:
+        data.append({
+            "id": str(row[0]),
+            "name": row[1] or "Unknown",
+            "profile_image": None,
+            "is_verified": row[2],
+            "is_premium": row[3],
+            "is_organic": row[4],
+            "is_export_ready": row[5],
+            "rating": row[6],
+            "latitude": float(row[7]) if row[7] else None,
+            "longitude": float(row[8]) if row[8] else None,
+            "village": row[9],
+            "district": row[10],
+            "inventory": row[11] if row[11] else [],
+        })
+
+    return {"data": data}
