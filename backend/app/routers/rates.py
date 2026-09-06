@@ -23,12 +23,16 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
     if redis_conn:
         cached = await redis_conn.get("live_rates")
         if cached:
-            rates_data = json.loads(cached)
-            last_updated = max(
-                (r["scraped_at"] for r in rates_data),
-                default=None,
-            )
-            return {"rates": [LiveRateResponse(**r) for r in rates_data], "last_updated": last_updated}
+            try:
+                rates_data = json.loads(cached)
+            except (json.JSONDecodeError, TypeError):
+                rates_data = None
+            if rates_data:
+                last_updated = max(
+                    (r["scraped_at"] for r in rates_data),
+                    default=None,
+                )
+                return {"rates": [LiveRateResponse(**r) for r in rates_data], "last_updated": last_updated}
 
     result = await db.execute(
         select(LiveRate)
@@ -46,7 +50,7 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
             "unit": r.unit,
             "source": r.source,
             "is_indicative": r.is_indicative,
-            "scraped_at": r.scraped_at.isoformat(),
+            "scraped_at": r.scraped_at.isoformat() if r.scraped_at else datetime.now(timezone.utc).isoformat(),
         }
         for r in rates
     ]
@@ -158,7 +162,7 @@ async def get_ai_insight(
     low = min(prices) if prices else 0
     high = max(prices) if prices else 0
     avg = (sum(prices) / len(prices)) if prices else 0
-    change_pct = ((prices[-1] - prices[0]) / prices[0] * 100) if len(prices) > 1 else 0
+    change_pct = ((prices[-1] - prices[0]) / prices[0] * 100) if len(prices) > 1 and prices[0] != 0 else 0
     trend = "up" if change_pct > 1 else "down" if change_pct < -1 else "stable"
 
     overview = await get_commodity_insight(body.commodity, current_price, historical)

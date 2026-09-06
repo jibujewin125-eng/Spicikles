@@ -36,7 +36,7 @@ export default function PasswordSettings() {
     try {
       const data = await api.get<any>("/auth/security-status")
       setCooldownRemaining(data.password_cooldown_remaining)
-    } catch {}
+    } catch (err) { console.error("[PasswordSettings] Failed to fetch security status:", err); }
   }, [])
 
   useEffect(() => { fetchStatus() }, [fetchStatus])

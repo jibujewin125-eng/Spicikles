@@ -38,7 +38,7 @@ export default async function LandingPage() {
 
   return (
     <div className="overflow-hidden bg-background">
-      <section className="relative min-h-[90vh] flex items-center justify-center px-6 overflow-hidden">
+      <section className="relative min-h-[70vh] sm:min-h-[90vh] flex items-center justify-center px-6 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-[hsl(var(--bg-surface))] via-[hsl(var(--bg-canvas))] to-[hsl(var(--bg-canvas))]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(22,101,52,0.12)_0%,_transparent_70%)]" />
 
@@ -77,7 +77,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      <section className="relative -mt-24 px-6 pb-24">
+      <section className="relative -mt-10 sm:-mt-24 px-4 sm:px-6 pb-14 sm:pb-24">
         <div className="max-w-7xl mx-auto">
           <ScrollReveal>
             <div className="surface rounded-2xl p-6 sm:p-8 shadow-xl">
@@ -91,7 +91,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      <section className="py-24 px-6 bg-surface/50 border-t border-border">
+      <section className="py-14 sm:py-24 px-6 bg-surface/50 border-t border-border">
         <div className="max-w-7xl mx-auto">
           <ScrollReveal className="text-center mb-16">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-semibold mb-4 border border-primary/30">
@@ -102,10 +102,10 @@ export default async function LandingPage() {
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">Everything you need to trade smarter, faster, and more profitably.</p>
           </ScrollReveal>
 
-          <div className="grid md:grid-cols-3 gap-6">
+          <div className="grid md:grid-cols-3 gap-4 sm:gap-6">
             {FEATURES_DATA.map((f, i) => (
               <ScrollReveal key={i} delay={i as 1 | 2 | 3}>
-                <div className="surface rounded-2xl p-8 h-full">
+                <div className="surface rounded-2xl p-5 sm:p-8 h-full">
                   <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
                     <f.icon className="w-7 h-7 text-primary" />
                   </div>
@@ -118,7 +118,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      <section className="py-24 px-6">
+      <section className="py-14 sm:py-24 px-6">
         <div className="max-w-3xl mx-auto text-center">
           <ScrollReveal>
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent/10 text-accent text-sm font-semibold mb-6 border border-accent/20">

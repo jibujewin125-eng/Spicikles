@@ -26,11 +26,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def set_auth_cookies(response: Response, access_token: str, refresh_token: str):
-    """Set HttpOnly, Secure, SameSite=Strict auth cookies."""
+    """Set auth cookies. Note: Next.js rewrites don't forward Set-Cookie headers,
+    so the frontend also sets these via document.cookie for middleware to read."""
     cookie_options = {
         "httponly": True,
-        "secure": not settings.debug,  # Secure in production
-        "samesite": "strict",
+        "secure": not settings.debug,
+        "samesite": "lax",
         "max_age": settings.access_token_expire_minutes * 60,
         "path": "/",
     }

@@ -24,7 +24,7 @@ export default function PrivacySettings() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    api.get<PrivacyData>("/settings/privacy").then((d) => setData((p) => ({ ...p, ...d }))).catch(() => {})
+    api.get<PrivacyData>("/settings/privacy").then((d) => setData((p) => ({ ...p, ...d }))).catch((err) => { console.error("[PrivacySettings] Failed to load privacy settings:", err); toast.error("Failed to load privacy settings"); })
   }, [])
 
   const handleSave = async () => {

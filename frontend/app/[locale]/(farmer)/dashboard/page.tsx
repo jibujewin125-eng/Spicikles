@@ -52,7 +52,7 @@ export default function DashboardPage() {
       const mapped: Record<string, any> = {};
       (data.rates || []).forEach((r: any) => { mapped[r.commodity] = r; });
       setRates(mapped);
-    } catch {}
+    } catch (err) { console.error("[DashboardPage] Failed to fetch live rates:", err); }
   }, []);
 
   const fetchChanges = useCallback(async () => {
@@ -74,7 +74,7 @@ export default function DashboardPage() {
         }
       }
       setChanges(computed);
-    } catch {}
+    } catch (err) { console.error("[DashboardPage] Failed to fetch rate changes:", err); }
   }, []);
 
   useEffect(() => {
@@ -98,7 +98,7 @@ export default function DashboardPage() {
     })
       .then(r => r.json())
       .then(d => setTraders(Array.isArray(d) ? d : []))
-      .catch(() => {})
+      .catch((err) => console.error("[DashboardPage] Failed to load nearby traders:", err))
       .finally(() => setTradersLoading(false));
   }, [geo.lat, geo.lng]);
 

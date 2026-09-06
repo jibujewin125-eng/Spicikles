@@ -40,7 +40,7 @@ export default function TradingPreferences() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    api.get<TradingPrefs>("/settings/user").then((d) => setPrefs((p) => ({ ...p, ...d }))).catch(() => {})
+    api.get<TradingPrefs>("/settings/user").then((d) => setPrefs((p) => ({ ...p, ...d }))).catch((err) => { console.error("[TradingPreferences] Failed to load preferences:", err); toast.error("Failed to load trading preferences"); })
   }, [])
 
   const toggleCommodity = (c: string) => {

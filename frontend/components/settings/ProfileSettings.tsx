@@ -6,14 +6,16 @@ import { api } from "@/lib/api"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import { ImageUpload } from "@/components/ui/ImageUpload"
 import { toast } from "sonner"
 
 interface ProfileData {
   name: string
   email: string
   role: string
+  avatar_url?: string | null
   created_at: string
 }
 
@@ -21,6 +23,7 @@ export default function ProfileSettings() {
   const { user } = useAuth()
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -30,6 +33,7 @@ export default function ProfileSettings() {
         const data = await api.get<ProfileData>("/users/profile")
         setName(data.name || "")
         setEmail(data.email || "")
+        setAvatarUrl(data.avatar_url || null)
       } catch {
         if (user) {
           setName(user.name || "")
@@ -49,7 +53,7 @@ export default function ProfileSettings() {
     }
     setSaving(true)
     try {
-      await api.patch("/users/profile", { name: name.trim(), email: email.trim() })
+      await api.patch("/users/profile", { name: name.trim(), email: email.trim(), avatar_url: avatarUrl })
       toast.success("Profile updated")
     } catch (err: any) {
       toast.error(err.message || "Failed to update profile")
@@ -69,11 +73,19 @@ export default function ProfileSettings() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Avatar className="h-16 w-16">
-          <AvatarFallback className="text-lg bg-primary/10 text-primary font-bold">
-            {name?.charAt(0)?.toUpperCase() || user?.email?.charAt(0)?.toUpperCase() || "U"}
-          </AvatarFallback>
-        </Avatar>
+        <ImageUpload
+          bucket="avatars"
+          currentImage={avatarUrl}
+          onUpload={(url) => {
+            setAvatarUrl(url)
+            toast.success("Avatar updated")
+          }}
+          onDelete={() => {
+            setAvatarUrl(null)
+            toast.success("Avatar removed")
+          }}
+          variant="avatar"
+        />
         <div>
           <p className="font-semibold text-foreground">{name || "Unnamed User"}</p>
           <Badge variant="secondary" className="mt-1 capitalize">{user?.role || "farmer"}</Badge>

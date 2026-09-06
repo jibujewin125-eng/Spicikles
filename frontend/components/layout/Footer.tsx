@@ -13,7 +13,7 @@ export function Footer() {
     <footer className="relative mt-auto border-t border-border bg-card">
       <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-primary/5 to-transparent opacity-30" />
       <div className="relative max-w-7xl mx-auto px-6 py-16">
-        <div className="grid md:grid-cols-4 gap-10">
+        <div className="grid md:grid-cols-5 gap-10">
           <div className="md:col-span-1">
             <div className="flex items-center mb-4">
               <BrandLogo variant="full" size={32} />
@@ -50,6 +50,22 @@ export function Footer() {
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">For Farmers</h4>
             <ul className="space-y-2.5">
               {[{ label: "Dashboard", href: `/${locale}/dashboard` }, { label: "Calendar", href: `/${locale}/calendar` }, { label: "Profit Calculator", href: `/${locale}/calculator` }].map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">{item.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Legal</h4>
+            <ul className="space-y-2.5">
+              {[
+                { label: "Privacy Policy", href: "/legal/privacy" },
+                { label: "Terms of Service", href: "/legal/terms" },
+                { label: "Cookie Policy", href: "/legal/cookies" },
+                { label: "Trust Center", href: "/legal" },
+              ].map((item) => (
                 <li key={item.label}>
                   <Link href={item.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">{item.label}</Link>
                 </li>

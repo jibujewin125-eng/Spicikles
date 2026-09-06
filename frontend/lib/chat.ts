@@ -1,3 +1,5 @@
+import { api } from "./api";
+
 export interface MessageData {
   id: string;
   sender_id: string;
@@ -23,60 +25,61 @@ export interface ConversationData {
 }
 
 export async function fetchConversations(): Promise<ConversationData[]> {
-  const res = await fetch("/api/chat/conversations", { credentials: "include" });
-  if (!res.ok) return [];
-  return res.json();
+  try {
+    const data = await api.get<ConversationData[]>("/chat/conversations");
+    return data;
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchMessages(
   expressionId: string,
   before?: string
 ): Promise<{ messages: MessageData[]; has_more: boolean }> {
-  let url = `/api/chat/conversations/${expressionId}/messages?limit=50`;
-  if (before) url += `&before=${encodeURIComponent(before)}`;
-  const res = await fetch(url, { credentials: "include" });
-  if (!res.ok) return { messages: [], has_more: false };
-  const messages: MessageData[] = await res.json();
-  return { messages, has_more: messages.length >= 50 };
+  try {
+    let url = `/chat/conversations/${expressionId}/messages?limit=50`;
+    if (before) url += `&before=${encodeURIComponent(before)}`;
+    const messages = await api.get<MessageData[]>(url);
+    return { messages, has_more: messages.length >= 50 };
+  } catch {
+    return { messages: [], has_more: false };
+  }
 }
 
 export async function sendMessage(
   expressionId: string,
   content: string
-): Promise<MessageData | null> {
-  const res = await fetch(`/api/chat/conversations/${expressionId}/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ content }),
-  });
-  if (!res.ok) return null;
-  return res.json();
+): Promise<MessageData> {
+  return await api.post<MessageData>(
+    `/chat/conversations/${expressionId}/messages`,
+    { content }
+  );
 }
 
 export async function checkBidConversation(
   bidId: string
 ): Promise<{ expression_id: string | null }> {
-  const res = await fetch(`/api/chat/conversations/by-bid/${bidId}`, {
-    credentials: "include",
-  });
-  if (!res.ok) return { expression_id: null };
-  return res.json();
+  try {
+    return await api.get<{ expression_id: string | null }>(`/chat/conversations/by-bid/${bidId}`);
+  } catch {
+    return { expression_id: null };
+  }
 }
 
 export async function expressInterest(
   bidId: string,
   yieldQtyKg: number
 ): Promise<{ expression_id: string } | null> {
-  const res = await fetch("/api/traders/bids/express", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ trader_bid_id: bidId, yield_qty_kg: yieldQtyKg }),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return { expression_id: data.expression_id };
+  try {
+    const data = await api.post<{ expression_id: string }>(
+      "/traders/bids/express",
+      { trader_bid_id: bidId, yield_qty_kg: yieldQtyKg }
+    );
+    return { expression_id: data.expression_id };
+  } catch {
+    return null;
+  }
 }
 
 export async function startConversation(
@@ -95,20 +98,22 @@ export async function startConversation(
 export async function fetchConversation(
   expressionId: string
 ): Promise<ConversationData | null> {
-  const res = await fetch(`/api/chat/conversations/by-expression/${expressionId}`, {
-    credentials: "include",
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return {
-    expression_id: data.expression_id,
-    bid_id: data.bid_id,
-    commodity: data.commodity,
-    other_user_id: data.other_user_id,
-    other_user_name: data.other_user_name,
-    other_user_role: data.other_user_role,
-    last_message: null,
-    unread_count: 0,
-    updated_at: null,
-  };
+  try {
+    const data = await api.get<Record<string, unknown>>(
+      `/chat/conversations/by-expression/${expressionId}`
+    );
+    return {
+      expression_id: data.expression_id as string,
+      bid_id: data.bid_id as string,
+      commodity: data.commodity as string,
+      other_user_id: data.other_user_id as string,
+      other_user_name: data.other_user_name as string,
+      other_user_role: data.other_user_role as string,
+      last_message: null,
+      unread_count: 0,
+      updated_at: null,
+    };
+  } catch {
+    return null;
+  }
 }

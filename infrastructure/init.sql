@@ -145,7 +145,5 @@ CREATE TABLE farmer_locations (
 CREATE INDEX idx_farmer_locations_coords ON farmer_locations (latitude, longitude);
 CREATE INDEX idx_farmer_locations_user ON farmer_locations (user_id);
 
--- TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from seed
-INSERT INTO users (email, password_hash, role)
-VALUES ('admin@spicyin.com', '$2b$12$LJ3m4ys3Lk0TSwHnbfOMiOXPm1Qlq5JFt00VYJ2qGQxq1xKz0gxOe', 'admin')
-ON CONFLICT (email) DO NOTHING;
+-- Admin account: create via POST /auth/register with role=admin, or use _reset_users.py locally.
+-- Do NOT seed admin with weak passwords in production.

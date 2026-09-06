@@ -40,7 +40,7 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
         const list = Array.isArray(data) ? data : data?.value || [];
         setExpressions(list);
       })
-      .catch(() => {})
+      .catch((err) => console.error("[ExpressionsTable] Failed to load expressions:", err))
       .finally(() => setFetching(false));
   }, []);
 

@@ -5,20 +5,21 @@ import { api } from "./api";
 import { useRouter } from "next/navigation";
 
 export type Role = "public" | "farmer" | "trader" | "admin";
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
 interface User {
   id: string;
   name?: string;
   email: string;
   role: Role;
-  // TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from User interface.
-  // To reinstate: add tier: "free" | "premium", tokens_remaining: number
+  avatar_url?: string | null;
   created_at: string;
 }
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  authStatus: AuthStatus;
   login: (email: string, password: string) => Promise<User>;
   register: (email: string, password: string, registerRole: string, name?: string, confirmPassword?: string) => Promise<void>;
   logout: () => void;
@@ -29,6 +30,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  authStatus: "loading",
   login: async () => { return {} as User; },
   register: async () => {},
   logout: () => {},
@@ -39,14 +41,17 @@ const AuthContext = createContext<AuthContextType>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
   const router = useRouter();
 
   const fetchUser = useCallback(async () => {
     try {
       const u = await api.get<User>("/auth/me");
       setUser(u);
+      setAuthStatus("authenticated");
     } catch {
       setUser(null);
+      setAuthStatus("unauthenticated");
     } finally {
       setLoading(false);
     }
@@ -56,13 +61,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchUser();
   }, [fetchUser]);
 
+  const setCookie = (name: string, value: string, maxAge: number) => {
+    const secure = window.location.protocol === "https:";
+    document.cookie = `${name}=${value}; path=/; samesite=lax; secure=${secure}; max-age=${maxAge}`;
+  };
+
+  const clearAuthCookies = () => {
+    document.cookie = "access_token=; path=/; max-age=0";
+    document.cookie = "refresh_token=; path=/; max-age=0";
+  };
+
   const login = async (email: string, password: string) => {
     const res = await api.post<{ access_token: string; refresh_token: string }>(
       "/auth/login",
       { email, password }
     );
+    setCookie("access_token", res.access_token, 15 * 60);
+    setCookie("refresh_token", res.refresh_token, 7 * 24 * 60 * 60);
     const u = await api.get<User>("/auth/me");
     setUser(u);
+    setAuthStatus("authenticated");
     return u;
   };
 
@@ -74,7 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.post("/auth/logout");
     } catch {}
+    clearAuthCookies();
     setUser(null);
+    setAuthStatus("unauthenticated");
     router.push("/");
   };
 
@@ -82,15 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await fetchUser();
   };
 
-  // TOKEN_SYSTEM_REMOVED — useToken() function removed.
-  // Previously: const useToken = () => { if (tokens > 0) { setTokens(t => t - 1); return true; } ... }
-  // To reinstate: add tokens state, useToken function, upgradeModalOpen/setUpgradeModalOpen state.
-
   const role = user?.role || "public";
 
   return (
     <AuthContext.Provider value={{
-      user, loading, login, register, logout, refreshUser, role,
+      user, loading, authStatus, login, register, logout, refreshUser, role,
     }}>
       {children}
     </AuthContext.Provider>

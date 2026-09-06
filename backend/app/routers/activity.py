@@ -44,9 +44,10 @@ async def get_activity(
         )
         for expr in expressions.scalars().all():
             bid = await db.get(TraderBid, expr.trader_bid_id)
+            commodity_name = bid.commodity.replace('_', ' ') if bid else 'spices'
             items.append({
                 "type": "expression",
-                "title": f"Interest in {bid.commodity.replace('_', ' ') if bid else 'spices'}",
+                "title": f"Interest in {commodity_name}",
                 "subtitle": f"{expr.yield_qty_kg} kg offered",
                 "timeLabel": _time_ago(expr.created_at),
                 "status": expr.status.title(),

@@ -54,7 +54,7 @@ export default function SpiceRateChart() {
         );
         setData(chartData);
       })
-      .catch(() => {})
+      .catch((err) => console.error("[SpiceRateChart] Failed to load chart data:", err))
       .finally(() => setLoading(false));
   }, []);
 

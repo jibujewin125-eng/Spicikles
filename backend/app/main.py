@@ -2,7 +2,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -11,7 +11,7 @@ import socketio
 from app.core.config import settings
 from app.core.redis import close_redis
 # PAYMENT_GATE_REMOVED — payments router import removed
-from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router
+from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload
 from app.services.socket_service import sio
 
 logging.basicConfig(
@@ -45,12 +45,25 @@ _fastapi_app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
 
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
+from fastapi.exceptions import RequestValidationError
+
+@_fastapi_app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    details = []
+    for err in errors:
+        loc = " → ".join(str(l) for l in err.get("loc", []))
+        details.append(f"{loc}: {err.get('msg', 'Invalid')}")
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": "; ".join(details), "code": "VALIDATION_ERROR"},
+    )
 
 @_fastapi_app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -82,6 +95,7 @@ _fastapi_app.include_router(notifications.router)
 _fastapi_app.include_router(chat.router)
 _fastapi_app.include_router(geo.router)
 _fastapi_app.include_router(settings_router.router)
+_fastapi_app.include_router(upload.router)
 # PAYMENT_GATE_REMOVED — _fastapi_app.include_router(payments.router) was here
 
 os.makedirs(settings.upload_dir, exist_ok=True)

@@ -32,7 +32,7 @@ export function MarketOverview({ loading }: { loading?: boolean }) {
         (data.rates || []).forEach((r: Rate) => { mapped[r.commodity] = r; });
         setRates(mapped);
       })
-      .catch(() => {});
+      .catch((err) => console.error("[MarketOverview] Failed to load rates:", err));
   }, []);
 
   if (loading) {

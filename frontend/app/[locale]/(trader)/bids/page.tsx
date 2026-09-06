@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/emptystate";
 import { CreateBidModal } from "@/components/dashboard/CreateBidModal";
 import { checkBidConversation } from "@/lib/chat";
 import { Plus, Eye, Edit2, Power, Trash2, Users as UsersIcon, MessageCircle, MessageSquare } from "lucide-react";
+import { toast } from "sonner";
 
 interface Expression {
   id: string;
@@ -55,7 +56,7 @@ export default function TraderBidsPage() {
     })
       .then(r => r.json())
       .then(d => setBids(Array.isArray(d) ? d : []))
-      .catch(() => {});
+      .catch((err) => console.error("[TraderBidsPage] Failed to load bids:", err));
   };
 
   const fetchExpressions = () => {
@@ -71,7 +72,7 @@ export default function TraderBidsPage() {
         }
         setExpressionsByBid(grouped);
       })
-      .catch(() => {});
+      .catch((err) => console.error("[TraderBidsPage] Failed to load expressions:", err));
   };
 
   const openBidConversation = async (bidId: string) => {
@@ -110,8 +111,14 @@ export default function TraderBidsPage() {
           return next;
         });
         setDeletingBid(null);
+        toast.success("Bid deleted");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.detail?.detail || data.detail || "Failed to delete bid");
       }
-    } catch {} finally {
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
       setDeleting(false);
     }
   };

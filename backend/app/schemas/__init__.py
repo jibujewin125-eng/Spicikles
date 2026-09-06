@@ -261,6 +261,7 @@ class NotificationPreferenceUpdate(BaseModel):
 class UserProfileUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=255)
     email: Optional[EmailStr] = None
+    avatar_url: Optional[str] = None
 
 
 class PasswordChangeRequest(BaseModel):

@@ -7,8 +7,17 @@ let socket: Socket | null = null;
 type EventHandler = (data: any) => void;
 const listeners = new Map<string, Set<EventHandler>>();
 
-export function connectSocket(): Socket {
+function getCookie(name: string): string | undefined {
+  if (typeof document === "undefined") return undefined;
+  const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+  return match ? match[2] : undefined;
+}
+
+export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
+
+  const token = getCookie("access_token");
+  if (!token) return null;
 
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -16,6 +25,7 @@ export function connectSocket(): Socket {
     path: "/socket.io",
     transports: ["websocket", "polling"],
     withCredentials: true,
+    auth: { token },
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
@@ -34,8 +44,6 @@ export function connectSocket(): Socket {
   socket.on("connect_error", (err) => {
     console.error("[Socket] Connection error:", err.message);
   });
-
-  // socket.io v4 preserves listeners across reconnections — no need to re-register
 
   return socket;
 }

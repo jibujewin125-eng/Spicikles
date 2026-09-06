@@ -82,7 +82,7 @@ class TraderBid(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     trader = relationship("Trader", back_populates="bids")
-    expressions = relationship("BidExpression", back_populates="trader_bid")
+    expressions = relationship("BidExpression", back_populates="trader_bid", passive_deletes=True)
 
 
 class BidExpression(Base):

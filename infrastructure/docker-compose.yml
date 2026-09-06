@@ -64,9 +64,9 @@ services:
       context: ../frontend
       dockerfile: Dockerfile
     environment:
-      NEXT_PUBLIC_API_URL: http://backend:8000
       NEXT_PUBLIC_MAPBOX_TOKEN: ${NEXT_PUBLIC_MAPBOX_TOKEN}
       # TOKEN_SYSTEM_REMOVED — NEXT_PUBLIC_RAZORPAY_KEY_ID env var removed.
+      # NEXT_PUBLIC_API_URL: not set — frontend uses /api proxy path (next.config.js rewrites)
     ports:
       - "3000:3000"
     depends_on:

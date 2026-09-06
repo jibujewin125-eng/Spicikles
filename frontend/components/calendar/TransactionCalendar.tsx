@@ -12,7 +12,7 @@ export default function TransactionCalendar() {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
 
   useEffect(() => {
-    fetch("/api/calendar/dashboard", { credentials: "include" }).then(r => r.json()).then(setDash).catch(() => {});
+    fetch("/api/calendar/dashboard", { credentials: "include" }).then(r => r.json()).then(setDash).catch((err) => console.error("[TransactionCalendar] Failed to load dashboard:", err));
   }, []);
 
   const transactions = dash?.commodity_breakdown ?? [];

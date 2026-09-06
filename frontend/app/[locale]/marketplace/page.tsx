@@ -21,7 +21,7 @@ export default function MarketplacePage() {
     fetch("/api/marketplace/listings", { credentials: "include" })
       .then(r => r.json())
       .then(data => { if (Array.isArray(data)) setSpices(data); })
-      .catch(() => {})
+      .catch((err) => console.error("[MarketplacePage] Failed to load listings:", err))
       .finally(() => setLoading(false));
   }, []);
 

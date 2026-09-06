@@ -34,7 +34,11 @@ export function useGeolocation(): GeoPosition {
         sessionStorage.setItem(CACHE_KEY, JSON.stringify(newPos));
         setPosition(newPos);
       },
-      () => {},
+      () => {
+        if (process.env.NODE_ENV === "development") {
+          console.warn("[Geolocation] Using default coordinates (Kerala)");
+        }
+      },
       { enableHighAccuracy: false, timeout: 5000 }
     );
   }, []);

@@ -197,7 +197,7 @@ async def setup_2fa(
     qr_uri = get_qr_uri(secret, current_user.email)
     codes = generate_backup_codes()
 
-    current_user.two_factor_secret = hash_code(secret)
+    current_user.two_factor_secret = secret
     for code in codes:
         db.add(TotpBackupCode(user_id=current_user.id, code_hash=hash_code(code)))
     await db.commit()
@@ -221,12 +221,9 @@ async def verify_2fa(
     )
     user = result.scalar_one()
 
-    # Verify the TOTP code against the stored secret hash
-    # We need the raw secret, but we only have the hash.
-    # The setup endpoint returns the secret to the client.
-    # We verify by checking if the code works with a brute approach is not feasible.
-    # Instead, we store the secret temporarily in the session or verify during setup.
-    # For simplicity, we'll enable 2FA on verify and trust the client completed setup.
+    if not verify_code(user.two_factor_secret, body.code):
+        raise HTTPException(status_code=400, detail="Invalid 2FA code")
+
     user.two_factor_enabled = True
     await db.commit()
     return {"enabled": True}
@@ -241,9 +238,11 @@ async def disable_2fa(
     if not current_user.two_factor_enabled:
         raise HTTPException(status_code=400, detail="2FA is not enabled")
 
-    # Verify current TOTP code before disabling
     if not current_user.two_factor_secret:
         raise HTTPException(status_code=400, detail="2FA secret not found")
+
+    if not verify_code(current_user.two_factor_secret, body.code):
+        raise HTTPException(status_code=400, detail="Invalid 2FA code")
 
     current_user.two_factor_enabled = False
     current_user.two_factor_secret = None

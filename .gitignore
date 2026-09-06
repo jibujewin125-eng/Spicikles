@@ -15,6 +15,17 @@ venv/
 thumbs.db
 frontend-skeleton-prompt.md
 .opencode
-.gitignore
 
+# Test artifacts
+frontend/test-results/
+frontend/playwright-report/
+frontend/test_upload.png
+backend/.pytest_cache/
+tsconfig.tsbuildinfo
+
+# Ad-hoc scripts
+backend/test_set_role.py
+backend/run_test.py
+backend/_start_test.bat
+backend/_reset_users.py
 

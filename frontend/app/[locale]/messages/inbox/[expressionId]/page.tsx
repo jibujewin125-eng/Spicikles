@@ -22,18 +22,22 @@ export default function ConversationPage() {
   useEffect(() => {
     if (!expressionId || !user) return;
 
-    fetchConversations().then((data) => {
-      const found = data.find((c) => c.expression_id === expressionId);
-      if (found) {
-        setConv(found);
-        setLoading(false);
-      } else {
-        fetchConversation(expressionId).then((directConv) => {
-          setConv(directConv);
+    fetchConversations()
+      .then((data) => {
+        const found = data.find((c) => c.expression_id === expressionId);
+        if (found) {
+          setConv(found);
           setLoading(false);
-        });
-      }
-    });
+        } else {
+          fetchConversation(expressionId)
+            .then((directConv) => {
+              setConv(directConv);
+              setLoading(false);
+            })
+            .catch(() => setLoading(false));
+        }
+      })
+      .catch(() => setLoading(false));
   }, [expressionId, user]);
 
   return (

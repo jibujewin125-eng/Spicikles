@@ -28,7 +28,7 @@ export function TraderDashboard() {
     fetch("/api/traders/stats", { credentials: "include" })
       .then(r => r.json())
       .then(d => setStats(d))
-      .catch(() => {})
+      .catch((err) => console.error("[TraderDashboard] Failed to load stats:", err))
       .finally(() => setLoadingStats(false));
   }, []);
 

@@ -39,7 +39,7 @@ export default function NotificationSettings() {
         sound_enabled: data.sound_enabled ?? true,
         per_type: data.per_type || {},
       })
-    } catch {}
+    } catch (err) { console.error("[NotificationSettings] Failed to load preferences:", err); }
   }, [])
 
   useEffect(() => { fetchPrefs() }, [fetchPrefs])

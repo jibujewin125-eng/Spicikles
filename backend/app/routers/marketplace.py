@@ -85,6 +85,11 @@ async def get_marketplace_product(
     product_id: str,
     db: AsyncSession = Depends(get_db),
 ):
+    try:
+        product_uuid = uuid.UUID(product_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail={"detail": "Invalid product ID format", "code": "INVALID_UUID"})
+
     result = await db.execute(
         select(
             TraderBid.id,
@@ -100,7 +105,7 @@ async def get_marketplace_product(
             Trader.user_id,
         )
         .join(Trader, TraderBid.trader_id == Trader.id)
-        .where(TraderBid.id == uuid.UUID(product_id))
+        .where(TraderBid.id == product_uuid)
     )
     row = result.one_or_none()
     if not row:
@@ -124,7 +129,11 @@ async def get_marketplace_product(
     # Get commodity-specific defaults
     defaults = _COMMODITY_DEFAULTS.get(row.commodity, _COMMODITY_DEFAULTS["cardamom"])
 
-    seller_name = row.store_name or (seller_user.name or seller_user.email.split("@")[0] if seller_user else "Trader")
+    seller_name = row.store_name
+    if not seller_name and seller_user:
+        seller_name = seller_user.name or seller_user.email.split("@")[0] if seller_user.email else "Trader"
+    if not seller_name:
+        seller_name = "Trader"
 
     market_rates = _market_rate_for_commodity(row.commodity, live_rate)
 

@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     transport_base_rate_per_km: int = 8
     upload_dir: str = "uploads"
 
+    supabase_url: str = ""
+    supabase_service_key: str = ""
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",")]

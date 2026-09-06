@@ -1,5 +1,5 @@
 'use client';
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Shield, Sprout, TrendingUp } from "lucide-react";
 
@@ -7,10 +7,11 @@ interface ProfileHeaderProps {
   name: string;
   email: string;
   role: string;
+  avatar_url?: string | null;
   created_at: string;
 }
 
-export function ProfileHeader({ name, email, role, created_at }: ProfileHeaderProps) {
+export function ProfileHeader({ name, email, role, avatar_url, created_at }: ProfileHeaderProps) {
   const roleConfig: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
     farmer: { icon: <Sprout className="w-3.5 h-3.5" />, color: "text-emerald-400", label: "Farmer" },
     trader: { icon: <TrendingUp className="w-3.5 h-3.5" />, color: "text-amber-400", label: "Trader" },
@@ -24,6 +25,7 @@ export function ProfileHeader({ name, email, role, created_at }: ProfileHeaderPr
     <div className="group bg-card rounded-2xl border border-border p-6 transition-all duration-200 ease-out hover:shadow-sm hover:border-border/80">
       <div className="flex items-center gap-5">
         <Avatar className="w-16 h-16 transition-transform duration-200 ease-out group-hover:scale-105">
+          {avatar_url && <AvatarImage src={avatar_url} alt={name} />}
           <AvatarFallback className="bg-primary text-primary-foreground text-2xl font-bold">
             {name?.charAt(0)?.toUpperCase() || "U"}
           </AvatarFallback>
@@ -35,7 +37,6 @@ export function ProfileHeader({ name, email, role, created_at }: ProfileHeaderPr
             <Badge variant="secondary" className={`text-xs gap-1 ${rc.color}`}>
               {rc.icon} {rc.label}
             </Badge>
-            {/* TOKEN_SYSTEM_REMOVED — premium crown badge removed */}
           </div>
         </div>
       </div>

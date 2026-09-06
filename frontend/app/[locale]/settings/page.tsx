@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useAuth } from "@/lib/auth"
 import { useRouter } from "next/navigation"
 import SettingsNav, { type SettingsSection } from "@/components/settings/SettingsNav"
@@ -14,6 +15,7 @@ import DangerZone from "@/components/settings/DangerZone"
 import ProfileCompleteness from "@/components/settings/ProfileCompleteness"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: "Profile",
@@ -43,17 +45,17 @@ function SupportSection() {
       {[
         { label: "Help Center", href: "/contact", desc: "Get help with iSpice" },
         { label: "Report a Problem", href: "/contact", desc: "Report bugs or issues" },
-        { label: "Privacy Policy", href: "#", desc: "How we handle your data" },
-        { label: "Terms of Service", href: "#", desc: "Our terms and conditions" },
+        { label: "Privacy Policy", href: "/legal/privacy", desc: "How we handle your data" },
+        { label: "Terms of Service", href: "/legal/terms", desc: "Our terms and conditions" },
       ].map((item) => (
-        <a
+        <Link
           key={item.label}
           href={item.href}
           className="block p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
         >
           <p className="text-sm font-medium text-foreground">{item.label}</p>
           <p className="text-xs text-muted-foreground mt-1">{item.desc}</p>
-        </a>
+        </Link>
       ))}
       <div className="p-4 border border-border rounded-lg">
         <p className="text-sm font-medium text-foreground">App Version</p>
@@ -106,9 +108,24 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground mt-1">Manage your account and preferences</p>
         </div>
 
+        {/* Mobile: dropdown nav */}
+        <div className="lg:hidden mb-6 space-y-4">
+          <ProfileCompleteness onNavigate={setActiveSection} />
+          <Select value={activeSection} onValueChange={(v) => setActiveSection(v as SettingsSection)}>
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Select section" />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(SECTION_TITLES).map(([key, label]) => (
+                <SelectItem key={key} value={key}>{label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="flex flex-col lg:flex-row gap-8">
-          {/* Sidebar */}
-          <aside className="lg:w-64 shrink-0">
+          {/* Desktop: sidebar nav */}
+          <aside className="hidden lg:block lg:w-64 shrink-0">
             <div className="sticky top-8 space-y-6">
               <ProfileCompleteness onNavigate={setActiveSection} />
               <SettingsNav active={activeSection} onSelect={setActiveSection} />

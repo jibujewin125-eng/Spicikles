@@ -102,15 +102,18 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
       textareaRef.current.style.height = "auto";
     }
 
-    const msg = await sendMessage(expressionId, content);
-    if (msg) {
+    try {
+      const msg = await sendMessage(expressionId, content);
       setMessages((prev) => [...prev, msg]);
       setTimeout(() => {
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
+    } catch {
+      setInputValue(content);
+    } finally {
+      setSending(false);
+      textareaRef.current?.focus();
     }
-    setSending(false);
-    textareaRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

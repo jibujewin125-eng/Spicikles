@@ -3,9 +3,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useState, useEffect } from "react";
-import { Menu, ChevronRight, TrendingUp, Leaf } from "lucide-react";
+import { Menu, ChevronRight, TrendingUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NotificationBell } from "@/components/notification/NotificationBell";
 import { NotificationDropdown } from "@/components/notification/NotificationDropdown";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -13,9 +13,11 @@ import { BrandLogo } from "@/components/ui/BrandLogo";
 interface HeaderProps {
   locale: string;
   onMenuToggle: () => void;
+  sidebarCollapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
-export function Header({ locale, onMenuToggle }: HeaderProps) {
+export function Header({ locale, onMenuToggle, sidebarCollapsed, onToggleCollapse }: HeaderProps) {
   const { user, logout } = useAuth();
   const { unreadCount } = useNotifications();
   const pathname = usePathname();
@@ -40,12 +42,20 @@ export function Header({ locale, onMenuToggle }: HeaderProps) {
       >
         <div className="flex items-center justify-between w-full px-4 lg:px-6">
           <div className="flex items-center gap-3">
+            {/* Mobile: hamburger for drawer. Desktop: toggle for collapse */}
             <button
               onClick={onMenuToggle}
               className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground"
               aria-label="Toggle menu"
             >
               <Menu size={20} />
+            </button>
+            <button
+              onClick={onToggleCollapse}
+              className="hidden lg:flex w-9 h-9 items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground"
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
             </button>
 
             <Link href={`/${locale}`} className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
@@ -83,9 +93,9 @@ export function Header({ locale, onMenuToggle }: HeaderProps) {
 
             {user ? (
               <div className="flex items-center gap-3">
-                {/* TOKEN_SYSTEM_REMOVED — token badge removed */}
                 <Link href={`/${locale}/profile`} className="relative">
                   <Avatar className="w-8 h-8">
+                    {user.avatar_url && <AvatarImage src={user.avatar_url} alt={user.name || "User"} />}
                     <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
                       {user.name?.charAt(0) || "U"}
                     </AvatarFallback>

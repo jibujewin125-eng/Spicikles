@@ -23,7 +23,7 @@ export function LocationInput({ value, onChange, placeholder = "Enter your locat
   const [results, setResults] = useState<LocationResult[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>();
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

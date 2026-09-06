@@ -17,19 +17,23 @@ async def search_location(q: str = Query(..., min_length=2, max_length=200)):
     if not q.strip():
         return {"results": []}
 
-    async with AsyncClient(timeout=10, follow_redirects=True) as client:
-        resp = await client.get(
-            NOMINATIM_URL,
-            params={
-                "q": q.strip(),
-                "format": "json",
-                "limit": 5,
-                "addressdetails": 1,
-            },
-            headers={"User-Agent": USER_AGENT},
-        )
-        resp.raise_for_status()
-        data = resp.json()
+    try:
+        async with AsyncClient(timeout=10, follow_redirects=True) as client:
+            resp = await client.get(
+                NOMINATIM_URL,
+                params={
+                    "q": q.strip(),
+                    "format": "json",
+                    "limit": 5,
+                    "addressdetails": 1,
+                },
+                headers={"User-Agent": USER_AGENT},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as e:
+        logger.error(f"Nominatim request failed: {e}")
+        return {"results": [], "error": "Geocoding service temporarily unavailable"}
 
     results = []
     for item in data:

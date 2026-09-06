@@ -180,6 +180,9 @@ async def update_profile(
     if body.name is not None:
         current_user.name = body.name.strip()
 
+    if body.avatar_url is not None:
+        current_user.avatar_url = body.avatar_url
+
     await db.commit()
     await db.refresh(current_user)
 
@@ -188,4 +191,5 @@ async def update_profile(
         "name": current_user.name or current_user.email.split("@")[0],
         "email": current_user.email,
         "role": current_user.role,
+        "avatar_url": current_user.avatar_url,
     }

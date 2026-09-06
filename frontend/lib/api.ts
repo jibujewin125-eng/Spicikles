@@ -5,11 +5,9 @@ interface FetchOptions extends RequestInit {
 }
 
 // --- Backend health tracking ---
-// Tracks whether the backend is reachable. When offline, requests fail fast
-// instead of hammering the proxy and flooding the terminal with ECONNREFUSED.
 let backendOnline = true;
 let lastCheck = 0;
-const CHECK_INTERVAL = 30_000; // re-probe backend every 30s when offline
+const CHECK_INTERVAL = 30_000;
 
 async function probeBackend(): Promise<boolean> {
   try {
@@ -26,6 +24,7 @@ async function probeBackend(): Promise<boolean> {
 
 // --- Refresh deduplication ---
 let refreshing: Promise<boolean> | null = null;
+let authExpiredDispatched = false;
 
 async function refreshAccessToken(): Promise<boolean> {
   try {
@@ -33,9 +32,27 @@ async function refreshAccessToken(): Promise<boolean> {
       method: "POST",
       credentials: "include",
     });
-    return res.ok;
+    if (res.ok) {
+      const data = await res.json();
+      if (data.access_token) {
+        document.cookie = `access_token=${data.access_token}; path=/; samesite=lax; max-age=${15 * 60}`;
+      }
+      if (data.refresh_token) {
+        document.cookie = `refresh_token=${data.refresh_token}; path=/; samesite=lax; max-age=${7 * 24 * 60 * 60}`;
+      }
+      authExpiredDispatched = false;
+      return true;
+    }
+    return false;
   } catch {
     return false;
+  }
+}
+
+function dispatchAuthExpired() {
+  if (!authExpiredDispatched) {
+    authExpiredDispatched = true;
+    window.dispatchEvent(new CustomEvent("auth-expired"));
   }
 }
 
@@ -51,7 +68,6 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  // Fast-fail when backend is known offline (unless this IS the health check)
   const now = Date.now();
   if (!backendOnline && endpoint !== "/health" && now - lastCheck < CHECK_INTERVAL) {
     throw new Error("BACKEND_OFFLINE");
@@ -65,18 +81,15 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
       credentials: "include",
     });
   } catch (fetchErr) {
-    // Network error — backend unreachable
     backendOnline = false;
     lastCheck = Date.now();
     throw new Error("BACKEND_OFFLINE");
   }
 
-  // Success — mark backend as online
   if (res.ok) {
     backendOnline = true;
   }
 
-  // Token expired — attempt refresh
   const isAuthEndpoint = endpoint === "/auth/login" || endpoint === "/auth/register";
   if (res.status === 401 && !isAuthEndpoint) {
     if (!refreshing) {
@@ -93,14 +106,48 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
         return retryRes.json();
       }
     }
-    window.dispatchEvent(new CustomEvent("auth-expired"));
+
+    if (!refreshed) {
+      if (!refreshing) {
+        refreshing = new Promise<boolean>(async (resolve) => {
+          await new Promise(r => setTimeout(r, 500));
+          const result = await refreshAccessToken();
+          refreshing = null;
+          resolve(result);
+        });
+      }
+      const retryRefreshed = await refreshing;
+      if (retryRefreshed) {
+        const retryRes2 = await fetch(`${API_URL}${endpoint}`, {
+          ...fetchOpts,
+          headers,
+          credentials: "include",
+        });
+        if (retryRes2.ok) {
+          return retryRes2.json();
+        }
+      }
+    }
+
+    dispatchAuthExpired();
     throw new Error("SESSION_EXPIRED");
   }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Request failed" }));
     const message = error.detail?.detail || error.detail || `HTTP ${res.status}`;
-    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+    const err = new Error(typeof message === "string" ? message : JSON.stringify(message));
+    (err as any).status = res.status;
+
+    if (res.status === 429) {
+      const retryAfter = res.headers.get("Retry-After");
+      (err as any).retryAfter = retryAfter ? parseInt(retryAfter, 10) : 60;
+      (err as any).code = "RATE_LIMITED";
+    } else if (res.status === 403) {
+      (err as any).code = "FORBIDDEN";
+    }
+
+    throw err;
   }
 
   return res.json();
@@ -123,7 +170,6 @@ export const api = {
     apiFetch<T>(endpoint, { method: "DELETE", token }),
 };
 
-/** Check if error is from backend being offline */
 export function isOfflineError(err: unknown): boolean {
   return err instanceof Error && err.message === "BACKEND_OFFLINE";
 }

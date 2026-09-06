@@ -1,8 +1,10 @@
 import asyncio
+import os
 import asyncpg
 
 async def main():
-    conn = await asyncpg.connect("postgresql://postgres.tosvyitvlewkwzbueuqs:jewinjibu%402009@aws-1-ap-southeast-2.pooler.supabase.com:5432/postgres")
+    db_url = os.getenv("DATABASE_URL", "postgresql://user:password@host:5432/dbname")
+    conn = await asyncpg.connect(db_url)
     try:
         await conn.execute("SET ROLE authenticated")
         # Now try to read scrape_error_logs, which is server-only and should be blocked for authenticated

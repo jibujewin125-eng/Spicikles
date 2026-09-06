@@ -1,0 +1,130 @@
+import io
+import uuid
+import logging
+from pathlib import Path
+
+import httpx
+from fastapi import APIRouter, UploadFile, File, Depends, HTTPException, status
+from PIL import Image
+
+from app.core.config import settings
+from app.core.deps import get_current_user
+from app.models import User
+
+logger = logging.getLogger("ispice.upload")
+
+router = APIRouter(prefix="/upload", tags=["upload"])
+
+ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
+AVATAR_MAX_DIMENSION = 400
+LISTING_MAX_DIMENSION = 1200
+THUMBNAIL_SIZE = 200
+
+
+def _get_supabase_headers():
+    return {
+        "Authorization": f"Bearer {settings.supabase_service_key}",
+        "apikey": settings.supabase_service_key,
+    }
+
+
+def _process_image(contents: bytes, max_dimension: int) -> bytes:
+    img = Image.open(io.BytesIO(contents))
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+    img.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85, optimize=True)
+    return buf.getvalue()
+
+
+def _make_thumbnail(contents: bytes) -> bytes:
+    img = Image.open(io.BytesIO(contents))
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+    img.thumbnail((THUMBNAIL_SIZE, THUMBNAIL_SIZE), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=80, optimize=True)
+    return buf.getvalue()
+
+
+async def _upload_to_supabase(bucket: str, path: str, data: bytes, content_type: str) -> str:
+    url = f"{settings.supabase_url}/storage/v1/object/{bucket}/{path}"
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.put(
+            url,
+            content=data,
+            headers={**_get_supabase_headers(), "Content-Type": content_type},
+        )
+        if resp.status_code not in (200, 201):
+            logger.error(f"Supabase upload failed: {resp.status_code} {resp.text[:200]}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"detail": "Image upload failed", "code": "UPLOAD_FAILED"},
+            )
+    public_url = f"{settings.supabase_url}/storage/v1/object/public/{bucket}/{path}"
+    return public_url
+
+
+async def _delete_from_supabase(bucket: str, path: str):
+    url = f"{settings.supabase_url}/storage/v1/object/{bucket}/{path}"
+    async with httpx.AsyncClient(timeout=15) as client:
+        await client.delete(url, headers=_get_supabase_headers())
+
+
+@router.post("/image")
+async def upload_image(
+    file: UploadFile = File(...),
+    bucket: str = "listings",
+    current_user: User = Depends(get_current_user),
+):
+    if bucket not in ("avatars", "listings"):
+        raise HTTPException(status_code=400, detail={"detail": "Invalid bucket", "code": "INVALID_BUCKET"})
+
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(status_code=400, detail={"detail": f"Allowed types: JPEG, PNG, WebP, GIF", "code": "INVALID_TYPE"})
+
+    contents = await file.read()
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail={"detail": "Max file size is 5MB", "code": "FILE_TOO_LARGE"})
+
+    max_dim = AVATAR_MAX_DIMENSION if bucket == "avatars" else LISTING_MAX_DIMENSION
+    try:
+        processed = _process_image(contents, max_dim)
+    except Exception as e:
+        logger.error(f"Image processing failed: {e}")
+        raise HTTPException(status_code=400, detail={"detail": "Corrupt or unreadable image file", "code": "INVALID_IMAGE"})
+
+    ext = "jpg"
+    unique_id = uuid.uuid4().hex[:12]
+    folder = "avatars" if bucket == "avatars" else "listings"
+    path = f"{folder}/{current_user.id}_{unique_id}.{ext}"
+
+    public_url = await _upload_to_supabase(bucket, path, processed, "image/jpeg")
+
+    result = {"url": public_url, "path": path}
+
+    if bucket == "listings":
+        thumb = _make_thumbnail(contents)
+        thumb_path = f"{folder}/{current_user.id}_{unique_id}_thumb.{ext}"
+        thumb_url = await _upload_to_supabase(bucket, thumb_path, thumb, "image/jpeg")
+        result["thumbnail_url"] = thumb_url
+
+    return result
+
+
+@router.delete("/image")
+async def delete_image(
+    path: str,
+    bucket: str = "listings",
+    current_user: User = Depends(get_current_user),
+):
+    if bucket not in ("avatars", "listings"):
+        raise HTTPException(status_code=400, detail={"detail": "Invalid bucket", "code": "INVALID_BUCKET"})
+
+    if not path.startswith(f"{'avatars' if bucket == 'avatars' else 'listings'}/"):
+        raise HTTPException(status_code=400, detail={"detail": "Invalid path", "code": "INVALID_PATH"})
+
+    await _delete_from_supabase(bucket, path)
+    return {"deleted": True}

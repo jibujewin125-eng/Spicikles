@@ -1,0 +1,185 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Trader Terms of Service | iSpice",
+  description:
+    "Terms and conditions governing trader use of the iSpice marketplace platform.",
+};
+
+export default function TraderTermsPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-12">
+      <h1 className="text-3xl font-bold mb-6">Trader Terms of Service</h1>
+      <p className="text-sm text-muted-foreground mb-8">
+        Last updated: August 28, 2026
+      </p>
+
+      <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+        <section>
+          <h2>1. Acceptance of Terms</h2>
+          <p>
+            By creating an account or using iSpice as a trader, you agree to
+            these Terms of Service. If you do not agree, do not use the
+            platform.
+          </p>
+        </section>
+
+        <section>
+          <h2>2. Account Registration</h2>
+          <p>To use iSpice as a trader you must create an account providing:</p>
+          <ul>
+            <li>Email address</li>
+            <li>Full name</li>
+            <li>Role (trader)</li>
+          </ul>
+          <p>
+            You are responsible for keeping your login credentials secure and
+            for all activity that occurs under your account.
+          </p>
+        </section>
+
+        <section>
+          <h2>3. Trader Profile Information</h2>
+          <p>
+            To create a complete trader profile you will be asked to provide:
+          </p>
+          <ul>
+            <li>
+              <strong>Store name</strong> — the name of your business or stall
+            </li>
+            <li>
+              <strong>Zone</strong> — your general trading area
+            </li>
+            <li>
+              <strong>Address</strong> — your business address
+            </li>
+            <li>
+              <strong>Business type</strong> — e.g. wholesaler, retailer,
+              aggregator (wholesaler, retailer, aggregator)
+            </li>
+            <li>
+              <strong>Location (lat/lng)</strong> — approximate coordinates used
+              to display your position on the map
+            </li>
+          </ul>
+          <p>
+            Your profile is publicly visible to farmers browsing the
+            marketplace map.
+          </p>
+        </section>
+
+        <section>
+          <h2>4. What You Can Do</h2>
+          <p>As a registered trader you can:</p>
+          <ul>
+            <li>Create and publish bids for produce</li>
+            <li>Upload product photos alongside your bids</li>
+            <li>Receive expressions of interest from farmers</li>
+            <li>Chat directly with farmers</li>
+            <li>View analytics on bid performance and engagement</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>5. Verified Status</h2>
+          <p>
+            iSpice may grant you a <strong>Verified</strong> badge after
+            admin review of your profile and documentation. Verification is
+            discretionary and may be revoked if information is found to be
+            inaccurate or if you breach these Terms.
+          </p>
+          <p>
+            [Verification requires submission of a valid government-issued ID
+            and business registration document. Review typically takes 2-3
+            business days.]
+          </p>
+        </section>
+
+        <section>
+          <h2>6. Ownership of Your Content</h2>
+          <p>
+            You retain full ownership of any bids, images, descriptions, or
+            other content you submit to iSpice. By posting content you grant
+            iSpice a non-exclusive,
+            worldwide, royalty-free licence to display and promote your bids on
+            the platform.
+          </p>
+        </section>
+
+        <section>
+          <h2>7. Prohibited Conduct</h2>
+          <p>You agree not to:</p>
+          <ul>
+            <li>
+              Post fake or misleading bids that you do not intend to fulfil
+            </li>
+            <li>
+              Manipulate market rates, prices, or demand signals on the platform
+            </li>
+            <li>Impersonate another trader or business</li>
+            <li>Use the platform to harass, spam, or defraud farmers</li>
+            <li>
+              Attempt to circumvent platform fees
+            </li>
+            <li>Violate any applicable law or regulation</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>8. No Payment Processing</h2>
+          <p>
+            iSpice does <strong>not</strong> process, hold, or mediate any
+            payments between traders and farmers. Payment arrangements are made
+            directly between parties. iSpice is not responsible for
+            non-payment, disputes, or financial losses.
+          </p>
+        </section>
+
+        <section>
+          <h2>9. Account Deactivation and Deletion</h2>
+          <p>
+            You may deactivate or permanently delete your account at any time
+            through your account settings or by contacting us. Deactivation
+            hides your profile; deletion removes your data in accordance with
+            our <a href="/legal/privacy">Privacy Policy</a>.
+          </p>
+          <p>
+            iSpice reserves the right to suspend or terminate accounts that
+            violate these Terms, with or without notice.
+          </p>
+        </section>
+
+        <section>
+          <h2>10. Limitation of Liability</h2>
+          <p>
+            To the fullest extent permitted by applicable law, iSpice and its
+            affiliates shall not be liable for any indirect, incidental,
+            special, consequential, or punitive damages arising out of your use
+            of the platform, including but not limited to loss of profits,
+            produce, or data.
+          </p>
+        </section>
+
+        <section>
+          <h2>11. Changes to These Terms</h2>
+          <p>
+            We may update these Terms from time to time. We will notify you of
+            material changes by email and in-app notification. Continued use of the platform after changes
+            take effect constitutes acceptance of the updated Terms.
+          </p>
+        </section>
+
+        <section>
+          <h2>12. Contact</h2>
+          <p>
+            Questions about these Terms? Reach us at{" "}
+            <a href="mailto:support@spicyin.com">
+              support@spicyin.com
+            </a>
+            .
+          </p>
+        </section>
+      </div>
+    </main>
+  );
+}
