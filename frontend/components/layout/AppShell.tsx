@@ -54,7 +54,7 @@ export function AppShell({ children }: AppShellProps) {
           !isAuth && sidebarCollapsed ? "lg:ml-[68px]" : ""
         }`}>
           {!isAuth && !isLanding && (
-            <div className={isMessages ? "hidden lg:block" : "block"}>
+            <div className={isMessages ? "hidden" : "block"}>
               <Header
                 locale={locale}
                 onMenuToggle={() => setSidebarOpen(true)}

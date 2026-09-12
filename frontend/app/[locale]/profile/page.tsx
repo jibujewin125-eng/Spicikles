@@ -14,6 +14,7 @@ interface UserProfile {
   name: string;
   email: string;
   role: string;
+  avatar_url?: string | null;
   created_at: string;
   store?: {
     store_name: string;
@@ -130,6 +131,7 @@ export default function ProfilePage() {
           name={profile.name}
           email={profile.email}
           role={profile.role}
+          avatar_url={profile.avatar_url}
           created_at={profile.created_at}
         />
 

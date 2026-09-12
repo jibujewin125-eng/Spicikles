@@ -125,9 +125,9 @@ export default function DashboardPage() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <Calculator className="w-4 h-4 text-amber-400" />
-              <span className="text-amber-400 font-bold text-sm">Profit Check</span>
+              <span className="text-amber-400 font-bold text-sm">Profit Analyser</span>
             </div>
-            <p className="text-amber-400/70 text-xs">Find the best buyer and maximize your earnings</p>
+            <p className="text-amber-400/70 text-xs">Analyse yield, cost, and profitability for your batch</p>
           </div>
           <div className="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center group-hover:bg-amber-600 transition-all">
             <ArrowRight className="w-4 h-4" />
@@ -205,7 +205,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-sm font-bold rounded-xl hover:from-amber-600 hover:to-amber-700 transition-all shadow-lg shadow-amber-500/20"
             >
               <Calculator className="w-4 h-4" />
-              Calculate Profit
+              Analyse Profit
             </Link>
             <Link
               href={`/${locale}/analytics`}

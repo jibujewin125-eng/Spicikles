@@ -3,6 +3,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { safeDateFormat } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Eye, Users, MessageSquare } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -126,7 +127,7 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
                     </span>
                   </td>
                   <td className="px-5 py-3 text-xs text-muted-foreground">
-                    {expr.created_at ? new Date(expr.created_at).toLocaleDateString() : "—"}
+                    {safeDateFormat(expr.created_at)}
                   </td>
                   <td className="px-5 py-3 text-right">
                     <Button

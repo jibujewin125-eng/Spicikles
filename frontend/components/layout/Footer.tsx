@@ -49,7 +49,7 @@ export function Footer() {
           <div>
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">For Farmers</h4>
             <ul className="space-y-2.5">
-              {[{ label: "Dashboard", href: `/${locale}/dashboard` }, { label: "Calendar", href: `/${locale}/calendar` }, { label: "Profit Calculator", href: `/${locale}/calculator` }].map((item) => (
+              {[{ label: "Dashboard", href: `/${locale}/dashboard` }, { label: "Calendar", href: `/${locale}/calendar` }, { label: "Profit Analyser", href: `/${locale}/calculator` }].map((item) => (
                 <li key={item.label}>
                   <Link href={item.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">{item.label}</Link>
                 </li>

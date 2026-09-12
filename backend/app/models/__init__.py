@@ -244,4 +244,41 @@ class TotpBackupCode(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class ProfitAnalysis(Base):
+    """Saved Profit Analyser batch.
+
+    Inputs are farmer-entered; computed columns are ALWAYS produced
+    server-side by app.services.profit_analysis (never trusted from client).
+    expected_min/max_yield are farmer-entered estimates, not validated
+    agricultural data — the API never presents them as scientific benchmarks.
+    """
+
+    __tablename__ = "profit_analyses"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    farmer_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    spice = Column(String(50), nullable=False)
+    raw_weight_kg = Column(Numeric(12, 2), nullable=False)
+    processed_weight_kg = Column(Numeric(12, 2), nullable=False)
+    raw_cost_per_kg = Column(Numeric(12, 2), nullable=False)
+    processing_cost = Column(Numeric(12, 2), nullable=False)
+    advanced_costs = Column(JSONB, nullable=False, default=dict)
+    selling_price_per_kg = Column(Numeric(12, 2), nullable=False)
+    expected_min_yield = Column(Numeric(6, 2), nullable=True)
+    expected_max_yield = Column(Numeric(6, 2), nullable=True)
+    # Server-computed results
+    ratio_x = Column(Numeric(10, 4), nullable=False)
+    yield_percent = Column(Numeric(8, 4), nullable=False)
+    total_cost = Column(Numeric(14, 2), nullable=False)
+    revenue = Column(Numeric(14, 2), nullable=False)
+    profit = Column(Numeric(14, 2), nullable=False)
+    profit_margin = Column(Numeric(8, 4), nullable=False)
+    effective_cost_per_kg = Column(Numeric(12, 2), nullable=False)
+    break_even_price = Column(Numeric(12, 2), nullable=False)
+    yield_assessment = Column(String(20), nullable=False)
+    financial_assessment = Column(String(20), nullable=False)
+    overall_assessment = Column(String(20), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 

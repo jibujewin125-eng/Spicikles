@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator, field_validator
 from typing import Optional, Literal
 from datetime import datetime, date
 
@@ -88,37 +88,178 @@ class TraderBusinessTypeUpdate(BaseModel):
     business_type: Literal["exporter", "processor", "wholesaler", "retail_buyer"]
 
 
-class ProfitCalculateRequest(BaseModel):
-    commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]
-    yield_qty_kg: float = Field(gt=0)
-    latitude: float
-    longitude: float
-    sell_window: Literal["today", "this_week", "flexible"] = "flexible"
+class ProfitAdvancedCosts(BaseModel):
+    labour: float = Field(default=0, ge=0)
+    drying: float = Field(default=0, ge=0)
+    energy: float = Field(default=0, ge=0)
+    transport: float = Field(default=0, ge=0)
+    packaging: float = Field(default=0, ge=0)
+    other: float = Field(default=0, ge=0)
 
 
-class ProfitResultItem(BaseModel):
-    trader_id: str
-    trader_name: str
-    bid_price_per_kg: float
-    bid_id: str = ""
-    distance_km: float
-    transport_cost: float
-    net_profit_per_kg: float
-    net_profit_total: float
+class ProfitAnalyseRequest(BaseModel):
+    spice: Literal["cardamom", "black_pepper", "turmeric", "ginger", "nutmeg", "coriander", "other"]
+    raw_weight_kg: float = Field(gt=0)
+    processed_weight_kg: float = Field(gt=0)
+    raw_cost_per_kg: float = Field(ge=0)
+    processing_cost: float = Field(ge=0)
+    advanced_costs: Optional[ProfitAdvancedCosts] = None
+    selling_price_per_kg: float = Field(ge=0)
+    # Farmer-entered expected yield range (estimates, never scientific
+    # benchmarks). Both or neither — required for a yield rating.
+    expected_min_yield: Optional[float] = Field(default=None, gt=0, le=100)
+    expected_max_yield: Optional[float] = Field(default=None, gt=0, le=100)
+
+    @model_validator(mode="after")
+    def check_batch(self):
+        if self.processed_weight_kg > self.raw_weight_kg:
+            raise ValueError("Processed weight cannot exceed raw weight.")
+        has_min = self.expected_min_yield is not None
+        has_max = self.expected_max_yield is not None
+        if has_min != has_max:
+            raise ValueError("Enter both minimum and maximum expected yield, or leave both empty.")
+        if (
+            has_min
+            and has_max
+            and self.expected_min_yield is not None
+            and self.expected_max_yield is not None
+            and self.expected_min_yield > self.expected_max_yield
+        ):
+            raise ValueError("Minimum expected yield cannot exceed the maximum.")
+        return self
 
 
-class TrendAdvice(BaseModel):
-    advice: str
-    reason: str
+class ProfitCostLine(BaseModel):
+    label: str
+    amount: float
 
 
-class ProfitCalculateResponse(BaseModel):
-    results: list[ProfitResultItem]
-    trend_advice: TrendAdvice
-    # TOKEN_SYSTEM_REMOVED — tokens_remaining removed from response
-    current_market_price_per_kg: float = 0
-    market_profit_per_kg: float = 0
-    market_profit_total: float = 0
+class ProfitScenario(BaseModel):
+    label: str
+    yield_percent: float
+    selling_price_per_kg: float
+    processing_cost: float
+    revenue: float
+    profit: float
+    profit_margin: float
+
+
+class ProfitOpportunity(BaseModel):
+    lever: str
+    gain: float
+    text: str
+
+
+class ProfitTakeaway(BaseModel):
+    headline: str
+    yield_line: str
+    finance_line: str
+    watch_line: str
+    opportunity_line: str
+
+
+class ProfitAnalyseResponse(BaseModel):
+    id: str = ""
+    spice: str = ""
+    raw_weight_kg: float = 0
+    processed_weight_kg: float = 0
+    raw_cost_per_kg: float = 0
+    processing_cost: float = 0
+    selling_price_per_kg: float = 0
+    expected_min_yield: Optional[float] = None
+    expected_max_yield: Optional[float] = None
+    ratio_x: float
+    yield_percent: float
+    yield_loss_percent: float
+    raw_material_cost: float
+    total_cost: float
+    cost_breakdown: list[ProfitCostLine]
+    revenue: float
+    profit: float
+    profit_margin: float
+    effective_cost_per_kg: float
+    profit_per_kg: float
+    break_even_price: float
+    break_even_gap_per_kg: float
+    benchmark_provided: bool
+    expected_midpoint: Optional[float] = None
+    deviation_from_benchmark: Optional[float] = None
+    yield_assessment: str
+    financial_assessment: str
+    overall_assessment: str
+    scenarios: list[ProfitScenario]
+    opportunity: ProfitOpportunity
+    takeaway: ProfitTakeaway
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert_fields(cls, data):
+        if hasattr(data, "__dict__"):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith("_")}
+        if isinstance(data, dict):
+            if "id" in data and not isinstance(data["id"], str):
+                data["id"] = str(data["id"])
+            for field in (
+                "ratio_x", "yield_percent", "yield_loss_percent", "raw_material_cost",
+                "total_cost", "revenue", "profit", "profit_margin",
+                "effective_cost_per_kg", "break_even_price",
+            ):
+                if field in data and hasattr(data[field], "__float__"):
+                    data[field] = float(data[field])
+        return data
+
+
+class ProfitHistoryItem(BaseModel):
+    id: str
+    spice: str
+    raw_weight_kg: float
+    processed_weight_kg: float
+    ratio_x: float
+    yield_percent: float
+    total_cost: float
+    revenue: float
+    profit: float
+    profit_margin: float
+    break_even_price: float
+    selling_price_per_kg: float
+    yield_assessment: str
+    financial_assessment: str
+    overall_assessment: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert_fields(cls, data):
+        if hasattr(data, "__dict__"):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith("_")}
+        if isinstance(data, dict):
+            for field in ("id",):
+                if field in data and not isinstance(data[field], str):
+                    data[field] = str(data[field])
+            for field in (
+                "raw_weight_kg", "processed_weight_kg", "ratio_x", "yield_percent",
+                "total_cost", "revenue", "profit", "profit_margin",
+                "break_even_price", "selling_price_per_kg",
+            ):
+                if field in data and hasattr(data[field], "__float__"):
+                    data[field] = float(data[field])
+        return data
+
+
+class ProfitTrendsResponse(BaseModel):
+    batch_count: int
+    avg_yield_percent: Optional[float] = None
+    best_yield_percent: Optional[float] = None
+    worst_yield_percent: Optional[float] = None
+    avg_profit: Optional[float] = None
+    best_profit: Optional[float] = None
+    yield_delta_last5: Optional[float] = None
+    profit_delta_last5: Optional[float] = None
 
 
 class TraderBidCreate(BaseModel):
@@ -126,6 +267,8 @@ class TraderBidCreate(BaseModel):
     bid_price_per_kg: float = Field(gt=0)
     image_url: Optional[str] = None
     active_until: Optional[datetime] = None
+
+
 
 
 class TraderBidUpdate(BaseModel):

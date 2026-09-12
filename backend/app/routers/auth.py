@@ -183,6 +183,7 @@ async def get_me(current_user: User = Depends(get_current_user)):
         "name": current_user.name or current_user.email.split("@")[0],
         "email": current_user.email,
         "role": current_user.role,
+        "avatar_url": current_user.avatar_url,
         "created_at": current_user.created_at.isoformat(),
     }
 

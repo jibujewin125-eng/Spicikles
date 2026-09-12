@@ -114,7 +114,7 @@ export default function TermsOfServicePage() {
               spices.
             </li>
             <li>
-              <strong>Profit Calculator:</strong> A tool to estimate
+              <strong>Profit Analyser:</strong> A tool to estimate
               margins and profitability.
             </li>
             <li>

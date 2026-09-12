@@ -44,10 +44,6 @@ const nextConfig = {
         destination: `${backend}/uploads/:path*`,
       },
       {
-        source: "/images/:path*",
-        destination: `${backend}/images/:path*`,
-      },
-      {
         source: "/api/:path*",
         destination: `${backend}/:path*`,
       },

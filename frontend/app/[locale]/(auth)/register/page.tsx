@@ -164,6 +164,9 @@ export default function RegisterPage() {
                   className="w-full pl-10 pr-4 py-3 bg-muted/30 border border-border rounded-xl focus:ring-2 focus:ring-primary/30 focus:outline-none text-foreground placeholder:text-muted-foreground"
                 />
               </div>
+              {password && password.length < 8 && (
+                <p className="text-xs text-red-500 mt-1">Must be at least 8 characters</p>
+              )}
             </div>
             <div className="" style={{ animationDelay: "225ms" }}>
               <label htmlFor="register-confirm-password" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Confirm Password</label>

@@ -37,8 +37,8 @@
     "perKg": "/kg"
   },
   "profit": {
-    "title": "Max Profit Calculator",
-    "subtitle": "Calculate your estimated profit based on current market rates",
+    "title": "Profit Analyser",
+    "subtitle": "Analyse the real economics of your raw-to-processed batch",
     "commodity": "Commodity",
     "quantity": "Quantity (kg)",
     "spiceType": "Spice Type",
@@ -106,7 +106,7 @@
   "upgrade": {
     "title": "Upgrade to Premium",
     "subtitle": "Unlock {feature} and more with a premium subscription",
-    "description": "Get unlimited access to all features including live rates, profit calculator, trader map, and calendar.",
+    "description": "Get unlimited access to all features including live rates, profit analyser, trader map, and calendar.",
     "starter": "Starter",
     "pro": "Pro",
     "featureBlocked": "This feature requires a premium subscription.",
@@ -125,8 +125,8 @@
       "desc": "Real-time prices for cardamom, pepper, nutmeg, and turmeric, scraped daily at 6 AM IST."
     },
     "profitCalc": {
-      "title": "Profit Calculator",
-      "desc": "Smart algorithm factoring distance, transport costs, and live bids to recommend the best buyer."
+      "title": "Profit Analyser",
+      "desc": "Analyse raw-to-processed yield, cost, break-even, and profitability for every batch."
     },
     "traderMap": {
       "title": "Interactive Trader Map",
@@ -163,7 +163,7 @@
       "priceKey": "Live Market Prices",
       "tradeMap": "Interactive Trader Map",
       "calendar": "Transaction Calendar",
-      "profitCalc": "Profit Calculator",
+      "profitCalc": "Profit Analyser",
       "analytics": "Advanced Analytics",
       "priority": "Priority Support"
     }

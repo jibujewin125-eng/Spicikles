@@ -84,7 +84,7 @@ export default function ProductDetailPage() {
 
       <div className="grid lg:grid-cols-2 gap-8">
         <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-gradient-to-br from-amber-900/30 to-stone-900/50 shadow-lg">
-          <ImageWithFallback src={sanitizeUrl(product.images?.[0])} alt={sanitize(product.name)} className="absolute inset-0 w-full h-full object-cover" />
+          <ImageWithFallback src={sanitizeUrl(product.image)} alt={sanitize(product.name)} className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
           <div className="absolute top-4 left-4 flex gap-2">
             <span className="px-3 py-1 rounded-full bg-muted/30 text-xs font-bold text-foreground">{sanitize(product.category)}</span>
@@ -99,17 +99,6 @@ export default function ProductDetailPage() {
         <div className="space-y-6">
           <div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-1">{sanitize(product.name)}</h1>
-            <span className="text-primary font-bold">{sanitize(product.grade)}</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <Star key={star} className={`w-4 h-4 ${star <= Math.floor(product.seller?.rating ?? 0) ? "fill-amber-400 text-amber-400" : "text-muted-foreground"}`} />
-              ))}
-            </div>
-            <span className="text-sm font-bold text-foreground">{product.seller?.rating ?? 0}</span>
-            <span className="text-sm text-muted-foreground">({product.seller?.reviews ?? 0} reviews)</span>
           </div>
 
           <div className="flex items-center gap-3 bg-card rounded-xl p-4 border border-border">
@@ -128,9 +117,10 @@ export default function ProductDetailPage() {
             <div>
               <span className="text-4xl font-black text-foreground">₹{product.price}</span>
               <span className="text-muted-foreground text-lg ml-1">/ kg</span>
-              <p className="text-sm text-muted-foreground mt-1">Market Rate ₹{product.marketRate} / kg</p>
+              {product.marketRate && (
+                <p className="text-sm text-muted-foreground mt-1">Market Rate ₹{product.marketRate} / kg</p>
+              )}
             </div>
-            <span className={`text-lg font-bold ${product.up ? "text-success" : "text-destructive"}`}>{product.change}</span>
           </div>
 
           <div>
@@ -140,7 +130,6 @@ export default function ProductDetailPage() {
 
           <div className="grid grid-cols-2 gap-3">
             {[
-              { label: "Quantity", value: sanitize(product.quantity) },
               { label: "Location", value: sanitize(product.location)?.split(",")[0] },
               { label: "Moisture", value: sanitize(product.moisture) },
               { label: "Quality", value: sanitize(product.quality) },

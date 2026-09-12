@@ -8,7 +8,7 @@ const FEATURES = [
   "Live Market Prices",
   "Interactive Trader Map",
   "Transaction Calendar",
-  "Profit Calculator",
+  "Profit Analyser",
   "Advanced Analytics",
   "Priority Support",
 ];

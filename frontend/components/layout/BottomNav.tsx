@@ -30,7 +30,7 @@ export function BottomNav({ locale }: BottomNavProps) {
   const farmerTabs = [
     { href: "/dashboard", icon: Home, label: "Home" },
     { href: "/marketplace", icon: ShoppingBag, label: "Market" },
-    { href: "", icon: Calculator, label: "Calc", center: true },
+    { href: "", icon: Calculator, label: "Analyse", center: true },
     { href: "/calendar", icon: Calendar, label: "Calendar" },
     { href: "/profile", icon: User, label: "Profile" },
   ];

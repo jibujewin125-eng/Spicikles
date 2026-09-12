@@ -48,9 +48,9 @@ describe("BottomNav", () => {
     expect(links.length).toBe(5);
   });
 
-  it("has center button (Calc)", () => {
+  it("has center button (Analyse)", () => {
     render(<BottomNav locale="en" />);
-    expect(screen.getByText("Calc")).toBeTruthy();
+    expect(screen.getByText("Analyse")).toBeTruthy();
   });
 
   it("links have correct locale prefix", () => {

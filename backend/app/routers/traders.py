@@ -373,7 +373,7 @@ async def get_incoming_bids(
 @router.patch("/expressions/{expression_id}", response_model=dict)
 async def update_bid_status(
     expression_id: str,
-    status: str = Query(..., pattern="^(contacted|transacted|declined)$"),
+    status: str = Query(..., pattern="^(contacted|transacted|accepted|declined)$"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
@@ -490,6 +490,16 @@ async def express_interest(
 
     if bid.active_until and bid.active_until < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail={"detail": "This bid has expired", "code": "BID_EXPIRED"})
+
+    # Prevent duplicate expressions from the same farmer on the same bid
+    existing_result = await db.execute(
+        select(BidExpression).where(
+            BidExpression.farmer_id == current_user.id,
+            BidExpression.trader_bid_id == bid.id,
+        )
+    )
+    if existing_result.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail={"detail": "You have already expressed interest in this bid", "code": "DUPLICATE_EXPRESSION"})
 
     # PAYMENT_GATE_REMOVED — Previously deducted a token for free-tier users expressing interest.
     # To reinstate: restore the deduct_token("trader_bid_info") check above this line.

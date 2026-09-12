@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/emptystate";
 import { CreateBidModal } from "@/components/dashboard/CreateBidModal";
 import { checkBidConversation } from "@/lib/chat";
+import { safeDateFormat } from "@/lib/utils";
 import { Plus, Eye, Edit2, Power, Trash2, Users as UsersIcon, MessageCircle, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 
@@ -92,8 +93,15 @@ export default function TraderBidsPage() {
         credentials: "include",
         body: JSON.stringify({ active_until: new Date().toISOString() }),
       });
-      if (res.ok) fetchBids();
-    } catch {}
+      if (res.ok) {
+        fetchBids();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.detail?.detail || data.detail || "Failed to deactivate bid");
+      }
+    } catch {
+      toast.error("Network error. Please try again.");
+    }
   };
 
   const handleDelete = async (bidId: string) => {
@@ -205,7 +213,7 @@ export default function TraderBidsPage() {
                         )}
                       </td>
                       <td className="px-6 py-4 text-sm text-muted-foreground whitespace-nowrap">
-                        {bid.active_until ? new Date(bid.active_until).toLocaleDateString('en-IN') : "—"}
+                        {safeDateFormat(bid.active_until, 'en-IN')}
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap">
                         <div className="flex justify-end gap-1">
@@ -281,9 +289,9 @@ export default function TraderBidsPage() {
               <div className="flex justify-between"><span className="text-muted-foreground">Commodity</span><span className="font-semibold text-foreground capitalize">{(viewingBid.commodity || "").replace(/_/g, " ")}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Price</span><span className="font-semibold text-foreground">₹{viewingBid.bid_price_per_kg}/kg</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Status</span><span className="font-semibold text-foreground">{viewingBid.active_until && new Date(viewingBid.active_until) > new Date() ? "Active" : "Expired"}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Valid Until</span><span className="font-semibold text-foreground">{viewingBid.active_until ? new Date(viewingBid.active_until).toLocaleDateString("en-IN") : "—"}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Valid Until</span><span className="font-semibold text-foreground">{safeDateFormat(viewingBid.active_until, "en-IN")}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Expressions</span><span className="font-semibold text-foreground">{viewingBid.expression_count || 0}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Created</span><span className="font-semibold text-foreground">{viewingBid.created_at ? new Date(viewingBid.created_at).toLocaleDateString("en-IN") : "—"}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Created</span><span className="font-semibold text-foreground">{safeDateFormat(viewingBid.created_at, "en-IN")}</span></div>
             </div>
           </div>
         </div>
@@ -310,7 +318,8 @@ export default function TraderBidsPage() {
                   }),
                 });
                 if (res.ok) { fetchBids(); setEditingBid(null); }
-              } catch {} finally { setEditSaving(false); }
+                else { const data = await res.json().catch(() => ({})); toast.error(data.detail?.detail || data.detail || "Failed to update bid"); }
+              } catch { toast.error("Network error. Please try again."); } finally { setEditSaving(false); }
             }} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Commodity</label>

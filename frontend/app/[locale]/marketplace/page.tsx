@@ -93,7 +93,6 @@ export default function MarketplacePage() {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
               <div className="absolute top-3 left-3 flex gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-card/90 text-xs font-bold text-foreground">{sanitize(spice.grade)}</span>
                 {spice.verified && (
                   <span className="px-2.5 py-0.5 rounded-full bg-primary/90 backdrop-blur-sm text-xs font-bold text-primary-foreground flex items-center gap-1">
                     <Star className="w-3 h-3 fill-current" /> Verified
@@ -109,14 +108,11 @@ export default function MarketplacePage() {
               </button>
             </div>
             <div className="p-4">
-              <div className="flex items-center justify-between mb-1">
+              <div className="mb-1">
                 <h3 className="font-bold text-foreground">{sanitize(spice.name)}</h3>
-                <span className={`text-sm font-bold ${spice.up ? "text-success" : "text-destructive"}`}>{sanitize(spice.change)}</span>
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                <span>{sanitize(spice.quantity)}</span>
-                <span className="w-1 h-1 rounded-full bg-border" />
-                <span className="text-primary font-bold">{spice.offers} offers</span>
+                <span className="text-primary font-bold">{sanitize(spice.location)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <div>
@@ -124,7 +120,7 @@ export default function MarketplacePage() {
                   <span className="text-xs text-muted-foreground"> / kg</span>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin className="w-3 h-3" /> {sanitize(spice.distance)}
+                  <MapPin className="w-3 h-3" /> {sanitize(spice.location)}
                 </div>
               </div>
             </div>

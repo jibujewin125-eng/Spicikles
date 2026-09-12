@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useGeolocation } from "@/lib/useGeolocation";
 import { sanitize } from "@/lib/sanitize";
+import { safeDateFormat } from "@/lib/utils";
 import { BadgeCheck, Navigation, Send, ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -144,7 +145,7 @@ export default function TraderProfilePage() {
                   </div>
                   {bid.active_until && (
                     <div className="text-xs text-muted-foreground mt-1">
-                      Active until {new Date(bid.active_until).toLocaleDateString()}
+                      Active until {safeDateFormat(bid.active_until)}
                     </div>
                   )}
                 </div>

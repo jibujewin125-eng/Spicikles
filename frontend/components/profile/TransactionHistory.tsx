@@ -1,6 +1,7 @@
 'use client';
 import { Badge } from "@/components/ui/badge";
 import { BadgeCheck, Clock } from "lucide-react";
+import { safeDateFormat } from "@/lib/utils";
 
 interface Transaction {
   id: string;
@@ -83,9 +84,7 @@ export function TransactionHistory({ transactions, role }: TransactionHistoryPro
               <div className="text-xs text-muted-foreground">
                 {role === "farmer"
                   ? txn.sale_date
-                  : txn.active_until
-                    ? new Date(txn.active_until).toLocaleDateString("en-IN", { month: "short", day: "numeric" })
-                    : "—"}
+                  : safeDateFormat(txn.active_until, "en-IN", { month: "short", day: "numeric" })}
               </div>
             </div>
           </div>

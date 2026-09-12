@@ -67,7 +67,7 @@ export default function FarmerTermsPage() {
             <li>Express interest in bids posted by traders</li>
             <li>Chat directly with traders</li>
             <li>Log transactions in the calendar tool</li>
-            <li>Use the profit calculator</li>
+            <li>Use the profit analyser</li>
             <li>View current market rates</li>
           </ul>
         </section>

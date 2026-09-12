@@ -41,8 +41,8 @@ export default function ConversationPage() {
   }, [expressionId, user]);
 
   return (
-    <div className="max-w-2xl mx-auto h-full flex flex-col animate-in">
-      <div className="sticky top-0 z-10 bg-[var(--bg-canvas)] border-b border-border px-4 py-3 flex items-center gap-3">
+    <div className="animate-in h-full flex flex-col">
+      <div className="sticky top-0 z-10 bg-[var(--bg-canvas)] border-b border-border px-4 sm:px-6 py-3 flex items-center gap-3">
         <button
           onClick={() => router.push(`/${locale}/messages/inbox`)}
           className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-all"
@@ -67,28 +67,30 @@ export default function ConversationPage() {
         </div>
       </div>
 
-      {loading ? (
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 size={24} className="animate-spin text-muted-foreground" />
-        </div>
-      ) : !conv ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-          <h3 className="text-sm font-semibold text-foreground mb-1">Conversation not found</h3>
-          <p className="text-xs text-muted-foreground mb-6">This conversation may have been removed.</p>
-          <button
-            onClick={() => router.push(`/${locale}/messages/inbox`)}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold"
-          >
-            Back to Inbox
-          </button>
-        </div>
-      ) : (
-        <ChatThread
-          expressionId={expressionId}
-          userId={user!.id}
-          otherUserName={conv.other_user_name}
-        />
-      )}
+      <div className="flex-1 max-w-2xl mx-auto w-full flex flex-col min-h-0">
+        {loading ? (
+          <div className="flex-1 flex items-center justify-center">
+            <Loader2 size={24} className="animate-spin text-muted-foreground" />
+          </div>
+        ) : !conv ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+            <h3 className="text-sm font-semibold text-foreground mb-1">Conversation not found</h3>
+            <p className="text-xs text-muted-foreground mb-6">This conversation may have been removed.</p>
+            <button
+              onClick={() => router.push(`/${locale}/messages/inbox`)}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold"
+            >
+              Back to Inbox
+            </button>
+          </div>
+        ) : (
+          <ChatThread
+            expressionId={expressionId}
+            userId={user!.id}
+            otherUserName={conv.other_user_name}
+          />
+        )}
+      </div>
     </div>
   );
 }

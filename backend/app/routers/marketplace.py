@@ -48,14 +48,7 @@ async def get_marketplace_listings(
             "price": f"{float(row.bid_price_per_kg):,.0f}",
             "verified": bool(row.verified),
             "location": row.zone or "Kerala",
-            "quantity": "Available",
-            "offers": 0,
-            "change": "—",
-            "grade": "Premium",
-            "distance": row.zone or "Kerala",
-            "bg": "from-amber-900/40 to-amber-950/40",
             "image": row.image_url or f"/images/spices/{row.commodity}.jpg",
-            "up": True,
         })
 
     return listings
@@ -105,7 +98,10 @@ async def get_marketplace_product(
             Trader.user_id,
         )
         .join(Trader, TraderBid.trader_id == Trader.id)
-        .where(TraderBid.id == product_uuid)
+        .where(
+            TraderBid.id == product_uuid,
+            (TraderBid.active_until.is_(None) | (TraderBid.active_until > datetime.now(timezone.utc)))
+        )
     )
     row = result.one_or_none()
     if not row:
@@ -146,23 +142,16 @@ async def get_marketplace_product(
         "price_per_kg": float(row.bid_price_per_kg),
         "marketRate": market_rates["avg"] if market_rates else None,
         "maxMarketRate": market_rates["max"] if market_rates else None,
-        "change": "—",
-        "up": True,
         "verified": bool(row.verified),
         "location": row.zone or "Kerala",
         "address": row.address,
-        "quantity": "Available",
-        "grade": "Premium",
         "description": defaults["description"],
         "moisture": defaults["moisture"],
         "quality": defaults["quality"],
         "delivery": defaults["delivery"],
-        "bg": "from-amber-900/40 to-amber-950/40",
         "image": row.image_url or f"/images/spices/{row.commodity}.jpg",
         "seller": {
             "name": seller_name,
             "role": seller_user.role if seller_user else "trader",
-            "rating": 4.5,
-            "reviews": 12,
         },
     }

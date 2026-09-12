@@ -26,16 +26,22 @@ export function ImageWithFallback({ src, alt, style, className, fallbackSrc, ...
     setLoaded(true)
   }
 
-  return didError ? (
-    <div
-      className={`inline-block bg-muted/30 text-center align-middle ${className ?? ''}`}
-      style={style}
-    >
-      <div className="flex items-center justify-center w-full h-full">
-        <img src={fallbackSrc || ERROR_IMG_SRC} alt="Error loading image" {...rest} data-original-url={src} />
+  const hasValidSrc = typeof src === "string" && src.trim().length > 0;
+
+  if (!hasValidSrc || didError) {
+    return (
+      <div
+        className={`inline-block bg-muted/30 text-center align-middle ${className ?? ''}`}
+        style={style}
+      >
+        <div className="flex items-center justify-center w-full h-full">
+          <img src={fallbackSrc || ERROR_IMG_SRC} alt="Image unavailable" {...rest} />
+        </div>
       </div>
-    </div>
-  ) : (
+    );
+  }
+
+  return (
     <img
       ref={imgRef}
       src={src}

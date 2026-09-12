@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "SpicyIN — Premium Spice Trading Platform",
-  description: "Real-time commodity prices, AI-powered profit calculator, and verified trader discovery for Kerala spice farmers and traders.",
+  description: "Real-time commodity prices, profit analyser, and verified trader discovery for Kerala spice farmers and traders.",
   keywords: ["spice trading", "Kerala", "cardamom", "black pepper", "nutmeg", "turmeric", "commodity prices"],
   icons: {
     icon: "/favicon.svg",

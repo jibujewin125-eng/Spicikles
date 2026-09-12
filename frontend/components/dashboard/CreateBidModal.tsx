@@ -50,7 +50,13 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
         bid_price_per_kg: parseFloat(price),
       };
       if (activeUntil) {
-        body.active_until = new Date(activeUntil).toISOString();
+        const parsed = new Date(activeUntil);
+        if (isNaN(parsed.getTime())) {
+          setError("Please enter a valid date and time");
+          setLoading(false);
+          return;
+        }
+        body.active_until = parsed.toISOString();
       }
 
       const res = await fetch("/api/traders/bids", {

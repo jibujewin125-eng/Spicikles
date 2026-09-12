@@ -20,8 +20,8 @@ const LiveRateCard = dynamic(() => import("@/components/rates/LiveRateCard"), {
 
 const FEATURES_DATA = [
   {
-    icon: Bot, title: "Profit Optimization",
-    desc: "Smart algorithms analyze market trends, transport costs, and demand patterns to recommend the best buyer and maximize your margins.",
+    icon: Bot, title: "Profit Analysis",
+    desc: "Analyse raw-to-processed yield, cost, break-even, and profitability for every batch.",
   },
   {
     icon: MapPin, title: "Geolocation Discovery",

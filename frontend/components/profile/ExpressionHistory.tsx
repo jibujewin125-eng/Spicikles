@@ -1,6 +1,7 @@
 'use client';
 import { Badge } from "@/components/ui/badge";
 import { Clock } from "lucide-react";
+import { safeDateFormat } from "@/lib/utils";
 
 interface Expression {
   id: string;
@@ -80,7 +81,7 @@ export function ExpressionHistory({ expressions, role }: ExpressionHistoryProps)
               <span>
                 {commodityLabels[expr.commodity] || expr.commodity} · {expr.yield_qty_kg} kg · ₹{expr.bid_price_per_kg.toLocaleString()}/kg
               </span>
-              <span>{new Date(expr.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}</span>
+              <span>{safeDateFormat(expr.created_at, "en-IN", { month: "short", day: "numeric" })}</span>
             </div>
           </div>
         ))}
