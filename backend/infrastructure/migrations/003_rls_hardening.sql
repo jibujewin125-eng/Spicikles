@@ -1,5 +1,5 @@
 -- 003_rls_hardening.sql
--- Production-grade RLS Security Hardening for iSpice
+-- Production-grade RLS Security Hardening for Spicikles
 
 -- 1. Helper Function
 CREATE OR REPLACE FUNCTION public.get_user_role()

@@ -131,7 +131,7 @@ export default function ProfilePage() {
           name={profile.name}
           email={profile.email}
           role={profile.role}
-          avatar_url={profile.avatar_url}
+          avatar_url={profile.avatar_url ?? user?.avatar_url}
           created_at={profile.created_at}
         />
 

@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "SpicyIN",
+    "name": "Spicikles",
     "tagline": "Kerala Spice Market Platform"
   },
   "auth": {
@@ -19,7 +19,7 @@
     "farmer": "Spice Farmer",
     "trader": "Certified Trader",
     "loginTitle": "Welcome Back",
-    "registerTitle": "Join SpicyIN",
+    "registerTitle": "Join Spicikles",
     "noAccount": "Don't have an account?",
     "hasAccount": "Already have an account?"
   },
@@ -167,6 +167,92 @@
       "analytics": "Advanced Analytics",
       "priority": "Priority Support"
     }
+  },
+  "contact": {
+    "title": "Contact Us",
+    "subtitle": "Have a question about the marketplace? Send us a message.",
+    "form": {
+      "submit": "Send Message"
+    }
+  },
+  "about": {
+    "eyebrow": "About Spicikles",
+    "title": "Trade. Grow. Prosper.",
+    "subtitle": "Spicikles is the digital marketplace built for Kerala's spice ecosystem — connecting farmers, traders, and buyers on one trusted platform.",
+    "story": {
+      "title": "Our Story",
+      "body": "Kerala is the spice garden of the world. Yet for generations, its farmers have relied on middlemen, scattered information, and opaque pricing to sell their harvest. Spicikles was built to change that — to bring the modern trading floor to every farm gate.",
+      "body2": "What began as a simple idea — fair prices for honest farmers — has grown into a full trading platform. Live market rates, verified partners, a profit analyser, and direct communication. One marketplace for the entire journey, from field to export.",
+      "body3": "We believe every farmer should know the real value of their crop, every trader should find verified supply in minutes, and every buyer should trust where their spices come from."
+    },
+    "audience": {
+      "title": "Built for the Spice Trade",
+      "subtitle": "Three communities, one marketplace.",
+      "farmers": {
+        "title": "Farmers",
+        "desc": "Sell at fair, transparent prices. Track live rates, analyse profit per crop, and reach verified traders without middlemen."
+      },
+      "traders": {
+        "title": "Traders",
+        "desc": "Discover verified supply near you with interactive maps, place bids, and build a reliable sourcing network."
+      },
+      "buyers": {
+        "title": "Buyers",
+        "desc": "Source authentic Kerala spices from trusted, quality-checked producers with clear pricing and direct contact."
+      }
+    },
+    "features": {
+      "title": "Everything You Need to Trade",
+      "subtitle": "Purpose-built tools for the spice market.",
+      "marketplace": {
+        "title": "Marketplace",
+        "desc": "Browse and list spices across cardamom, black pepper, turmeric, and nutmeg."
+      },
+      "rates": {
+        "title": "Live Market Rates",
+        "desc": "Real-time commodity prices so you always know the going rate."
+      },
+      "profit": {
+        "title": "Profit Analyser",
+        "desc": "Estimate costs and margins to decide what to grow and when to sell."
+      },
+      "map": {
+        "title": "Trader & Farmer Maps",
+        "desc": "Find verified partners nearby with interactive, location-aware maps."
+      },
+      "calendar": {
+        "title": "Transaction Calendar",
+        "desc": "Plan harvests, sales, and payments on a shared timeline."
+      },
+      "messages": {
+        "title": "Direct Messaging",
+        "desc": "Negotiate and close deals without leaving the platform."
+      }
+    },
+    "values": {
+      "title": "What We Stand For",
+      "subtitle": "The principles behind every feature we build.",
+      "transparency": {
+        "title": "Transparency",
+        "desc": "Clear pricing, honest data, and no hidden fees. Fairness is our foundation."
+      },
+      "fairtrade": {
+        "title": "Fair Trade",
+        "desc": "We put power back in the farmer's hands — better prices, verified buyers, and no exploitation."
+      },
+      "growth": {
+        "title": "Growth",
+        "desc": "A platform that lifts everyone it touches: growers, traders, and the communities they feed."
+      }
+    },
+    "cta": {
+      "title": "Ready to grow with Spicikles?",
+      "subtitle": "Join the platform transforming Kerala's spice trade.",
+      "button": "Create Your Account"
+    },
+    "contactTitle": "Want to know more?",
+    "contactBody": "Reach out to our team — we'd love to talk about the spice trade.",
+    "contactLink": "Contact Us"
   },
   "common": {
     "loading": "Loading...",

@@ -3,9 +3,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, LogOut, X, MapPin, Calculator, Briefcase, MessageSquare, Settings, UserCheck } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { SidebarProfileCard } from "@/components/account/SidebarProfileCard";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
@@ -41,7 +41,7 @@ const navItems: NavItem[] = [
 
 export function Sidebar({ locale, open, onClose, collapsed }: SidebarProps) {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { unreadCount } = useNotifications();
   const [completeness, setCompleteness] = useState<number | null>(null);
 
@@ -191,49 +191,10 @@ export function Sidebar({ locale, open, onClose, collapsed }: SidebarProps) {
           </div>
         )}
 
-        {/* User section */}
+        {/* User section — account gateway (menu holds View Profile / Settings / Sign Out) */}
         <div className={`border-t border-[var(--border-color)] ${collapsed ? "p-2" : "p-3"}`}>
           {user ? (
-            <div className={collapsed ? "space-y-1" : "space-y-2"}>
-              {/* Avatar — always visible */}
-              <div className={`flex items-center rounded-lg ${collapsed ? "justify-center p-2" : "gap-3 px-3 py-2.5 bg-[var(--bg-surface)]"}`}>
-                <Avatar className="w-8 h-8">
-                  {user.avatar_url && <AvatarImage src={user.avatar_url} alt={user.name || "User"} />}
-                  <AvatarFallback className="bg-gradient-to-br from-[var(--cardamom)] to-[var(--primary-hover)] text-white text-xs font-bold">
-                    {user.name?.charAt(0) || "U"}
-                  </AvatarFallback>
-                </Avatar>
-                {!collapsed && (
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-[var(--text-primary)] truncate">{user.name || "User"}</div>
-                    <div className="text-xs text-[var(--text-muted)] truncate">{user.email}</div>
-                  </div>
-                )}
-              </div>
-
-              {/* Sign out button */}
-              {collapsed ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      onClick={() => { logout(); onClose(); }}
-                      className="w-full flex items-center justify-center p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-hover)] transition-colors"
-                    >
-                      <LogOut size={16} />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" sideOffset={8}>Sign Out</TooltipContent>
-                </Tooltip>
-              ) : (
-                <button
-                  onClick={() => { logout(); onClose(); }}
-                  className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-hover)] transition-colors"
-                >
-                  <LogOut size={16} />
-                  Sign Out
-                </button>
-              )}
-            </div>
+            <SidebarProfileCard locale={locale} collapsed={collapsed} onNavigate={onClose} />
           ) : (
             <div className={collapsed ? "space-y-1" : "space-y-2"}>
               {collapsed ? (

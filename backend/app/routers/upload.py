@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.deps import get_current_user
 from app.models import User
 
-logger = logging.getLogger("ispice.upload")
+logger = logging.getLogger("spicikles.upload")
 
 router = APIRouter(prefix="/upload", tags=["upload"])
 

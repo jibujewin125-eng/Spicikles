@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter } from "next/font/google";
+import { Fraunces, Inter, Source_Serif_4, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { getMessages } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
@@ -17,10 +17,22 @@ const inter = Inter({
   variable: "--font-body",
 });
 
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  variable: "--font-serif",
+  weight: ["400", "500", "600"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  weight: ["400", "500", "600", "700"],
+});
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "SpicyIN — Premium Spice Trading Platform",
+  title: "Spicikles — Premium Spice Trading Platform",
   description: "Real-time commodity prices, profit analyser, and verified trader discovery for Kerala spice farmers and traders.",
   keywords: ["spice trading", "Kerala", "cardamom", "black pepper", "nutmeg", "turmeric", "commodity prices"],
   icons: {
@@ -32,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const messages = await getMessages();
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={`${fraunces.variable} ${inter.variable}`}>
+      <body className={`${fraunces.variable} ${inter.variable} ${sourceSerif.variable} ${jetbrainsMono.variable}`}>
         <ThemeProvider>
           <NextIntlClientProvider messages={messages}>
             <ClientLayout>{children}</ClientLayout>

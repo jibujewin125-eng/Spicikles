@@ -209,7 +209,7 @@ function BarComparison({
           <div key={item.label} className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-muted-foreground font-semibold">{item.label}</span>
-              <span className="text-foreground font-bold font-[var(--font-mono)]">{formatINR(item.value)}</span>
+              <span className="text-foreground font-bold font-mono">{formatINR(item.value)}</span>
             </div>
             <div className="h-3 rounded-full bg-muted/30 overflow-hidden">
               <div
@@ -470,7 +470,7 @@ export default function CalculatorPage() {
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-700 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-900/30">
           <BarChart3 className="w-7 h-7 text-white" />
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-2" style={{ fontFamily: "var(--font-display)" }}>
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-2">
           Profit Analyser
         </h1>
         <p className="text-muted-foreground max-w-xl mx-auto text-sm">
@@ -480,7 +480,8 @@ export default function CalculatorPage() {
 
       <div className="max-w-lg mx-auto space-y-6">
 
-        {/* ── INPUT PANEL ──────────────────────────────────────────── */}
+        {/* ── FORM VIEW ──────────────────────────────────────────── */}
+        {!analyzed && (
         <div className="space-y-4">
           <Card className="border-border bg-card">
             <CardContent className="p-5 space-y-4">
@@ -623,37 +624,14 @@ export default function CalculatorPage() {
             </CardContent>
           </Card>
 
-          {/* Analyse button — always visible */}
-          {!analyzed && (
-            <button
-              onClick={handleAnalyse}
-              className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
-            >
-              <BarChart3 className="w-4 h-4" />
-              Analyse Batch
-            </button>
-          )}
-
-          {/* Actions — only after analysis */}
-          {analyzed && result && (
-            <div className="flex gap-2">
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-50"
-              >
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                {saving ? "Saving..." : "Save to History"}
-              </button>
-              <button
-                onClick={handleExport}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-muted/50 hover:bg-muted text-foreground text-sm font-semibold rounded-xl transition-all border border-border"
-              >
-                <Download className="w-4 h-4" />
-                Export
-              </button>
-            </div>
-          )}
+          {/* Analyse button */}
+          <button
+            onClick={handleAnalyse}
+            className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
+          >
+            <BarChart3 className="w-4 h-4" />
+            Analyse Batch
+          </button>
 
           {/* History toggle */}
           {history.length > 0 && (
@@ -694,18 +672,37 @@ export default function CalculatorPage() {
             </Card>
           )}
         </div>
+        )}
 
-        {/* ── RESULTS PANEL ────────────────────────────────────────── */}
+        {/* ── RESULTS VIEW ────────────────────────────────────────── */}
         {analyzed && (
-          <>
-            {/* New Analysis button */}
+        <div className="space-y-6">
+          {/* Back + Actions bar */}
+          <div className="flex items-center gap-3">
             <button
               onClick={handleNewAnalysis}
-              className="flex items-center gap-2 text-sm font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+              className="flex items-center gap-1.5 text-sm font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
             >
-              <RefreshCw className="w-4 h-4" />
-              New Analysis
+              <ArrowDown className="w-4 h-4 rotate-90" />
+              Back
             </button>
+            <div className="flex-1" />
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-50"
+            >
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              {saving ? "Saving..." : "Save"}
+            </button>
+            <button
+              onClick={handleExport}
+              className="flex items-center gap-2 px-4 py-2 bg-muted/50 hover:bg-muted text-foreground text-sm font-semibold rounded-xl transition-all border border-border"
+            >
+              <Download className="w-4 h-4" />
+              Export
+            </button>
+          </div>
 
             {/* Validation errors */}
             {hasErrors && (
@@ -1019,7 +1016,7 @@ export default function CalculatorPage() {
               </div>
             </>
           )}
-        </>
+        </div>
         )}
       </div>
     </div>

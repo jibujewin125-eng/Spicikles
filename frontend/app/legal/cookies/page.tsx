@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Cookie & Tracking Policy | iSpice",
+  title: "Cookie & Tracking Policy | Spicikles",
   description:
-    "How iSpice uses cookies, local storage, and session storage — and what we do not track.",
+    "How Spicikles uses cookies, local storage, and session storage — and what we do not track.",
 };
 
 export default function CookiesPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-3xl font-bold mb-6">Cookie &amp; Tracking Policy</h1>
-      <p className="text-sm text-muted-foreground mb-8">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Cookie & Tracking Policy" date="Last updated: August 28, 2026" />
 
-      <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+      <LegalProse>
         <section>
           <h2>1. Overview</h2>
           <p>
-            This policy explains what cookies and similar technologies iSpice
+            This policy explains what cookies and similar technologies Spicikles
             uses, why we use them, and what we do <strong>not</strong> track.
             We believe in transparency and minimal data collection.
           </p>
@@ -27,7 +25,7 @@ export default function CookiesPage() {
         <section>
           <h2>2. Cookies We Use</h2>
           <p>
-            iSpice uses only two cookies. Both are <strong>HttpOnly</strong>,
+            Spicikles uses only two cookies. Both are <strong>HttpOnly</strong>,
             meaning they cannot be accessed by JavaScript running in the browser
             and are only transmitted to our server over secure connections.
           </p>
@@ -72,11 +70,11 @@ export default function CookiesPage() {
         <section>
           <h2>3. Local &amp; Session Storage</h2>
           <p>
-            In addition to cookies, iSpice uses browser-based storage for
+            In addition to cookies, Spicikles uses browser-based storage for
             functional preferences:
           </p>
 
-          <h3>localStorage — ispice_theme</h3>
+          <h3>localStorage — spicikles_theme</h3>
           <ul>
             <li>
               <strong>Purpose:</strong> Remembers your theme preference (light
@@ -96,7 +94,7 @@ export default function CookiesPage() {
             </li>
           </ul>
 
-          <h3>sessionStorage — ispice_geo</h3>
+          <h3>sessionStorage — spicikles_geo</h3>
           <ul>
             <li>
               <strong>Purpose:</strong> Stores approximate geolocation data
@@ -121,7 +119,7 @@ export default function CookiesPage() {
         <section>
           <h2>4. What We Do Not Use</h2>
           <p>
-            iSpice does <strong>not</strong> use:
+            Spicikles does <strong>not</strong> use:
           </p>
           <ul>
             <li>Analytics cookies or analytics services (no Google Analytics, no Mixpanel, no similar tools)</li>
@@ -136,7 +134,7 @@ export default function CookiesPage() {
         <section>
           <h2>5. Content Security &amp; Third-Party Scripts</h2>
           <p>
-            iSpice enforces strict Content Security Policy (CSP) headers that
+            Spicikles enforces strict Content Security Policy (CSP) headers that
             block third-party scripts from executing on our platform. This
             prevents unauthorised tracking, data exfiltration, and cross-site
             scripting attacks.
@@ -146,10 +144,10 @@ export default function CookiesPage() {
           </p>
           <ul>
             <li>
-              <strong>camera:</strong> Disabled — not used by iSpice.
+              <strong>camera:</strong> Disabled — not used by Spicikles.
             </li>
             <li>
-              <strong>microphone:</strong> Disabled — not used by iSpice.
+              <strong>microphone:</strong> Disabled — not used by Spicikles.
             </li>
             <li>
               <strong>geolocation:</strong> Restricted to first-party only —
@@ -187,13 +185,13 @@ export default function CookiesPage() {
           <h2>8. Contact</h2>
           <p>
             Questions about this Policy? Reach us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             .
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

@@ -6,10 +6,16 @@ interface GeoPosition {
   lng: string;
 }
 
-const DEFAULT: GeoPosition = { lat: "10.0", lng: "76.5" };
-const CACHE_KEY = "ispice_geo";
+export type GeoStatus = "pending" | "granted" | "denied" | "unavailable";
 
-export function useGeolocation(): GeoPosition {
+export interface GeoResult extends GeoPosition {
+  status: GeoStatus;
+}
+
+const DEFAULT: GeoPosition = { lat: "10.0", lng: "76.5" };
+const CACHE_KEY = "spicikles_geo";
+
+export function useGeolocation(): GeoResult {
   const [position, setPosition] = useState<GeoPosition>(() => {
     if (typeof window === "undefined") return DEFAULT;
     const cached = sessionStorage.getItem(CACHE_KEY);
@@ -18,13 +24,25 @@ export function useGeolocation(): GeoPosition {
     }
     return DEFAULT;
   });
+  const [status, setStatus] = useState<GeoStatus>(() => {
+    if (typeof window === "undefined") return "pending";
+    if (sessionStorage.getItem(CACHE_KEY)) return "granted";
+    if (!navigator.geolocation) return "unavailable";
+    return "pending";
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const cached = sessionStorage.getItem(CACHE_KEY);
-    if (cached) return;
+    if (cached) {
+      setStatus("granted");
+      return;
+    }
 
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      setStatus("unavailable");
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const newPos = {
@@ -33,15 +51,17 @@ export function useGeolocation(): GeoPosition {
         };
         sessionStorage.setItem(CACHE_KEY, JSON.stringify(newPos));
         setPosition(newPos);
+        setStatus("granted");
       },
       () => {
         if (process.env.NODE_ENV === "development") {
           console.warn("[Geolocation] Using default coordinates (Kerala)");
         }
+        setStatus("denied");
       },
       { enableHighAccuracy: false, timeout: 5000 }
     );
   }, []);
 
-  return position;
+  return { ...position, status };
 }

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Notification
 from app.services.socket_service import notify_user
 
-logger = logging.getLogger("spicyin.notification")
+logger = logging.getLogger("spicikles.notification")
 
 
 def notification_to_dict(notification: Notification) -> dict:

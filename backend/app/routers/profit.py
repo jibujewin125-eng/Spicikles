@@ -16,7 +16,7 @@ from app.schemas import (
 )
 from app.services import profit_analysis as engine
 
-logger = logging.getLogger("spicyin.profit")
+logger = logging.getLogger("spicikles.profit")
 
 router = APIRouter(prefix="/profit", tags=["profit"])
 
@@ -28,7 +28,6 @@ def _response_from_record(record: ProfitAnalysis, result: dict) -> ProfitAnalyse
         raw_weight_kg=float(record.raw_weight_kg),
         processed_weight_kg=float(record.processed_weight_kg),
         raw_cost_per_kg=float(record.raw_cost_per_kg),
-        processing_cost=float(record.processing_cost),
         selling_price_per_kg=float(record.selling_price_per_kg),
         expected_min_yield=float(record.expected_min_yield) if record.expected_min_yield is not None else None,
         expected_max_yield=float(record.expected_max_yield) if record.expected_max_yield is not None else None,

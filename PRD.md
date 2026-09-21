@@ -1,0 +1,513 @@
+# Spicikles — Product Requirements Document
+
+**Version:** 1.0.0
+**Date:** 2026-09-21
+**Status:** Active Development
+**Domain:** i-spice / spicikles.com
+
+> **Trade · Grow · Prosper** — Kerala Spices
+
+---
+
+## 1. Executive Summary
+
+Spicikles is a full-stack digital marketplace and analytics platform purpose-built for Kerala's spice trading ecosystem. It connects spice farmers, verified traders, and platform administrators through real-time commodity pricing, geospatial trader discovery, a profit analysis engine, and an end-to-end bidding and messaging workflow.
+
+The platform scrapes live prices for **cardamom, black pepper, nutmeg, and turmeric** from official sources (Spices Board India, IPSTA/CML, KisanDeals), provides AI-powered commodity insights via OpenRouter, and offers a deterministic profit analysis engine that evaluates yield, costs, revenue, and margin — all server-side, never trusted from the client.
+
+All features are currently **free** (payment gateway removed on 2026-07-24). The system is production-ready with JWT authentication (access + refresh tokens), role-based access control (farmer / trader / admin), TOTP-based two-factor authentication, real-time WebSocket chat via Socket.IO, PostGIS-powered geographic queries, and comprehensive error handling.
+
+---
+
+## 2. Problem Statement
+
+Kerala's spice trade — a multi-billion-rupee industry — remains fragmented across phone calls, informal middlemen, and paper ledgers. Farmers lack transparent, real-time market pricing and struggle to reach verified buyers. Traders have no centralized way to discover nearby suppliers, post competitive bids, or manage deal flow at scale. The result: information asymmetry, unfair pricing, missed deals, and zero traceability.
+
+**Core problems Spicikles solves:**
+
+| Problem | Impact | Spicikles Solution |
+|---|---|---|
+| No centralized, live commodity pricing | Farmers sell below market rate | Scraped live rates from Spices Board, IPSTA/CML, updated every 12 hours |
+| Middleman opacity | Farmers receive 40-60% of final price | Direct farmer-trader bidding with transparent pricing |
+| No geographic discovery | Traders rely on word-of-mouth | PostGIS-powered Trader Map with radius-based search |
+| No profit visibility | Farmers can't evaluate deals | Deterministic Profit Analyser with yield, cost, and margin analysis |
+| Informal deal tracking | No audit trail | Transaction log, calendar, and analytics dashboard |
+| No real-time communication | Delayed negotiations | Socket.IO chat tied to bid expressions |
+
+---
+
+## 3. Target Users
+
+### 3.1 Spice Farmers (Primary)
+- Small to mid-scale spice cultivators in Kerala (cardamom, pepper, nutmeg, turmeric)
+- Need: real-time market rates, profit analysis, trader discovery, deal tracking
+- Access: free, full platform features
+
+### 3.2 Spice Traders / Buyers
+- Registered spice merchants, procurement agents, cooperatives
+- Need: nearby farmer discovery, bid management, deal pipeline, verification badge
+- Access: free, verified by admin before bidding is enabled
+
+### 3.3 Platform Administrators
+- Spicikles operations team
+- Need: trader verification, user management, system health, scraper monitoring
+- Access: full admin dashboard
+
+---
+
+## 4. Core Features
+
+### 4.1 Live Commodity Rates
+
+**Endpoint:** `GET /rates/live`, `GET /rates/history`
+
+Real-time pricing for four core Kerala spices, scraped automatically twice daily (06:00 and 18:00 IST) via APScheduler:
+
+| Commodity | Source | Scraper |
+|---|---|---|
+| Cardamom (Small) | Spices Board India | `spices_board_scraper.py` |
+| Cardamom (Large) | Spices Board India | `spices_board_scraper.py` |
+| Black Pepper | CML / Commodity Market Live | `ipsta.py` |
+| Turmeric | CML / Commodity Market Live | `turmeric_scraper.py` |
+| Nutmeg | KisanDeals | `nutmeg_scraper.py` |
+
+**Key behaviors:**
+- All scrapers run in parallel with retry logic (`scrape_with_retry`)
+- On failure, the system falls back to `is_indicative = true` (last known rate)
+- Redis cache is cleared after each scrape run to serve fresh data
+- Scrape errors are logged to `scrape_error_logs` table with 90-day retention
+- Historical rates stored for 30-day trend analysis
+- Admin alert emails sent on scrape failure (via SendGrid)
+
+### 4.2 Profit Analyser
+
+**Endpoint:** `POST /profit/analyze`, `GET /profit/history`
+
+A deterministic, server-side analysis engine (no LLM, no DB, no network — pure functions) that evaluates a farmer's spice batch across two independent axes:
+
+**Yield Axis:**
+- Compares actual yield % against farmer-provided expected min/max benchmarks
+- Classifies as: JACKPOT / EXCELLENT / GOOD / AVERAGE / BAD / WORST_DEAL / INVALID
+
+**Financial Axis:**
+- Evaluates profit margin against break-even price
+- Thresholds: exceptional (35%+), strong (20%+), healthy (10%+)
+- Classifies as: JACKPOT / EXCELLENT / GOOD / AVERAGE / BAD / WORST_DEAL
+
+**Overall Assessment:**
+- Combines both axes using a matrix of yield + financial classifications
+- Generates: headline, yield line, finance line, watch line, opportunity line
+
+**Advanced Features:**
+- 6 cost categories: labour, drying, energy, transport, packaging, other
+- 6 scenario models (current, ±10% yield, ±10% price, +10% processing cost)
+- Opportunity lever detection (yield vs. price vs. cost reduction)
+- All results saved to `profit_analyses` table for history
+- Frontend mirror at `frontend/lib/profitAnalysis.ts` (must stay in sync)
+
+### 4.3 Trader Map (Geospatial Discovery)
+
+**Endpoints:** `GET /traders/nearby`, `GET /traders/map/farmers`, `GET /geo/search`
+
+- PostGIS-powered geographic queries using `ST_DWithin`, `ST_Distance`
+- Trader location stored as `Geography(POINT, 4326)` column
+- Radius-based search (default 100 km) with commodity filter
+- Leaflet + React-Leaflet frontend with Supercluster clustering
+- Nominatim/OpenStreetMap geocoding via `/geo/search`
+- Map view for farmers to discover traders and their active bids
+- Map view for traders to discover nearby farmers (admin API)
+
+### 4.4 Marketplace
+
+**Endpoints:** `GET /marketplace/listings`, `GET /marketplace/product/{id}`
+
+- Public listing of all active trader bids with commodity, price, store name, verification status, zone
+- Product detail page with seller info, market rate comparison, commodity descriptions
+- Commodity-specific metadata: description, moisture content, quality grade, delivery terms
+- Image upload support for bid photos (JPEG, PNG, WebP, GIF; max 5 MB)
+- Filter by commodity type
+
+### 4.5 Bidding & Expression of Interest
+
+**Endpoints:** `POST /traders/bids`, `POST /traders/bids/express`, `PATCH /traders/expressions/{id}`
+
+**Trader workflow:**
+1. Create a bid with commodity, price per kg, active-until date
+2. Upload product photo (stored at `/uploads/bids/`)
+3. Receive expressions of interest from farmers
+4. Update expression status: contacted → accepted / declined / transacted
+
+**Farmer workflow:**
+1. Browse active bids on marketplace or trader map
+2. Express interest with yield quantity (kg)
+3. Receive notifications on status changes
+
+**Business rules:**
+- Trader must be verified by admin before creating bids
+- Duplicate expressions from same farmer on same bid are rejected (HTTP 409)
+- Expired bids cannot receive new expressions
+- All status changes trigger push notifications to the other party
+
+### 4.6 Chat (Real-Time Messaging)
+
+**Endpoints:** `GET /chat/conversations`, `GET /chat/conversations/{id}/messages`, `POST /chat/conversations/{id}/messages`
+
+- Socket.IO integration for real-time message delivery
+- Conversations scoped to bid expressions (farmer ↔ trader)
+- Cursor-based pagination for message history
+- Unread message count per conversation
+- Auto-read on message fetch (mark unread messages as read)
+- Notifications dispatched on new messages via `NotificationService`
+- Batch-loaded conversation list with last message preview and unread counts
+
+### 4.7 Calendar & Transaction Log
+
+**Endpoints:** `GET /calendar/dashboard`, `GET /calendar/entries`, `POST /calendar/entries`, `PATCH /calendar/entries/{id}`, `DELETE /calendar/entries/{id}`
+
+- Farmer-only feature for tracking sales over time
+- Dashboard with: monthly revenue, yearly revenue, best-performing spice, avg realized price vs. market price, 6-month revenue trend
+- CRUD operations on individual transaction entries
+- Future-date validation (cannot log future sales)
+- Calendar entries feed into analytics and profit analysis
+
+### 4.8 Analytics Dashboard
+
+**Endpoints:** `GET /analytics/overview`, `GET /analytics/sales`, `GET /analytics/recommendations`
+
+- Monthly revenue, transaction count, average price, best spice
+- Commodity revenue breakdown with percentage share
+- Market trends from live rates
+- Monthly revenue time series
+- Earnings sparkline and price trend data
+- Sell/Hold recommendations based on live vs. indicative rates
+
+### 4.9 Notifications
+
+**Endpoints:** `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `PATCH /notifications/read-all`, `DELETE /notifications/{id}`, `GET /notifications/preferences`, `PATCH /notifications/preferences`
+
+- Cursor-based pagination with configurable limit
+- Notification types: `new_message`, `farmer_interested`, `trader_contacted`, `bid_declined`, `bid_completed`
+- Per-user preferences: push, email, sound, quiet hours, per-type overrides
+- Metadata-rich (JSONB): bid_id, expression_id, commodity, farmer_name
+- Admin cleanup endpoint with configurable retention (7-365 days)
+- Stored in `notifications` table with `is_read` flag
+
+### 4.10 Admin Panel
+
+**Endpoints:** `GET /admin/traders`, `PATCH /admin/traders/{id}/verify`, `PATCH /admin/traders/{id}`, `GET /admin/stats`, `GET /admin/health`
+
+- Trader verification workflow (toggle `verified` flag)
+- Trader management: update store name, zone, address
+- Platform statistics: total users, active farmers, active traders, total trades
+- System health: database connectivity, last scrape timestamp, API status
+- Recent users list (last 10 signups)
+
+### 4.11 Authentication & Security
+
+**Endpoints:** `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/2fa/setup`, `POST /auth/2fa/verify`, `POST /auth/2fa/disable`
+
+- **JWT tokens:** HS256-signed access tokens (30 min expiry) + refresh tokens (7 day expiry)
+- **Password hashing:** bcrypt with auto-generated salt
+- **Role-based access:** `farmer`, `trader`, `admin` — enforced via `require_role()` dependency
+- **Two-Factor Authentication (TOTP):**
+  - PyOTP-based TOTP secret generation
+  - QR code generation via `qrcode[pil]` for authenticator apps
+  - Backup codes (hashed, single-use) stored in `totp_backup_codes`
+- **Session management:** Active sessions tracked in `active_sessions` with device info, IP, last active
+- **Password/username change tracking:** `password_changed_at`, `username_changed_at` timestamps
+- **JWT secret validation:** Refuses to start in production without a proper `JWT_SECRET_KEY`
+
+### 4.12 Image Upload
+
+**Endpoint:** `POST /upload`, `POST /traders/bids/{id}/upload`
+
+- Static file serving via FastAPI `StaticFiles` at `/uploads/`
+- Supported formats: JPEG, PNG, WebP, GIF
+- Maximum size: 5 MB
+- Organized by type: `/uploads/bids/` for bid photos
+- User avatar support via `avatar_url` field
+
+### 4.13 AI Commodity Insights (Optional)
+
+**Service:** `app/services/ai_service.py`
+
+- Powered by OpenRouter API (model: `inclusionai/ling-3.0-flash:free`)
+- Generates 3-4 sentence market analysis based on 30-day price data
+- Inputs: current price, 30-day range, average, trend direction, data point count
+- Disabled gracefully when `OPENROUTER_API_KEY` is not set
+- Temperature 0.3 for factual, data-driven output
+- 15-second timeout, non-blocking (returns `None` on failure)
+
+### 4.14 User Settings & Privacy
+
+**Tables:** `user_settings`, `notification_preferences`, `privacy_settings`
+
+- **User Settings:** preferred commodities, unit (kg), payment method, delivery method, buying area, quantity range, quality grade, theme (system/light/dark), language, currency (INR)
+- **Privacy Settings:** profile discoverable, approximate location visibility, contact permissions
+- **Notification Preferences:** per-type overrides, quiet hours, push/email/sound toggles
+
+### 4.15 Geocoding
+
+**Endpoint:** `GET /geo/search`
+
+- OpenStreetMap Nominatim integration
+- Returns: display name, lat/lng, city, state, country
+- Used for trader location search and store address lookup
+
+---
+
+## 5. Non-Functional Requirements
+
+### 5.1 Performance
+- Database connection pool: 10 base connections, 20 overflow
+- Redis caching for live rates (cleared on scrape)
+- `pool_pre_ping` enabled for connection health checks
+- Statement cache disabled (`statement_cache_size=0`) for async compatibility
+- Batch-loaded queries in chat and trader list endpoints (N+1 prevention)
+
+### 5.2 Security
+- CORS configurable via `CORS_ORIGINS` env var
+- JWT secret auto-generated in debug mode, enforced in production
+- bcrypt password hashing
+- TOTP 2FA with backup codes
+- Role-based endpoint protection
+- File upload validation (type + size)
+- Input validation via Pydantic schemas
+- Global exception handlers with sanitized error responses
+- No secrets in codebase (all via `.env`)
+
+### 5.3 Reliability
+- Scraper retry logic with exponential backoff
+- Graceful degradation: AI insights optional, Redis optional
+- Fallback to indicative rates on scraper failure
+- Scraper error logging with 90-day retention
+- Admin alert emails on critical failures
+- Health check endpoint at `GET /health`
+
+### 5.4 Scalability
+- Async I/O throughout (FastAPI + asyncpg + SQLAlchemy async)
+- Socket.IO for real-time features (WebSocket transport)
+- Cursor-based pagination (not offset-based)
+- APScheduler for background job management
+
+### 5.5 Observability
+- Structured JSON logging (timestamp, level, logger, message)
+- Scrape error logs with source, type, and raw message
+- Admin health dashboard (DB, API, last scrape)
+- System statistics endpoint
+
+### 5.6 Internationalization
+- `next-intl` for frontend i18n
+- Malayalam + English support (via `messages/` directory)
+- Locale-based routing (`/[locale]/...`)
+
+---
+
+## 6. Tech Stack
+
+### 6.1 Frontend
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16 (App Router) |
+| Language | TypeScript 5.4+ |
+| UI | React 19, Radix UI primitives, Tailwind CSS 3.4 |
+| State/Forms | React hooks, controlled components |
+| Charts | Recharts 3.8 |
+| Maps | Leaflet + React-Leaflet + Supercluster |
+| Real-time | Socket.IO Client 4.8 |
+| i18n | next-intl 4.14 |
+| Testing | Vitest 4.11, Testing Library, Playwright 1.62 |
+| Build | Next.js, PostCSS, Autoprefixer |
+
+### 6.2 Backend
+| Layer | Technology |
+|---|---|
+| Framework | FastAPI 0.141 |
+| ASGI | Uvicorn 0.31 |
+| Database | PostgreSQL (via asyncpg 0.31) |
+| ORM | SQLAlchemy 2.0 (async, with GeoAlchemy2) |
+| PostGIS | GeoAlchemy2 0.15.1 |
+| Auth | python-jose (JWT), bcrypt 4.2, pyotp 2.10 |
+| HTTP Client | httpx 0.28 |
+| Scraping | BeautifulSoup4 4.12, lxml 6.1 |
+| Scheduling | APScheduler 3.10 |
+| Real-time | python-socketio 5.16 |
+| Email | SendGrid 6.11 |
+| Config | pydantic-settings 2.6, python-dotenv 1.2 |
+| QR Code | qrcode 8.0 + Pillow 12+ |
+| Caching | Redis 5.2 (optional) |
+
+### 6.3 Database
+
+16+ tables managed via SQLAlchemy declarative base with `Base.metadata.create_all`:
+
+| Table | Purpose |
+|---|---|
+| `users` | User accounts (email, role, 2FA, avatar) |
+| `traders` | Trader profiles (store, location, verification) |
+| `live_rates` | Current commodity prices (unique per commodity) |
+| `historical_rates` | 30-day price history |
+| `trader_bids` | Active bids from traders |
+| `bid_expressions` | Farmer interest in bids |
+| `messages` | Chat messages (sender, receiver, expression) |
+| `transaction_logs` | Farmer sales records |
+| `notifications` | Push/email notifications (JSONB metadata) |
+| `notification_preferences` | Per-user notification config |
+| `user_settings` | User preferences (commodity, theme, language) |
+| `privacy_settings` | Profile visibility controls |
+| `active_sessions` | Device/IP session tracking |
+| `totp_backup_codes` | 2FA backup codes (hashed) |
+| `profit_analyses` | Saved profit analysis batches |
+| `scrape_error_logs` | Scraper failure audit trail |
+
+### 6.4 Infrastructure
+| Component | Details |
+|---|---|
+| Backend port | 8000 |
+| Frontend port | 6174 |
+| Database | Supabase PostgreSQL (localhost:5432 in dev) |
+| Redis | localhost:6379 (optional, for caching) |
+| File storage | Local filesystem at `/uploads/` |
+| Geocoding | OpenStreetMap Nominatim |
+| AI | OpenRouter API (optional) |
+
+---
+
+## 7. Success Metrics
+
+### 7.1 User Adoption
+- Total registered users (farmers + traders)
+- Monthly active users (MAU)
+- Trader verification rate
+- Farmer-trader connection rate (expressions per bid)
+
+### 7.2 Platform Health
+- Scraper success rate (target: >95%)
+- API response time (target: <500ms p95)
+- WebSocket connection stability
+- System uptime (target: 99.5%)
+
+### 7.3 Business Impact
+- Total transaction volume (₹ and kg)
+- Number of completed deals (status: `transacted`)
+- Farmer average realized price vs. market rate
+- Profit analyser usage rate
+
+### 7.4 Code Quality
+- Backend test coverage: 110 tests (pytest)
+- Frontend unit tests: 50 tests (vitest)
+- E2E tests: 6 tests (Playwright)
+- Zero critical security vulnerabilities
+
+---
+
+## 8. Constraints & Assumptions
+
+### 8.1 Constraints
+- **Payment gateway removed** — All features are free; Razorpay integration stripped on 2026-07-24. Reinstatement requires re-adding config fields, models, and router.
+- **Scraping dependency** — Live rates depend on third-party websites (Spices Board, CML, KisanDeals). Changes to their HTML structure will break scrapers.
+- **Kerala-focused** — Platform is designed for Kerala's spice geography; expansion to other states requires additional scraper sources.
+- **Single-commodity scope** — Currently tracks 4 spices (cardamom, black pepper, nutmeg, turmeric). Adding more requires new scrapers and model updates.
+- **No mobile app** — Web-only (responsive). Native mobile apps would require separate development.
+- **Redis optional** — Caching layer is graceful-degraded; not required for core functionality.
+- **AI optional** — OpenRouter integration is disabled when API key is absent.
+
+### 8.2 Assumptions
+- Users have reliable internet access (at least intermittently) for price updates
+- Scraped prices from official sources are accurate and timely
+- Farmers can self-report yield weights and costs for profit analysis
+- Trader verification is a manual admin process (not automated KYC)
+- Email delivery via SendGrid is functional for alerts
+- PostGIS extension is available in the PostgreSQL deployment
+- All monetary values are in INR (₹)
+
+### 8.3 Dependencies
+| Dependency | Risk | Mitigation |
+|---|---|---|
+| Spices Board India website | High — HTML changes break scraper | Multi-strategy parsing, fallback to indicative rates |
+| CML / Commodity Market Live | Medium — site availability | Retry logic, error logging, email alerts |
+| KisanDeals | Medium — site availability | Retry logic, error logging |
+| OpenRouter API | Low — optional feature | Graceful disable when key absent |
+| SendGrid | Low — alert-only | Non-blocking, logged failures |
+| Supabase PostgreSQL | Low | Standard PostgreSQL, portable |
+| Nominatim (OSM) | Low — rate-limited | User-Agent header, 10s timeout |
+
+---
+
+## 9. API Route Map
+
+| Prefix | Router | Tags |
+|---|---|---|
+| `/auth` | `auth.py` | Authentication |
+| `/rates` | `rates.py` | Live & historical rates |
+| `/profit` | `profit.py` | Profit analysis |
+| `/traders` | `traders.py` | Trader profiles, bids, expressions |
+| `/calendar` | `calendar.py` | Transaction calendar |
+| `/admin` | `admin.py` | Admin dashboard |
+| `/contact` | `contact.py` | Contact form |
+| `/marketplace` | `marketplace.py` | Public marketplace listings |
+| `/activity` | `activity.py` | User activity feed |
+| `/analytics` | `analytics.py` | Analytics dashboard |
+| `/users` | `users.py` | User profile management |
+| `/notifications` | `notifications.py` | Push notifications |
+| `/chat` | `chat.py` | Real-time messaging |
+| `/geo` | `geo.py` | Geocoding |
+| `/settings` | `settings.py` | User settings |
+| `/upload` | `upload.py` | File uploads |
+| `/health` | `main.py` | Health check |
+
+---
+
+## 10. Appendix
+
+### 10.1 Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://...` | PostgreSQL connection string |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis connection string |
+| `JWT_SECRET_KEY` | *(required)* | HS256 signing key |
+| `JWT_ALGORITHM` | `HS256` | JWT algorithm |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Access token TTL |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token TTL |
+| `OPENROUTER_API_KEY` | *(optional)* | AI insight API key |
+| `SENDGRID_API_KEY` | *(optional)* | Email alert API key |
+| `SUPABASE_URL` | *(optional)* | Supabase project URL |
+| `SUPABASE_SERVICE_KEY` | *(optional)* | Supabase service role key |
+| `CORS_ORIGINS` | `http://localhost:3000` | Allowed origins (comma-separated) |
+| `DEBUG` | `false` | Debug mode |
+| `TRANSPORT_BASE_RATE_PER_KM` | `8` | Transport cost calculation |
+
+### 10.2 Database Schema Highlights
+
+- **UUID primary keys** on all tables (v4 random)
+- **JSONB columns** for flexible metadata (notifications, advanced costs, user preferences)
+- **Geography(POINT, 4326)** for trader locations with PostGIS spatial queries
+- **Computed columns** on `transaction_logs.total_revenue` (`qty_kg * price_per_kg`)
+- **Unique constraints** on `live_rates.commodity` and `traders.user_id`
+- **Cascade deletes** on user deletion (trader profiles, bids, messages, notifications)
+- **Timezone-aware timestamps** throughout (`DateTime(timezone=True)`)
+
+### 10.3 Scraper Architecture
+
+```
+APScheduler (06:00 & 18:00 IST)
+  └─ daily_scrape()
+       ├─ scrape_with_retry("spices_board", SpicesBoardScraper.run)
+       ├─ scrape_with_retry("black_pepper", IpstaScraper.run)
+       ├─ scrape_with_retry("turmeric", TurmericScraper.run)
+       └─ scrape_with_retry("nutmeg", NutmegScraper.run)
+            └─ Each scraper:
+                 1. Fetch HTML via httpx
+                 2. Parse with BeautifulSoup/lxml
+                 3. Extract price(s)
+                 4. Upsert to live_rates table
+                 5. Log errors on failure
+                 6. Send alert email on failure
+       └─ Clear Redis cache
+       └─ Cleanup old error logs (90-day retention)
+```
+
+---
+
+*Document generated from codebase analysis. Last updated: 2026-09-21.*

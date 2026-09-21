@@ -1,30 +1,26 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Grievance Redressal | iSpice",
+  title: "Grievance Redressal | Spicikles",
   description:
-    "How to raise a grievance with iSpice and what to expect from our redressal process.",
+    "How to raise a grievance with Spicikles and what to expect from our redressal process.",
 };
 
 export default function GrievancePage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="mb-2 text-3xl font-bold tracking-tight">
-        Grievance Redressal Mechanism
-      </h1>
-      <p className="mb-8 text-sm text-muted-foreground">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Grievance Redressal Mechanism" date="Last updated: August 28, 2026" />
 
-      <div className="space-y-8 text-base leading-relaxed">
+      <LegalProse>
         <section>
-          <h2 className="mb-3 text-xl font-semibold">1. What Is a Grievance?</h2>
+          <h2>1. What Is a Grievance?</h2>
           <p>
             A grievance is any complaint, concern, or issue you wish to raise
-            about your experience on iSpice. This includes, but is not limited
+            about your experience on Spicikles. This includes, but is not limited
             to:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               <strong>Privacy concerns:</strong> How your personal data is
               collected, used, stored, or shared.
@@ -54,25 +50,25 @@ export default function GrievancePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             2. How to Submit a Grievance
           </h2>
           <p>
             To raise a grievance, send an email to{" "}
             <strong>
-              <a href="mailto:grievance@spicyin.com" className="underline underline-offset-2 hover:text-primary">
-                grievance@spicyin.com
+              <a href="mailto:grievance@spicikles.com">
+                grievance@spicikles.com
               </a>
             </strong>
             . This is the dedicated channel for all grievance-related
             communications.
           </p>
-          <p className="mt-2">
+          <p>
             Please include the following information in your email:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>Your full name</li>
-            <li>Your registered email address on iSpice</li>
+            <li>Your registered email address on Spicikles</li>
             <li>Your account ID (if available)</li>
             <li>A clear and concise description of the grievance</li>
             <li>
@@ -81,7 +77,7 @@ export default function GrievancePage() {
             </li>
             <li>Any supporting evidence (screenshots, links, etc.)</li>
           </ul>
-          <p className="mt-2">
+          <p>
             Grievances submitted through other channels (e.g., social media or
             in-app chat) may not be processed through this mechanism and
             should be re-sent to the email above.
@@ -89,13 +85,13 @@ export default function GrievancePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             3. Acknowledgment Process
           </h2>
           <p>
             Once we receive your grievance:
           </p>
-          <ol className="mt-2 list-decimal space-y-1 pl-6">
+          <ol>
             <li>
               <strong>Acknowledgment:</strong> We will confirm receipt of your
               grievance within <strong>48 hours</strong> via email.
@@ -117,13 +113,13 @@ export default function GrievancePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             4. Expected Response Timeline
           </h2>
           <p>
             We aim to resolve grievances within the following timeframes:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               <strong>Acknowledgment:</strong> Within 48 hours of receipt
             </li>
@@ -137,19 +133,19 @@ export default function GrievancePage() {
               provide a revised timeline.
             </li>
           </ul>
-          <p className="mt-2">
+          <p>
             Timelines may vary depending on the complexity of the issue and
             the information available to us.
           </p>
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">5. Escalation Path</h2>
+          <h2>5. Escalation Path</h2>
           <p>
             If you are not satisfied with the initial resolution, you may
             escalate your grievance:
           </p>
-          <ol className="mt-2 list-decimal space-y-1 pl-6">
+          <ol>
             <li>
               <strong>First escalation:</strong> Reply to the resolution email
               and request a review by a senior team member.
@@ -157,16 +153,16 @@ export default function GrievancePage() {
             <li>
               <strong>Second escalation:</strong> Contact the Grievance
               Officer directly at{" "}
-              <strong>grievance@spicyin.com</strong> with the subject line
+              <strong>grievance@spicikles.com</strong> with the subject line
               &quot;Escalation — the Grievance Officer&quot;.
             </li>
           </ol>
-          <p className="mt-2">
+          <p>
             The Grievance Officer will review escalated matters and provide
             a final response. The name of the designated Grievance Officer
             is <strong>Grievance Officer</strong>.
           </p>
-          <p className="mt-2">
+          <p>
             If you remain unsatisfied after the final response, you may
             have the right to approach the relevant data protection
             authority or seek legal remedies under applicable law.
@@ -174,14 +170,14 @@ export default function GrievancePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             6. Types of Complaints
           </h2>
           <p>
             Below is a summary of the types of complaints we handle and what
             to expect:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               <strong>Privacy complaints:</strong> Related to data handling,
               consent, access, or deletion requests. Reviewed in accordance
@@ -211,24 +207,24 @@ export default function GrievancePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">7. Contact</h2>
+          <h2>7. Contact</h2>
           <p>
             All grievance-related correspondence should be directed to:
           </p>
-          <p className="mt-2">
+          <p>
             <strong>Email:</strong>{" "}
-            <a href="mailto:grievance@spicyin.com" className="underline underline-offset-2 hover:text-primary">
-              grievance@spicyin.com
+            <a href="mailto:grievance@spicikles.com">
+              grievance@spicikles.com
             </a>
             <br />
             <strong>Grievance Officer:</strong> Grievance Officer
           </p>
-          <p className="mt-2">
+          <p>
             Please do not include sensitive information (such as passwords or
             payment details) in your grievance email.
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

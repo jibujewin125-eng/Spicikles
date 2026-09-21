@@ -12,7 +12,7 @@ from app.models import LiveRate, ScrapeErrorLog, HistoricalRate
 from app.core.database import async_session_factory
 from app.core.config import settings
 
-logger = logging.getLogger("spicyin.scraper")
+logger = logging.getLogger("spicikles.scraper")
 
 
 async def scrape_with_retry(
@@ -123,7 +123,7 @@ class BaseScraper:
             mail = Mail(
                 from_email=settings.alert_email_from,
                 to_emails=settings.alert_email_to,
-                subject=f"[SpicyIN Alert] Scrape Failed: {self.source_name}",
+                subject=f"[Spicikles Alert] Scrape Failed: {self.source_name}",
                 html_content=f"""
                     <h3>Scrape Failure Alert</h3>
                     <p><strong>Source:</strong> {self.source_name}</p>

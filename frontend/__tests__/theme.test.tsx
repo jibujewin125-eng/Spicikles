@@ -45,7 +45,7 @@ describe("ThemeProvider", () => {
   });
 
   it("reads saved theme from localStorage", () => {
-    localStorage.setItem("ispice_theme", "dark");
+    localStorage.setItem("spicikles_theme", "dark");
     render(
       <ThemeProvider>
         <TestChild />

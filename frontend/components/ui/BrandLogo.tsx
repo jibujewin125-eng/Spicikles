@@ -11,7 +11,7 @@ export function BrandLogo({ variant = 'full', className = '', size = 32 }: Brand
   const oliveGreen = "var(--brand-olive, #6B7F3A)";
   const warmWhite = "var(--brand-warm-white, #F3F3E9)";
 
-  // A geometric representation of the SpicyIN emblem
+  // A geometric representation of the Spicikles emblem
   const symbol = (
     <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="flex-shrink-0">
       <path d="M50 90C72.0914 90 90 72.0914 90 50C90 39.5768 86.0152 30.0838 79.4005 23.0189C74.6293 25.7944 64.9351 31.7915 54.9126 38.3846C49.914 41.6732 46.2573 45.4746 45 49.6586H25C26.1751 35.8504 37.7667 25 52 25V10C29.9086 10 10 27.9086 10 50C10 60.4232 13.9848 69.9162 20.5995 76.9811C25.3707 74.2056 35.0649 68.2085 45.0874 61.6154C50.086 58.3268 53.7427 54.5254 55 50.3414H75C73.8249 64.1496 62.2333 75 48 75V90Z" fill={oliveGreen}/>
@@ -24,8 +24,7 @@ export function BrandLogo({ variant = 'full', className = '', size = 32 }: Brand
 
   const wordmark = (
     <div className="flex items-baseline font-bold tracking-tight" style={{ fontFamily: "var(--font-body), sans-serif", fontSize: size * 0.85, lineHeight: 1 }}>
-      <span style={{ color: warmWhite }}>Spicy</span>
-      <span style={{ color: oliveGreen }}>IN</span>
+      <span style={{ color: oliveGreen }}>Spicikles</span>
     </div>
   );
 

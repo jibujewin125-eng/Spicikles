@@ -322,7 +322,7 @@ export default function TraderMapView() {
     // User marker
     const userIcon = L.divIcon({
       className: '',
-      html: `<div style="width:24px;height:24px;border-radius:50%;background:var(--turmeric, #eab308);border:4px solid #fff;box-shadow:0 0 0 2px var(--turmeric, #eab308), 0 4px 12px rgba(0,0,0,.3);animation: spicyin-pulse 2s infinite;"></div>`,
+      html: `<div style="width:24px;height:24px;border-radius:50%;background:var(--turmeric, #eab308);border:4px solid #fff;box-shadow:0 0 0 2px var(--turmeric, #eab308), 0 4px 12px rgba(0,0,0,.3);animation: spicikles-pulse 2s infinite;"></div>`,
       iconSize: [24, 24],
       iconAnchor: [12, 12],
     });
@@ -386,7 +386,7 @@ export default function TraderMapView() {
   return (
     <>
       <style>{`
-        @keyframes spicyin-pulse {
+        @keyframes spicikles-pulse {
           0% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7); }
           70% { box-shadow: 0 0 0 10px rgba(234, 179, 8, 0); }
           100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0); }

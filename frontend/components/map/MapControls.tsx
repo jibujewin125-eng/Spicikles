@@ -2,16 +2,18 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { MapFilters } from "@/types/map";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { LocateFixed, Search, SlidersHorizontal, X } from "lucide-react";
 
 interface MapControlsProps {
   filters: MapFilters;
   setFilters: (filters: MapFilters) => void;
+  /** Optional: center the map on the user's location. Hides the button when omitted. */
+  onLocate?: () => void;
 }
 
 const SPICES = ["CARDAMOM", "BLACK_PEPPER", "TURMERIC", "NUTMEG"];
 
-export function MapControls({ filters, setFilters }: MapControlsProps) {
+export function MapControls({ filters, setFilters, onLocate }: MapControlsProps) {
   const [showFilters, setShowFilters] = useState(false);
 
   const handleSearch = (query: string) => {
@@ -33,7 +35,7 @@ export function MapControls({ filters, setFilters }: MapControlsProps) {
   const hasActiveFilters = filters.organic || filters.exportReady || filters.spices.length > 0;
 
   return (
-    <Card className="p-3 border-border bg-card/95 backdrop-blur-md shadow-xl">
+    <Card className="p-0 border-0 shadow-none bg-transparent">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -53,8 +55,19 @@ export function MapControls({ filters, setFilters }: MapControlsProps) {
             </button>
           )}
         </div>
+        {onLocate && (
+          <button
+            onClick={onLocate}
+            aria-label="Center map on my location"
+            title="My location"
+            className="p-2 rounded-lg border transition-colors bg-muted/50 border-border text-muted-foreground hover:text-foreground"
+          >
+            <LocateFixed className="w-4 h-4" />
+          </button>
+        )}
         <button
           onClick={() => setShowFilters(!showFilters)}
+          aria-label="Toggle filters"
           className={`p-2 rounded-lg border transition-colors ${
             showFilters || hasActiveFilters
               ? "bg-primary/10 border-primary/30 text-primary"

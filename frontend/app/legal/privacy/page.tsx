@@ -1,34 +1,31 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | iSpice",
+  title: "Privacy Policy | Spicikles",
   description:
-    "How iSpice collects, uses, stores, and protects your personal data.",
+    "How Spicikles collects, uses, stores, and protects your personal data.",
 };
 
 export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-3xl font-bold mb-6">Privacy Policy</h1>
-      <p className="text-sm text-muted-foreground mb-8">
-        Last updated: August 28, 2026 &middot; Effective: August 28, 2026
-        &middot; Version: 1.0
-      </p>
+      <LegalHeader title="Privacy Policy" date="Last updated: August 28, 2026 · Effective: August 28, 2026 · Version: 1.0" />
 
-      <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+      <LegalProse>
         {/* ------------------------------------------------------------------ */}
         <section>
           <h2>1. Who We Are</h2>
           <p>
-            iSpice is a marketplace connecting farmers, traders, and buyers in
+            Spicikles is a marketplace connecting farmers, traders, and buyers in
             the spice industry. We are operated by JForge labs, a
             Private Limited Company registered in India.
           </p>
           <p>
             If you have questions about this policy or how we handle your data,
             contact us at{" "}
-            <a href="mailto:privacy@spicyin.com">privacy@spicyin.com</a> or{" "}
-            <a href="mailto:support@spicyin.com">support@spicyin.com</a>.
+            <a href="mailto:privacy@spicikles.com">privacy@spicikles.com</a> or{" "}
+            <a href="mailto:support@spicikles.com">support@spicikles.com</a>.
           </p>
         </section>
 
@@ -37,7 +34,7 @@ export default function PrivacyPolicyPage() {
           <h2>2. What Data We Collect</h2>
           <p>
             We only collect data that is necessary to provide and improve the
-            iSpice marketplace. Here is exactly what we collect and when:
+            Spicikles marketplace. Here is exactly what we collect and when:
           </p>
 
           <h3>2.1 Account Data (at signup)</h3>
@@ -80,7 +77,7 @@ export default function PrivacyPolicyPage() {
 
           <h3>2.4 Message Data</h3>
           <p>
-            When you communicate with other users through iSpice, we store:
+            When you communicate with other users through Spicikles, we store:
           </p>
           <ul>
             <li>Sender ID, receiver ID, message content, and timestamp</li>
@@ -124,7 +121,7 @@ export default function PrivacyPolicyPage() {
               never sent to our servers
             </li>
             <li>
-              <strong>Payment information</strong> — iSpice does not process
+              <strong>Payment information</strong> — Spicikles does not process
               payments. No credit card numbers, UPI IDs, or banking details
               are collected
             </li>
@@ -140,7 +137,7 @@ export default function PrivacyPolicyPage() {
           <h2>4. How We Use Your Data</h2>
           <p>We use the data we collect to:</p>
           <ul>
-            <li>Provide and maintain the iSpice marketplace</li>
+            <li>Provide and maintain the Spicikles marketplace</li>
             <li>Authenticate your account and manage sessions</li>
             <li>Enable messaging between farmers and traders</li>
             <li>
@@ -169,7 +166,7 @@ export default function PrivacyPolicyPage() {
           <ul>
             <li>
               <strong>Contract performance</strong> — processing is necessary
-              to provide the iSpice service you signed up for
+              to provide the Spicikles service you signed up for
             </li>
             <li>
               <strong>Legitimate interest</strong> — for security monitoring,
@@ -185,7 +182,7 @@ export default function PrivacyPolicyPage() {
         {/* ------------------------------------------------------------------ */}
         <section>
           <h2>6. Cookies and Local Storage</h2>
-          <p>iSpice uses a minimal number of cookies and storage mechanisms:</p>
+          <p>Spicikles uses a minimal number of cookies and storage mechanisms:</p>
           <ul>
             <li>
               <strong>access_token</strong> — HttpOnly cookie, expires in 30
@@ -239,7 +236,7 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2>8. AI and Automated Processing</h2>
           <p>
-            iSpice uses OpenRouter to provide market insights and
+            Spicikles uses OpenRouter to provide market insights and
             recommendations. When AI features are used:
           </p>
           <ul>
@@ -261,7 +258,7 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2>9. Web Scraping</h2>
           <p>
-            iSpice scrapes publicly available spice market prices to provide
+            Spicikles scrapes publicly available spice market prices to provide
             live rate data. This process:
           </p>
           <ul>
@@ -284,7 +281,7 @@ export default function PrivacyPolicyPage() {
           <h2>10. Email Communications</h2>
           <p>
             We use SendGrid to send email. Currently, emails are sent only for
-            administrative purposes such as admin alerts. iSpice does{" "}
+            administrative purposes such as admin alerts. Spicikles does{" "}
             <strong>not</strong> send marketing emails or promotional content
             to users.
           </p>
@@ -324,7 +321,7 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>
               <strong>When required by law</strong> — in response to valid
-              legal process or to protect the rights and safety of iSpice and
+              legal process or to protect the rights and safety of Spicikles and
               its users
             </li>
           </ul>
@@ -334,7 +331,7 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2>13. Your Privacy Controls</h2>
           <p>
-            iSpice gives you direct control over your privacy through the
+            Spicikles gives you direct control over your privacy through the
             settings page:
           </p>
           <ul>
@@ -438,7 +435,7 @@ export default function PrivacyPolicyPage() {
           </ul>
           <p>
             To exercise any of these rights, contact us at{" "}
-            <a href="mailto:privacy@spicyin.com">privacy@spicyin.com</a>. We will
+            <a href="mailto:privacy@spicikles.com">privacy@spicikles.com</a>. We will
             respond within 30 days.
           </p>
           <p>
@@ -451,7 +448,7 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2>17. Children's Privacy</h2>
           <p>
-            iSpice is not intended for users under the age of 18. We do not
+            Spicikles is not intended for users under the age of 18. We do not
             knowingly collect data from children. If we learn that a child has
             provided us with personal data, we will delete it promptly. See
             our <a href="/legal/age-policy">Age &amp; Safety</a> policy for
@@ -480,11 +477,11 @@ export default function PrivacyPolicyPage() {
           <ul>
             <li>
               <strong>Privacy enquiries:</strong>{" "}
-              <a href="mailto:privacy@spicyin.com">privacy@spicyin.com</a>
+              <a href="mailto:privacy@spicikles.com">privacy@spicikles.com</a>
             </li>
             <li>
               <strong>General support:</strong>{" "}
-              <a href="mailto:support@spicyin.com">support@spicyin.com</a>
+              <a href="mailto:support@spicikles.com">support@spicikles.com</a>
             </li>
           </ul>
           <p>
@@ -493,7 +490,7 @@ export default function PrivacyPolicyPage() {
             jurisdiction.
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

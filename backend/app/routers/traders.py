@@ -34,7 +34,7 @@ async def get_nearby_traders(
         nearby = await find_nearby_traders(db, lat, lng, radius, commodity)
     except Exception as e:
         import logging
-        logging.getLogger("spicyin.traders").error(f"Nearby traders query failed: {e}", exc_info=True)
+        logging.getLogger("spicikles.traders").error(f"Nearby traders query failed: {e}", exc_info=True)
         return []
     # PAYMENT_GATE_REMOVED — is_premium tier check removed. All farmers get full trader data.
     result = []

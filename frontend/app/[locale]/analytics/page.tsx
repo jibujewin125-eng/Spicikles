@@ -59,7 +59,7 @@ export default function AnalyticsPage() {
           <span className="w-2 h-2 rounded-full bg-primary" />
           <span className="text-xs font-semibold text-primary uppercase tracking-wider">Analytics</span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Financial Analytics</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">Financial Analytics</h1>
         <p className="text-muted-foreground mt-1 text-sm">Your trading performance at a glance</p>
       </div>
 

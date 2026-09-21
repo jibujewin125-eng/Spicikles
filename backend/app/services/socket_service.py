@@ -23,7 +23,7 @@ import socketio
 from app.core.auth import decode_token
 from app.core.config import settings
 
-logger = logging.getLogger("spicyin.socket")
+logger = logging.getLogger("spicikles.socket")
 
 sio = socketio.AsyncServer(
     async_mode="asgi",

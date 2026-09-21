@@ -38,7 +38,7 @@ export function Footer() {
           <div>
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Platform</h4>
             <ul className="space-y-2.5">
-              {[{ label: "Home", href: `/${locale}` }, { label: "Features", href: `/${locale}/features` }, { label: "Pricing", href: `/${locale}/pricing` }, { label: "Contact", href: `/${locale}/contact` }].map((item) => (
+              {[{ label: "Home", href: `/${locale}` }, { label: "About", href: `/${locale}/about` }, { label: "Features", href: `/${locale}/features` }, { label: "Pricing", href: `/${locale}/pricing` }, { label: "Contact", href: `/${locale}/contact` }].map((item) => (
                 <li key={item.label}>
                   <Link href={item.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">{item.label}</Link>
                 </li>
@@ -61,6 +61,7 @@ export function Footer() {
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Legal</h4>
             <ul className="space-y-2.5">
               {[
+                { label: "FAQ", href: "/legal/faq" },
                 { label: "Privacy Policy", href: "/legal/privacy" },
                 { label: "Terms of Service", href: "/legal/terms" },
                 { label: "Cookie Policy", href: "/legal/cookies" },
@@ -77,7 +78,7 @@ export function Footer() {
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Connect</h4>
             <ul className="space-y-2.5">
               <li className="text-sm text-muted-foreground flex items-center gap-2">
-                <Mail size={14} className="text-primary" /> hello@spicyin.com
+                <Mail size={14} className="text-primary" /> hello@spicikles.com
               </li>
               <li className="text-sm text-muted-foreground flex items-center gap-2">
                 <Phone size={14} className="text-primary" /> +91 999 555 4321
@@ -91,7 +92,7 @@ export function Footer() {
 
         <div className="mt-12 pt-8 border-t border-border text-center">
           <p className="text-sm text-muted-foreground">
-            &copy; {year} SpicyIN. Built for Kerala&apos;s farmers &amp; traders.
+            &copy; {year} Spicikles. Built for Kerala&apos;s farmers &amp; traders.
           </p>
         </div>
       </div>

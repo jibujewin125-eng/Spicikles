@@ -37,7 +37,7 @@ export function FarmerInfoCard({ farmer, onClose, onViewProfile }: FarmerInfoCar
 
   if (isMobile) {
     return (
-      <div className="absolute bottom-0 left-0 right-0 z-20 animate-in slide-in-from-bottom duration-300">
+      <div className="absolute bottom-0 left-0 right-0 z-[1000] animate-in slide-in-from-bottom duration-300">
         <Card className="rounded-t-2xl rounded-b-none border-border bg-card shadow-2xl max-h-[70vh] overflow-y-auto">
           <div className="p-4">
             <div className="w-12 h-1.5 bg-muted rounded-full mx-auto mb-4" />
@@ -49,7 +49,7 @@ export function FarmerInfoCard({ farmer, onClose, onViewProfile }: FarmerInfoCar
   }
 
   return (
-    <div className="absolute top-4 right-4 z-20 w-80 animate-in slide-in-from-right duration-300">
+    <div className="absolute top-4 right-4 z-[1000] w-80 animate-in slide-in-from-right duration-300">
       <Card className="border-border bg-card shadow-2xl overflow-hidden">
         <CardContent farmer={farmer} onClose={onClose} onViewProfile={onViewProfile} />
       </Card>

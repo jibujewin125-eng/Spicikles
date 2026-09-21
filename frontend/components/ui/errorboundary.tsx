@@ -32,7 +32,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center text-2xl text-destructive mb-4">
             !
           </div>
-          <h2 className="text-[22px] font-display font-bold text-foreground mb-2">Something went wrong</h2>
+          <h2 className="text-xl font-display font-bold text-foreground mb-2">Something went wrong</h2>
           <p className="text-sm text-muted-foreground mb-6 max-w-md">
             {this.state.error?.message || "An unexpected error occurred"}
           </p>

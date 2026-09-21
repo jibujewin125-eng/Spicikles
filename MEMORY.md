@@ -1,0 +1,299 @@
+# MEMORY.md — Spicikles / Spicikles
+
+> Context document for AI assistants. Read this before modifying any code.
+
+## Project Overview
+
+Spicikles is a full-stack spice trading platform connecting Indian spice farmers with traders. It features live market rates scraped from government sources, a deterministic profit analyser, trader bidding with real-time chat, geo-based trader discovery, and AI-powered market insights.
+
+**Two user roles:** `farmer` (profit tools, calendar, marketplace) and `trader` (bids, portal, location). An `admin` role exists for dashboard access.
+
+---
+
+## Key Decisions & Rationale
+
+| Decision | Rationale |
+|---|---|
+| **Profit analyser: full replacement** | Was Razorpay-gated with token system. Replaced with free, deterministic rule-based engine. All financial logic is server-side pure functions. |
+| **Frontend engine mirrors backend** | `frontend/lib/profitAnalysis.ts` and `backend/app/services/profit_analysis.py` must stay in sync. Same formulas, thresholds, assessment labels. |
+| **User-entered yield benchmarks** | `expected_min_yield` / `expected_max_yield` are farmer estimates, NOT scientific data. API docs must never present them as benchmarks. |
+| **Farmer Takeaway only** | Deterministic rule-based text. No LLM involvement in profit results. |
+| **Dark theme default** | Olive `#6B7F3A` is primary brand color. CSS custom properties in `globals.css` define full dark/light palette. `.light` class for light mode. |
+| **JWT access (30 min) + refresh (7 days)** | HttpOnly cookies + Bearer header fallback. Token type claim (`access`/`refresh`) enforced in `deps.py`. |
+| **No Alembic** | Schema created via `Base.metadata.create_all` at startup in `main.py` lifespan. |
+| **TEST_MODE=1 bypasses rate limiting** | Required for pytest. Checked in `rate_limiter.py` via `os.environ.get("TEST_MODE")`. |
+| **Payment system removed** | `PAYMENT_GATE_REMOVED` markers throughout. Razorpay, token system, subscription events all stripped. Reinstatement comments left in code. |
+| **Redis optional** | `redis.py` has graceful fallback. If unavailable, caching disabled, app continues. |
+| **Supabase = DB host only** | Not used for auth. Auth is fully custom JWT. |
+| **OpenRouter for AI insights** | Optional. `OPENROUTER_API_KEY` not set = skip AI. Uses `inclusionai/ling-3.0-flash:free` model. |
+
+---
+
+## Technical Stack
+
+### Frontend (`:6174`)
+- **Framework:** Next.js 16 (App Router), React 19, TypeScript
+- **Styling:** Tailwind CSS 3.4, CSS custom properties, Radix UI primitives
+- **State:** React Context (`AuthContext`, `NotificationContext`)
+- **Maps:** Leaflet + React-Leaflet + Supercluster for clustering
+- **Charts:** Recharts
+- **Real-time:** Socket.IO client
+- **i18n:** next-intl (locale prefix `as-needed`, default `en`)
+- **Testing:** Vitest (unit), Playwright (e2e)
+- **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`
+
+### Backend (`:8000`)
+- **Framework:** FastAPI 0.141, Uvicorn
+- **ORM:** SQLAlchemy 2.0 async (`asyncpg` driver)
+- **Geo:** PostGIS via `geoalchemy2` (`Geography` type)
+- **Auth:** bcrypt + python-jose (JWT HS256)
+- **Scraping:** httpx + BeautifulSoup4 + lxml
+- **Scheduler:** APScheduler (cron at 06:00/18:00 IST)
+- **Real-time:** python-socketio (ASGI wrapped)
+- **2FA:** pyotp + qrcode
+- **Email:** SendGrid
+- **Testing:** pytest + httpx async client
+
+### Database
+- PostgreSQL 15+ with PostGIS extension
+- 16+ tables defined in `backend/app/models/__init__.py`
+- Connection pool: `pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`
+
+---
+
+## Database Schema (Key Tables)
+
+| Table | Purpose | Key Columns |
+|---|---|---|
+| `users` | All users | `id` (UUID PK), `email` (unique), `password_hash`, `role`, `two_factor_enabled`, `avatar_url` |
+| `traders` | Trader profiles (1:1 with user) | `user_id` (FK), `store_name`, `verified`, `location` (PostGIS POINT), `zone`, `business_type` |
+| `live_rates` | Current scraped prices | `commodity` (unique), `price_per_kg`, `max_price_per_kg`, `source`, `scraped_at` |
+| `historical_rates` | Daily price history | `commodity`, `price_per_kg`, `date` |
+| `trader_bids` | Active buy offers | `trader_id` (FK), `commodity`, `bid_price_per_kg`, `active_until` |
+| `bid_expressions` | Farmer interest in bids | `farmer_id`, `trader_bid_id`, `yield_qty_kg`, `status` |
+| `messages` | Chat messages | `sender_id`, `receiver_id`, `expression_id`, `content`, `is_read` |
+| `transaction_logs` | Farmer sale records | `farmer_id`, `commodity`, `qty_kg`, `price_per_kg`, `total_revenue` (computed) |
+| `profit_analyses` | Saved profit batches | `farmer_id`, `spice`, inputs + server-computed results (`ratio_x`, `yield_percent`, `profit`, `assessments`) |
+| `notifications` | Push/notification center | `user_id`, `type`, `title`, `body`, `metadata_` (JSONB) |
+| `notification_preferences` | Per-user notif settings | `push_enabled`, `email_enabled`, `sound_enabled`, `quiet_hours_*`, `per_type` (JSONB) |
+| `user_settings` | App preferences | `preferred_commodities`, `theme`, `language`, `currency` |
+| `privacy_settings` | Privacy controls | `profile_discoverable`, `show_approximate_location` |
+| `active_sessions` | Session tracking | `user_id`, `device_info`, `ip_address`, `last_active` |
+| `totp_backup_codes` | 2FA backup codes | `user_id`, `code_hash`, `used` |
+| `scrape_error_logs` | Scraper failure audit | `source_name`, `error_type`, `raw_message` |
+
+---
+
+## API Endpoints (17 Routers)
+
+| Router | Prefix | Purpose |
+|---|---|---|
+| `auth` | `/auth` | Register, login, logout, refresh, me, change-password, change-username, role, security-status |
+| `rates` | `/rates` | Live rates, historical rates, commodity details |
+| `profit` | `/profit` | Analyse batch, history, trends, get/delete analysis |
+| `traders` | `/traders` | Trader directory, bids CRUD, expressions, location update |
+| `calendar` | `/calendar` | Transaction log CRUD, dashboard aggregations |
+| `admin` | `/admin` | Admin dashboard stats |
+| `contact` | `/contact` | Contact form submissions |
+| `marketplace` | `/marketplace` | Marketplace listings |
+| `activity` | `/activity` | Activity feed |
+| `analytics` | `/analytics` | Analytics endpoints |
+| `users` | `/users` | User profile, settings, privacy, 2FA, account deactivation/deletion |
+| `notifications` | `/notifications` | Notification CRUD, preferences |
+| `chat` | `/chat` | Messages, conversations |
+| `geo` | `/geo` | Geo-based trader search (PostGIS) |
+| `settings` | `/settings` | App settings |
+| `upload` | `/upload` | File uploads (static `/uploads/` mount) |
+| ~~`payments`~~ | — | **REMOVED** (PAYMENT_GATE_REMOVED) |
+
+---
+
+## Auth System
+
+### Flow
+1. **Register** → bcrypt hash, no tokens returned (just `user_id` + `role`)
+2. **Login** → Returns `access_token` (30 min) + `refresh_token` (7 days) in response body AND as HttpOnly cookies
+3. **Refresh** → Reads `refresh_token` from cookie, validates `type=refresh` claim, issues new pair
+4. **Me** → Reads `access_token` from cookie or Bearer header, validates `type=access`, returns user profile
+
+### Token Details
+- Algorithm: HS256
+- Claims: `sub` (user UUID), `role`, `type` (`access`|`refresh`), `exp`
+- Secret: `JWT_SECRET_KEY` env var. **Must** be set in non-debug mode or app crashes at startup.
+
+### Cookie Behavior
+- `access_token`: HttpOnly, secure (non-debug), SameSite=Lax, 30 min
+- `refresh_token`: HttpOnly, secure (non-debug), SameSite=Lax, 7 days
+- **Known gotcha:** Next.js rewrites don't forward `Set-Cookie`. Frontend also sets cookies via `document.cookie` for middleware to read.
+
+### Role-Based Access
+- `get_current_user()` → dependency for authenticated routes
+- `require_role("farmer")` or `require_role("farmer", "trader")` → role guard
+- Frontend `proxy.ts` middleware redirects unauthenticated users from protected paths
+
+### Cooldowns
+- Password change: 24h cooldown
+- Username change: 24h cooldown
+
+---
+
+## Known Gotchas
+
+1. **Rate limiter is in-memory.** `_attempts` dict resets on server restart. `TEST_MODE=1` bypasses it (required for tests).
+
+2. **Profit analysis must stay in sync.** `frontend/lib/profitAnalysis.ts` and `backend/app/services/profit_analysis.py` are independent implementations of the same logic. Changing one without the other breaks consistency.
+
+3. **Next.js rewrites don't forward Set-Cookie.** Auth cookies are set by both backend AND frontend via `document.cookie`. The proxy middleware reads from cookies, not response headers.
+
+4. **`total_revenue` is a computed column** on `transaction_logs`. Never write to it directly — it's `Computed("qty_kg * price_per_kg")`.
+
+5. **PostGIS Geography type** uses `srid=4326` (WGS84). Geo queries use `ST_DWithin` via geoalchemy2.
+
+6. **Scrapers run at 06:00/18:00 IST** via APScheduler cron. A startup scrape also runs. Failures are logged to `scrape_error_logs` (90-day retention).
+
+7. **Redis is optional.** `get_redis()` returns `None` if unavailable. Code must handle `None` gracefully. Cache key `live_rates` is cleared after each scrape.
+
+8. **Socket.IO wraps FastAPI.** The `app` object in `main.py` is `socketio.ASGIApp(sio, other_asgi_app=_fastapi_app)`. Both HTTP and WebSocket routes work through this.
+
+9. **`UserUsageLog` and `SubscriptionEvent` models removed** but reinstatement comments remain. Don't reference these tables unless reinstateing payments.
+
+10. **JWT secret validation at startup.** If `JWT_SECRET_KEY` is empty/default in non-debug mode, the app raises `RuntimeError` immediately.
+
+11. **Supabase is DB-host-only.** Do not import or use Supabase client libraries for auth. Auth is fully custom.
+
+12. **`statement_cache_size=0`** is set in `connect_args` to work around asyncpg + pgbouncer issues.
+
+---
+
+## Environment Variables
+
+### Backend (`backend/.env`)
+```
+DATABASE_URL=postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles
+REDIS_URL=redis://localhost:6379/0
+JWT_SECRET_KEY=<256-bit hex>
+JWT_algorithm=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
+SENDGRID_API_KEY=
+ALERT_EMAIL_FROM=alerts@spicikles.com
+ALERT_EMAIL_TO=admin@spicikles.com
+FRONTEND_URL=http://localhost:3000
+CORS_ORIGINS=http://localhost:3000
+APP_NAME=Spicikles
+DEBUG=false
+OPENROUTER_API_KEY=
+TRANSPORT_BASE_RATE_PER_KM=8
+UPLOAD_DIR=uploads
+SUPABASE_URL=
+SUPABASE_SERVICE_KEY=
+TEST_MODE=1  # Required for pytest
+```
+
+### Frontend (`frontend/.env.local`)
+```
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+---
+
+## File Structure
+
+```
+i-spice/
+├── backend/
+│   ├── app/
+│   │   ├── core/           # config, auth, database, deps, rate_limiter, redis
+│   │   ├── middleware/      # token_guard
+│   │   ├── models/          # SQLAlchemy models (all in __init__.py)
+│   │   ├── routers/         # 17 API routers
+│   │   ├── schemas/         # Pydantic request/response models
+│   │   ├── scrapers/        # SpicesBoard, IPSTA, turmeric, nutmeg + scheduler
+│   │   ├── services/        # profit_analysis, ai_service, geo, notification, scraper, socket, totp
+│   │   └── main.py          # FastAPI app + Socket.IO wrapper
+│   ├── tests/               # pytest tests
+│   ├── conftest.py          # Test fixtures (farmer_user, trader_user, client)
+│   ├── requirements.txt
+│   └── venv/                # backend\venv\Scripts\activate.ps1
+├── frontend/
+│   ├── app/
+│   │   ├── [locale]/        # i18n routes: (admin), (auth), (farmer), (trader), marketplace, etc.
+│   │   ├── globals.css      # Full theme: dark/light, CSS variables, component classes
+│   │   └── layout.tsx       # Root layout
+│   ├── components/          # ui/, layout/, dashboard/, map/, rates/, etc.
+│   ├── lib/
+│   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection
+│   │   ├── auth.tsx         # AuthContext provider
+│   │   ├── profitAnalysis.ts # MUST sync with backend profit_analysis.py
+│   │   ├── socket.ts        # Socket.IO client
+│   │   └── types.ts         # Shared TypeScript types
+│   ├── proxy.ts             # Next.js middleware (i18n + auth guard)
+│   ├── __tests__/           # Vitest unit tests
+│   ├── e2e/                 # Playwright tests
+│   └── vitest.config.ts
+├── infrastructure/          # Deployment configs
+├── docs/                    # Documentation
+├── start_servers.ps1        # Dev startup script
+└── profit analyser.cpp      # Reference implementation (legacy)
+```
+
+---
+
+## Common Patterns
+
+### Backend Router Pattern
+```python
+router = APIRouter(prefix="/profit", tags=["profit"])
+
+@router.post("/analyse", response_model=ProfitAnalyseResponse, status_code=201)
+async def analyse_batch(
+    body: ProfitAnalyseRequest,
+    current_user: User = Depends(require_role("farmer")),
+    db: AsyncSession = Depends(get_db),
+):
+    # ... business logic ...
+```
+
+### Frontend API Call Pattern
+```typescript
+import { api } from "@/lib/api";
+const data = await api.get<LiveRate[]>("/rates/live");
+const result = await api.post<ProfitResult>("/profit/analyse", requestBody);
+```
+
+### Schema Pattern (Pydantic)
+- Request models: `*Request` suffix
+- Response models: `*Response` suffix
+- `model_validator(mode="before")` used to convert UUID/Decimal types for serialization
+- `ConfigDict(from_attributes=True)` on all response models
+
+### Assessment System (Profit Analyser)
+Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL` > `INVALID`
+- Yield assessment: based on user-entered expected range
+- Financial assessment: based on profit margin and break-even proximity
+- Overall: combination of both axes (see `combine_overall()` in profit_analysis.py)
+
+---
+
+## Performance Notes
+
+- **DB pool:** 10 connections + 20 overflow, pre_ping enabled
+- **Scrapers:** Run in parallel via `asyncio.gather()`, each with retry logic
+- **Redis cache:** `live_rates` key cleared after each scrape (TTL-based if Redis available)
+- **Rate limiter:** In-memory sliding window per key (not distributed)
+- **Socket.IO:** Single ASGI app serves both HTTP and WebSocket
+- **Frontend:** Next.js App Router with static generation where possible, React 19 concurrent features
+
+---
+
+## Security Notes
+
+- Passwords: bcrypt hashed, min 8 chars, max 128
+- JWT: HS256, 30 min access / 7 day refresh, HttpOnly + Secure cookies
+- Rate limiting: 5 attempts per window on register/login (bypassed in TEST_MODE)
+- Password/username change cooldown: 24 hours
+- 2FA: TOTP via pyotp, backup codes stored hashed
+- File uploads: stored in `uploads/` directory, served as static files
+- CORS: configured via `CORS_ORIGINS` env var
+- No secrets in code: JWT_SECRET_KEY validated at startup, warns in debug mode
+- `PAYMENT_GATE_REMOVED`: All payment-related code has been stripped (Razorpay keys, webhook secrets, token system)

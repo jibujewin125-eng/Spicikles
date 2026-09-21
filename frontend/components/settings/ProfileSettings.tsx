@@ -20,7 +20,7 @@ interface ProfileData {
 }
 
 export default function ProfileSettings() {
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
@@ -54,6 +54,7 @@ export default function ProfileSettings() {
     setSaving(true)
     try {
       await api.patch("/users/profile", { name: name.trim(), email: email.trim(), avatar_url: avatarUrl })
+      await refreshUser()
       toast.success("Profile updated")
     } catch (err: any) {
       toast.error(err.message || "Failed to update profile")

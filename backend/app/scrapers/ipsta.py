@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 from app.services.scraper_service import BaseScraper
 from app.core.database import async_session_factory
 
-logger = logging.getLogger("spicyin.scraper.ipsta")
+logger = logging.getLogger("spicikles.scraper.ipsta")
 
 CML_BLACK_PEPPER_URL = "https://www.commoditymarketlive.com/pepper-price/black-pepper"
 

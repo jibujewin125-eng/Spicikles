@@ -4,7 +4,7 @@ import logging
 import redis.asyncio as aioredis
 from app.core.config import settings
 
-logger = logging.getLogger("spicyin.redis")
+logger = logging.getLogger("spicikles.redis")
 
 redis_client: aioredis.Redis | None = None
 _redis_lock = asyncio.Lock()

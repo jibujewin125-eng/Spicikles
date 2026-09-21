@@ -1,24 +1,20 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Security & Responsible Disclosure | iSpice",
+  title: "Security & Responsible Disclosure | Spicikles",
   description:
-    "How iSpice protects your data, our security practices, and how to report vulnerabilities.",
+    "How Spicikles protects your data, our security practices, and how to report vulnerabilities.",
 };
 
 export default function SecurityPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="mb-2 text-3xl font-bold tracking-tight">
-        Security &amp; Responsible Disclosure
-      </h1>
-      <p className="mb-8 text-sm text-muted-foreground">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Security & Responsible Disclosure" date="Last updated: August 28, 2026" />
 
-      <div className="space-y-8 text-base leading-relaxed">
+      <LegalProse>
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Our Commitment</h2>
+          <h2>Our Commitment</h2>
           <p>
             We take the security of your data and our platform seriously. This
             page explains the technical measures we have in place and how you
@@ -29,10 +25,10 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             Authentication &amp; Password Security
           </h2>
-          <ul className="list-disc space-y-1 pl-6">
+          <ul>
             <li>
               <strong>Passwords</strong> are hashed using{" "}
               <strong>bcrypt</strong> before storage. We never store plain-text
@@ -55,12 +51,12 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Rate Limiting</h2>
+          <h2>Rate Limiting</h2>
           <p>
             To protect against brute-force attacks, we apply rate limiting
             on sensitive endpoints:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               <strong>Login:</strong> Maximum of <strong>5 attempts</strong>{" "}
               per <strong>5-hour window</strong>.
@@ -70,17 +66,17 @@ export default function SecurityPage() {
               per <strong>5-hour window</strong>.
             </li>
           </ul>
-          <p className="mt-2">
+          <p>
             After exceeding the limit, the account or IP is temporarily
             blocked from further attempts.
           </p>
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             Account Change Protections
           </h2>
-          <ul className="list-disc space-y-1 pl-6">
+          <ul>
             <li>
               A <strong>24-hour cooldown</strong> is enforced on password
               changes and username changes. This limits the window for
@@ -94,8 +90,8 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Session Management</h2>
-          <ul className="list-disc space-y-1 pl-6">
+          <h2>Session Management</h2>
+          <ul>
             <li>
               Sessions are tracked by <strong>IP address and device
               fingerprint</strong>.
@@ -113,8 +109,8 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Transport &amp; Headers</h2>
-          <ul className="list-disc space-y-1 pl-6">
+          <h2>Transport &amp; Headers</h2>
+          <ul>
             <li>
               <strong>HTTPS</strong> is enforced for all connections.
             </li>
@@ -134,7 +130,7 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             Account Deactivation &amp; Deletion
           </h2>
           <p>
@@ -143,11 +139,11 @@ export default function SecurityPage() {
             logging in but data is retained for a period of 90
             days to allow for reactivation.
           </p>
-          <p className="mt-2">
+          <p>
             Deletion requests anonymize your account data — your email is
             replaced with <code>deleted@deleted.local</code> and your
             profile information is removed. See our{" "}
-            <a href="/legal/data-rights" className="underline underline-offset-2 hover:text-primary">
+            <a href="/legal/data-rights">
               Data Rights
             </a>{" "}
             page for full details.
@@ -155,19 +151,19 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             What We Do Not Claim
           </h2>
           <p>
             In the interest of honesty, we want to be clear about what we do{" "}
             <strong>not</strong> currently claim:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>We do not claim <strong>SOC 2</strong> compliance.</li>
             <li>We do not claim <strong>ISO 27001</strong> certification.</li>
             <li>We do not claim <strong>PCI DSS</strong> compliance (we do not process payments directly).</li>
           </ul>
-          <p className="mt-2">
+          <p>
             We implement security best practices appropriate for our scale
             and stage, and we are committed to improving these measures as
             we grow.
@@ -175,32 +171,32 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             Responsible Disclosure
           </h2>
           <p>
-            If you discover a security vulnerability in iSpice, we ask that
+            If you discover a security vulnerability in Spicikles, we ask that
             you report it responsibly rather than disclosing it publicly.
           </p>
-          <p className="mt-2">
+          <p>
             <strong>How to report:</strong> Email{" "}
             <strong>
-              <a href="mailto:security@spicyin.com" className="underline underline-offset-2 hover:text-primary">
-                security@spicyin.com
+              <a href="mailto:security@spicikles.com">
+                security@spicikles.com
               </a>
             </strong>{" "}
             with:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>A description of the vulnerability</li>
             <li>Steps to reproduce the issue</li>
             <li>Any relevant logs, screenshots, or proof of concept</li>
             <li>Your contact information for follow-up</li>
           </ul>
-          <p className="mt-2">
+          <p>
             <strong>What to expect:</strong>
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               We will acknowledge receipt of your report within{" "}
               <strong>48 hours</strong>.
@@ -220,23 +216,23 @@ export default function SecurityPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">Contact</h2>
+          <h2>Contact</h2>
           <p>
             For security-related inquiries:
           </p>
-          <p className="mt-2">
+          <p>
             <strong>Security reports:</strong>{" "}
-            <a href="mailto:security@spicyin.com" className="underline underline-offset-2 hover:text-primary">
-              security@spicyin.com
+            <a href="mailto:security@spicikles.com">
+              security@spicikles.com
             </a>
             <br />
             <strong>General privacy questions:</strong>{" "}
-            <a href="mailto:privacy@spicyin.com" className="underline underline-offset-2 hover:text-primary">
-              privacy@spicyin.com
+            <a href="mailto:privacy@spicikles.com">
+              privacy@spicikles.com
             </a>
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

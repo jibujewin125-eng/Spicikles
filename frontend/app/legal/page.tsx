@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Shield, FileText, Scale, Users, ShoppingBag, CreditCard, Cookie, Lock, AlertTriangle, MessageSquare, Star, Ban, Accessibility, HelpCircle } from "lucide-react";
 import Link from "next/link";
+import { LegalHeader } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Trust Center | iSpice",
+  title: "Trust Center | Spicikles",
   description:
-    "Legal documents, privacy policies, and community guidelines for the iSpice marketplace.",
+    "Legal documents, privacy policies, and community guidelines for the Spicikles marketplace.",
 };
 
 const sections = [
@@ -20,9 +21,9 @@ const sections = [
   {
     title: "Marketplace",
     items: [
-      { href: "/legal/terms", label: "Terms of Service", description: "Rules governing use of iSpice", icon: Scale },
-      { href: "/legal/farmer-terms", label: "Farmer Terms", description: "Additional terms for farmers on iSpice", icon: Users },
-      { href: "/legal/trader-terms", label: "Trader Terms", description: "Additional terms for traders on iSpice", icon: Users },
+      { href: "/legal/terms", label: "Terms of Service", description: "Rules governing use of Spicikles", icon: Scale },
+      { href: "/legal/farmer-terms", label: "Farmer Terms", description: "Additional terms for farmers on Spicikles", icon: Users },
+      { href: "/legal/trader-terms", label: "Trader Terms", description: "Additional terms for traders on Spicikles", icon: Users },
       { href: "/legal/marketplace-standards", label: "Marketplace Standards", description: "Community guidelines and acceptable use", icon: ShoppingBag },
       { href: "/legal/refunds", label: "Refunds & Disputes", description: "Cancellation, refund, and dispute resolution", icon: CreditCard },
       { href: "/legal/reviews", label: "Review Policy", description: "Rules for reviews and ratings", icon: Star },
@@ -47,7 +48,7 @@ const sections = [
   {
     title: "Help",
     items: [
-      { href: "/legal/faq", label: "Frequently Asked Questions", description: "Common questions about iSpice", icon: HelpCircle },
+      { href: "/legal/faq", label: "Frequently Asked Questions", description: "Common questions about Spicikles", icon: HelpCircle },
     ],
   },
 ];
@@ -55,21 +56,11 @@ const sections = [
 export default function TrustCenterPage() {
   return (
     <div>
-      <div className="mb-10">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Shield className="h-5 w-5 text-primary" />
-          </div>
-          <h1 className="text-3xl font-bold text-foreground">Trust Center</h1>
-        </div>
-        <p className="text-muted-foreground text-lg leading-relaxed">
-          iSpice is a marketplace connecting farmers, traders, and buyers in the spice industry.
-          We believe in transparency about how we operate, collect data, and protect your rights.
-        </p>
-        <p className="text-sm text-muted-foreground mt-4">
-          <strong>Last Updated:</strong> August 28, 2026 &middot; <strong>Effective:</strong> August 28, 2026
-        </p>
-      </div>
+      <LegalHeader
+        title="Trust Center"
+        date="Last Updated: August 28, 2026 · Effective: August 28, 2026"
+        intro="Spicikles is a marketplace connecting farmers, traders, and buyers in the spice industry. We believe in transparency about how we operate, collect data, and protect your rights."
+      />
 
       {sections.map((section) => (
         <div key={section.title} className="mb-10">
@@ -97,11 +88,11 @@ export default function TrustCenterPage() {
         </div>
       ))}
 
-      <div className="mt-12 p-6 rounded-xl bg-muted/30 border border-border">
+      <div className="mt-12 p-6 rounded-xl bg-muted/30">
         <p className="text-sm text-muted-foreground leading-relaxed">
           These documents are provided for transparency and user information. They constitute drafts
           subject to review by a qualified legal professional before final publication.
-          If you have questions about any policy, please contact us at support@spicyin.com.
+          If you have questions about any policy, please contact us at support@spicikles.com.
         </p>
       </div>
     </div>

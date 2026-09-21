@@ -29,7 +29,7 @@ export default function CalendarPage() {
             <span className="w-2 h-2 rounded-full bg-primary" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Calendar</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Transaction Calendar</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">Transaction Calendar</h1>
           <p className="text-muted-foreground mt-1 text-sm">Log sales, visualize revenue trends, and track your best-performing spices over time</p>
         </div>
         <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground text-sm font-bold rounded-xl transition-all shadow-lg shadow-primary/30 hover:shadow-xl">

@@ -1,4 +1,4 @@
-# Testing Guide — iSpice
+# Testing Guide — Spicikles
 
 ## Quick Start
 

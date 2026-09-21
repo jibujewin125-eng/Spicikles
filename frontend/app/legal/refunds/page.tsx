@@ -1,26 +1,22 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Cancellation, Refund & Transaction Dispute Policy | iSpice",
+  title: "Cancellation, Refund & Transaction Dispute Policy | Spicikles",
   description:
-    "Policy governing bid cancellations, expression withdrawals, refunds, and dispute resolution on the iSpice marketplace.",
+    "Policy governing bid cancellations, expression withdrawals, refunds, and dispute resolution on the Spicikles marketplace.",
 };
 
 export default function RefundsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-3xl font-bold mb-6">
-        Cancellation, Refund &amp; Transaction Dispute Policy
-      </h1>
-      <p className="text-sm text-muted-foreground mb-8">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Cancellation, Refund & Transaction Dispute Policy" date="Last updated: August 28, 2026" />
 
-      <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+      <LegalProse>
         <section>
           <h2>1. Overview</h2>
           <p>
-            iSpice is a marketplace that connects farmers, traders, and buyers.
+            Spicikles is a marketplace that connects farmers, traders, and buyers.
             We help you find each other — we do <strong>not</strong> process
             payments, hold funds, or act as a party to any transaction between
             users. This policy explains what happens when things go wrong.
@@ -30,41 +26,41 @@ export default function RefundsPage() {
         <section>
           <h2>2. No Payment Processing</h2>
           <p>
-            iSpice does <strong>not</strong> currently process payments between
+            Spicikles does <strong>not</strong> currently process payments between
             users. There is no integrated payment gateway, escrow service, or
             platform wallet. All payment arrangements — including method,
             timing, and terms — are made directly between the parties involved.
           </p>
           <p>
-            iSpice does <strong>not</strong> charge platform fees, commissions,
+            Spicikles does <strong>not</strong> charge platform fees, commissions,
             or transaction fees at this time. If fees are
             introduced in the future, users will be notified at least 30 days in advance via email.
           </p>
         </section>
 
         <section>
-          <h2>3. iSpice Is Not a Party to Transactions</h2>
+          <h2>3. Spicikles Is Not a Party to Transactions</h2>
           <p>
-            When a farmer and a trader agree on a deal through iSpice, the
+            When a farmer and a trader agree on a deal through Spicikles, the
             resulting transaction is a private agreement between those parties.
-            iSpice is <strong>not</strong> a seller, buyer, agent, broker, or
+            Spicikles is <strong>not</strong> a seller, buyer, agent, broker, or
             guarantor of any transaction.
           </p>
           <p>
             This means:
           </p>
           <ul>
-            <li>iSpice cannot issue refunds on behalf of other users</li>
+            <li>Spicikles cannot issue refunds on behalf of other users</li>
             <li>
-              iSpice is not responsible for non-payment, late payment, or
+              Spicikles is not responsible for non-payment, late payment, or
               payment disputes
             </li>
             <li>
-              iSpice does not inspect, certify, or guarantee the quality,
+              Spicikles does not inspect, certify, or guarantee the quality,
               quantity, or condition of produce
             </li>
             <li>
-              iSpice does not mediate financial disputes unless both parties
+              Spicikles does not mediate financial disputes unless both parties
               request and consent to mediation
             </li>
           </ul>
@@ -79,7 +75,7 @@ export default function RefundsPage() {
             parties agree to cancel.
           </p>
           <p>
-            iSpice is not responsible for losses arising from a trader&apos;s
+            Spicikles is not responsible for losses arising from a trader&apos;s
             decision to withdraw or fail to honour a bid.
           </p>
         </section>
@@ -88,7 +84,7 @@ export default function RefundsPage() {
           <h2>5. Expression Withdrawal by Farmers</h2>
           <p>
             Farmers may withdraw their expression of interest in a bid at any
-            time before a binding agreement is reached. iSpice does not
+            time before a binding agreement is reached. Spicikles does not
             guarantee that any expression of interest will result in a
             transaction.
           </p>
@@ -97,14 +93,14 @@ export default function RefundsPage() {
         <section>
           <h2>6. Disputes Between Users</h2>
           <p>
-            Any dispute arising from a transaction on iSpice — including
+            Any dispute arising from a transaction on Spicikles — including
             disagreements about quality, quantity, pricing, delivery, or
-            payment — is between the parties involved. iSpice encourages
+            payment — is between the parties involved. Spicikles encourages
             users to communicate directly and resolve disputes in good faith.
           </p>
           <p>
-            If both parties agree, iSpice may facilitate communication to help
-            resolve a dispute, but iSpice is <strong>not</strong> obligated to
+            If both parties agree, Spicikles may facilitate communication to help
+            resolve a dispute, but Spicikles is <strong>not</strong> obligated to
             do so and does not guarantee any particular outcome.
           </p>
         </section>
@@ -121,8 +117,8 @@ export default function RefundsPage() {
           <p>
             If you believe your account has been compromised, contact us
             immediately at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             .
           </p>
@@ -133,10 +129,10 @@ export default function RefundsPage() {
           <p>
             If you believe you have been the victim of fraud or
             misrepresentation by another user, please report it to us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
-            . While iSpice cannot guarantee a specific resolution, we may
+            . While Spicikles cannot guarantee a specific resolution, we may
             investigate and take appropriate enforcement action against
             accounts that violate our{" "}
             <a href="/legal/marketplace-standards">Community &amp; Marketplace Standards</a>
@@ -157,13 +153,13 @@ export default function RefundsPage() {
           <h2>10. Contact</h2>
           <p>
             Questions about this Policy? Reach us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             .
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

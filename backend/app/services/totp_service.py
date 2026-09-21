@@ -10,7 +10,7 @@ def generate_secret() -> str:
     return pyotp.random_base32()
 
 
-def get_qr_uri(secret: str, email: str, issuer: str = "iSpice") -> str:
+def get_qr_uri(secret: str, email: str, issuer: str = "Spicikles") -> str:
     totp = pyotp.TOTP(secret)
     return totp.provisioning_uri(name=email, issuer_name=issuer)
 

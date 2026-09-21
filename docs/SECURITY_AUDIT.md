@@ -1,4 +1,4 @@
-# Security Audit Report — iSpice
+# Security Audit Report — Spicikles
 
 **Date:** 2026-08-30
 **Last Updated:** 2026-08-30 (post-upgrade)

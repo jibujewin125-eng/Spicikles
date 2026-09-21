@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 export type Role = "public" | "farmer" | "trader" | "admin";
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
-interface User {
+export interface User {
   id: string;
   name?: string;
   email: string;

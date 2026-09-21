@@ -32,7 +32,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-8 transition-colors">
           <ArrowLeft className="h-4 w-4" />
-          Back to iSpice
+          Back to Spicikles
         </Link>
 
         <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">

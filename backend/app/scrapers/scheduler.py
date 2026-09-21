@@ -7,7 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.core.database import async_session_factory
 from app.services.scraper_service import scrape_with_retry
 
-logger = logging.getLogger("spicyin.scheduler")
+logger = logging.getLogger("spicikles.scheduler")
 scheduler = AsyncIOScheduler()
 
 

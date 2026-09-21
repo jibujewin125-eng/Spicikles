@@ -16,7 +16,7 @@ function useLocaleFromPath(pathname: string): string {
   return "en";
 }
 
-const landingRoutes = ["/", "/features", "/pricing", "/contact"];
+const landingRoutes = ["/", "/features", "/pricing", "/contact", "/about"];
 const authRoutes = ["/login", "/register"];
 
 export function AppShell({ children }: AppShellProps) {

@@ -4,16 +4,16 @@ services:
   postgres:
     image: timescale/timescaledb:2-pg15
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-spicyin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spicyin_pass}
-      POSTGRES_DB: ${POSTGRES_DB:-spicyin}
+      POSTGRES_USER: ${POSTGRES_USER:-spicikles}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spicikles_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-spicikles}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U spicyin"]
+      test: ["CMD-SHELL", "pg_isready -U spicikles"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,7 +35,7 @@ services:
       context: ../backend
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgresql+asyncpg://spicyin:spicyin_pass@postgres:5432/spicyin
+      DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@postgres:5432/spicikles
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       JWT_ALGORITHM: HS256
@@ -47,7 +47,7 @@ services:
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-      APP_NAME: ${APP_NAME:-SpicyIN}
+      APP_NAME: ${APP_NAME:-Spicikles}
       DEBUG: ${DEBUG:-false}
       TRANSPORT_BASE_RATE_PER_KM: ${TRANSPORT_BASE_RATE_PER_KM:-8}
     ports:

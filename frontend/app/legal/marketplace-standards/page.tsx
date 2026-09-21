@@ -1,26 +1,24 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Community & Marketplace Standards | iSpice",
+  title: "Community & Marketplace Standards | Spicikles",
   description:
-    "Community guidelines, prohibited conduct, and enforcement policies for the iSpice marketplace.",
+    "Community guidelines, prohibited conduct, and enforcement policies for the Spicikles marketplace.",
 };
 
 export default function MarketplaceStandardsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-3xl font-bold mb-6">Community & Marketplace Standards</h1>
-      <p className="text-sm text-muted-foreground mb-8">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Community & Marketplace Standards" date="Last updated: August 28, 2026" />
 
-      <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+      <LegalProse>
         <section>
           <h2>1. Purpose</h2>
           <p>
-            iSpice is a marketplace connecting farmers, traders, and buyers in
+            Spicikles is a marketplace connecting farmers, traders, and buyers in
             the spice industry. These Standards exist to keep the platform safe,
-            fair, and trustworthy for everyone. By using iSpice you agree to
+            fair, and trustworthy for everyone. By using Spicikles you agree to
             follow these rules.
           </p>
         </section>
@@ -66,7 +64,7 @@ export default function MarketplaceStandardsPage() {
               unwantedly contact other users, including through chat or messages.
             </li>
             <li>
-              <strong>Illegal transactions</strong> — use iSpice to facilitate
+              <strong>Illegal transactions</strong> — use Spicikles to facilitate
               transactions that violate any applicable law or regulation.
             </li>
             <li>
@@ -84,7 +82,7 @@ export default function MarketplaceStandardsPage() {
             </li>
             <li>
               <strong>Unauthorized scraping</strong> — use automated tools to
-              access, copy, or monitor the platform without iSpice&apos;s prior
+              access, copy, or monitor the platform without Spicikles&apos;s prior
               written permission.
             </li>
             <li>
@@ -100,7 +98,7 @@ export default function MarketplaceStandardsPage() {
           <p>
             All content you post — listings, messages, profile information —
             must be truthful, accurate, and not misleading. You are responsible
-            for the accuracy of your own content. iSpice does not verify every
+            for the accuracy of your own content. Spicikles does not verify every
             listing but may remove content that violates these Standards.
           </p>
         </section>
@@ -121,7 +119,7 @@ export default function MarketplaceStandardsPage() {
         <section>
           <h2>5. Enforcement Levels</h2>
           <p>
-            iSpice applies enforcement proportionate to the severity and
+            Spicikles applies enforcement proportionate to the severity and
             frequency of a violation. Actions may include, but are not limited
             to:
           </p>
@@ -158,7 +156,7 @@ export default function MarketplaceStandardsPage() {
         <section>
           <h2>6. Proportionate Enforcement</h2>
           <p>
-            iSpice considers the following factors when determining the
+            Spicikles considers the following factors when determining the
             appropriate enforcement action:
           </p>
           <ul>
@@ -181,8 +179,8 @@ export default function MarketplaceStandardsPage() {
           <p>
             If you encounter content or behaviour that violates these Standards,
             please report it to us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             . Include as much detail as possible, including screenshots or
             links, so we can investigate promptly.
@@ -194,8 +192,8 @@ export default function MarketplaceStandardsPage() {
           <p>
             If you believe an enforcement action was taken in error, you may
             appeal by contacting us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             . We will review your appeal and respond within 14 business days.
           </p>
@@ -214,13 +212,13 @@ export default function MarketplaceStandardsPage() {
           <h2>10. Contact</h2>
           <p>
             Questions about these Standards? Reach us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             .
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

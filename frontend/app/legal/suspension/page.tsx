@@ -1,30 +1,25 @@
 import { Metadata } from "next";
+import { LegalHeader, LegalProse, LegalCallout } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Account Suspension & Appeal Policy | iSpice",
+  title: "Account Suspension & Appeal Policy | Spicikles",
   description:
-    "Understand how iSpice handles account suspensions, terminations, and the appeal process.",
+    "Understand how Spicikles handles account suspensions, terminations, and the appeal process.",
 };
 
 export default function SuspensionPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="mb-6 text-3xl font-bold sm:text-4xl">
-        Account Suspension & Appeal Policy
-      </h1>
+      <LegalHeader title="Account Suspension & Appeal Policy" date="Last updated: August 28, 2026" />
 
-      <p className="mb-4 text-sm text-muted-foreground">
-        Last updated: August 28, 2026
-      </p>
-
-      <section className="space-y-6">
-        <h2 className="text-xl font-semibold">1. Temporary Restrictions</h2>
+      <LegalProse>
+        <h2>1. Temporary Restrictions</h2>
         <p>
-          iSpice may temporarily restrict your account if we detect activity
+          Spicikles may temporarily restrict your account if we detect activity
           that violates our Terms of Service or Community Guidelines. Temporary
           restrictions may include:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>Limiting your ability to post listings or reviews</li>
           <li>Restricting messaging or contact features</li>
           <li>Hiding content pending review</li>
@@ -35,12 +30,12 @@ export default function SuspensionPolicyPage() {
           90 days unless extended for further investigation.
         </p>
 
-        <h2 className="text-xl font-semibold">2. Permanent Termination</h2>
+        <h2>2. Permanent Termination</h2>
         <p>
-          In serious cases, iSpice may permanently terminate your account.
+          In serious cases, Spicikles may permanently terminate your account.
           Permanent termination may result from:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>Selling or trading accounts</li>
           <li>Engaging in fraud, scams, or financial misconduct</li>
           <li>Harassing, threatening, or abusing other users</li>
@@ -54,12 +49,12 @@ export default function SuspensionPolicyPage() {
           prevention purposes.
         </p>
 
-        <h2 className="text-xl font-semibold">3. Emergency Action</h2>
+        <h2>3. Emergency Action</h2>
         <p>
-          iSpice reserves the right to take immediate, emergency action without
+          Spicikles reserves the right to take immediate, emergency action without
           prior notice when:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>There is an imminent threat to user safety</li>
           <li>Illegal activity is actively occurring</li>
           <li>The platform or other users face significant risk</li>
@@ -70,12 +65,12 @@ export default function SuspensionPolicyPage() {
           practicable after the action is taken.
         </p>
 
-        <h2 className="text-xl font-semibold">4. Fraud Investigations</h2>
+        <h2>4. Fraud Investigations</h2>
         <p>
           Accounts flagged for suspected fraud may be suspended immediately and
           subjected to a thorough investigation. During a fraud investigation:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>Your account and associated data will be reviewed</li>
           <li>Transactions may be frozen pending the outcome</li>
           <li>Third-party payment processors may be notified</li>
@@ -86,45 +81,45 @@ export default function SuspensionPolicyPage() {
           you may be reported to the appropriate authorities.
         </p>
 
-        <h2 className="text-xl font-semibold">5. Repeated Violations</h2>
+        <h2>5. Repeated Violations</h2>
         <p>
           If you repeatedly violate our policies, each subsequent action may be
           more severe than the last. Repeated violations demonstrate a pattern
           of disregard for our community guidelines and may result in:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>Extended temporary restrictions</li>
           <li>Permanent content removal</li>
           <li>Permanent account termination</li>
           <li>Blacklisting from creating new accounts</li>
         </ul>
 
-        <h2 className="text-xl font-semibold">6. Appeal Process</h2>
+        <h2>6. Appeal Process</h2>
         <p>
           If you believe your account has been suspended or terminated in error,
           you have the right to appeal. To submit an appeal:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>Contact our support team within 30 days</li>
           <li>Provide your account details and reason for appeal</li>
           <li>Include any supporting evidence or documentation</li>
           <li>Our team will review your appeal within 14 days</li>
         </ul>
-        <p className="rounded-lg bg-muted p-4 font-medium">
-          📧 support@spicyin.com
-        </p>
+        <LegalCallout>
+          📧 support@spicikles.com
+        </LegalCallout>
         <p>
           Appeals are reviewed by a team member who was not involved in the
           original decision. We will notify you of the outcome and any changes
           to your account status.
         </p>
 
-        <h2 className="text-xl font-semibold">7. Proportionate Enforcement</h2>
+        <h2>7. Proportionate Enforcement</h2>
         <p>
-          iSpice is committed to proportionate and fair enforcement. We consider
+          Spicikles is committed to proportionate and fair enforcement. We consider
           factors such as:
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>The severity of the violation</li>
           <li>Whether the violation was intentional or accidental</li>
           <li>Your history on the platform</li>
@@ -134,9 +129,9 @@ export default function SuspensionPolicyPage() {
         <p>
           Our goal is to maintain a safe and trustworthy platform while treating
           all users fairly. If you have questions about enforcement actions,
-          please contact us at support@spicyin.com.
+          please contact us at support@spicikles.com.
         </p>
-      </section>
+      </LegalProse>
     </main>
   );
 }

@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Trader Terms of Service | iSpice",
+  title: "Trader Terms of Service | Spicikles",
   description:
-    "Terms and conditions governing trader use of the iSpice marketplace platform.",
+    "Terms and conditions governing trader use of the Spicikles marketplace platform.",
 };
 
 export default function TraderTermsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-3xl font-bold mb-6">Trader Terms of Service</h1>
-      <p className="text-sm text-muted-foreground mb-8">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Trader Terms of Service" date="Last updated: August 28, 2026" />
 
-      <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+      <LegalProse>
         <section>
           <h2>1. Acceptance of Terms</h2>
           <p>
-            By creating an account or using iSpice as a trader, you agree to
+            By creating an account or using Spicikles as a trader, you agree to
             these Terms of Service. If you do not agree, do not use the
             platform.
           </p>
@@ -26,7 +24,7 @@ export default function TraderTermsPage() {
 
         <section>
           <h2>2. Account Registration</h2>
-          <p>To use iSpice as a trader you must create an account providing:</p>
+          <p>To use Spicikles as a trader you must create an account providing:</p>
           <ul>
             <li>Email address</li>
             <li>Full name</li>
@@ -83,7 +81,7 @@ export default function TraderTermsPage() {
         <section>
           <h2>5. Verified Status</h2>
           <p>
-            iSpice may grant you a <strong>Verified</strong> badge after
+            Spicikles may grant you a <strong>Verified</strong> badge after
             admin review of your profile and documentation. Verification is
             discretionary and may be revoked if information is found to be
             inaccurate or if you breach these Terms.
@@ -99,8 +97,8 @@ export default function TraderTermsPage() {
           <h2>6. Ownership of Your Content</h2>
           <p>
             You retain full ownership of any bids, images, descriptions, or
-            other content you submit to iSpice. By posting content you grant
-            iSpice a non-exclusive,
+            other content you submit to Spicikles. By posting content you grant
+            Spicikles a non-exclusive,
             worldwide, royalty-free licence to display and promote your bids on
             the platform.
           </p>
@@ -128,9 +126,9 @@ export default function TraderTermsPage() {
         <section>
           <h2>8. No Payment Processing</h2>
           <p>
-            iSpice does <strong>not</strong> process, hold, or mediate any
+            Spicikles does <strong>not</strong> process, hold, or mediate any
             payments between traders and farmers. Payment arrangements are made
-            directly between parties. iSpice is not responsible for
+            directly between parties. Spicikles is not responsible for
             non-payment, disputes, or financial losses.
           </p>
         </section>
@@ -144,7 +142,7 @@ export default function TraderTermsPage() {
             our <a href="/legal/privacy">Privacy Policy</a>.
           </p>
           <p>
-            iSpice reserves the right to suspend or terminate accounts that
+            Spicikles reserves the right to suspend or terminate accounts that
             violate these Terms, with or without notice.
           </p>
         </section>
@@ -152,7 +150,7 @@ export default function TraderTermsPage() {
         <section>
           <h2>10. Limitation of Liability</h2>
           <p>
-            To the fullest extent permitted by applicable law, iSpice and its
+            To the fullest extent permitted by applicable law, Spicikles and its
             affiliates shall not be liable for any indirect, incidental,
             special, consequential, or punitive damages arising out of your use
             of the platform, including but not limited to loss of profits,
@@ -173,13 +171,13 @@ export default function TraderTermsPage() {
           <h2>12. Contact</h2>
           <p>
             Questions about these Terms? Reach us at{" "}
-            <a href="mailto:support@spicyin.com">
-              support@spicyin.com
+            <a href="mailto:support@spicikles.com">
+              support@spicikles.com
             </a>
             .
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

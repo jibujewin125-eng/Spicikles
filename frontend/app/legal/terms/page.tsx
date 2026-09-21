@@ -1,42 +1,40 @@
 import type { Metadata } from "next";
+import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | iSpice",
+  title: "Terms of Service | Spicikles",
   description:
-    "Terms of Service for iSpice, the spice marketplace connecting farmers and traders.",
+    "Terms of Service for Spicikles, the spice marketplace connecting farmers and traders.",
 };
 
 export default function TermsOfServicePage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="mb-2 text-3xl font-bold tracking-tight">Terms of Service</h1>
-      <p className="mb-8 text-sm text-muted-foreground">
-        Last updated: August 28, 2026
-      </p>
+      <LegalHeader title="Terms of Service" date="Last updated: August 28, 2026" />
 
-      <div className="space-y-8 text-base leading-relaxed">
+      <LegalProse>
         <section>
-          <h2 className="mb-3 text-xl font-semibold">1. Acceptance of Terms</h2>
+          <h2>1. Acceptance of Terms</h2>
           <p>
-            By accessing or using iSpice (&quot;the Service&quot;), you agree to
+            By accessing or using Spicikles (&quot;the Service&quot;), you agree to
             be bound by these Terms of Service. If you do not agree to these
             terms, do not use the Service. These terms constitute a legally
             binding agreement between you and JForge labs
-            (&quot;iSpice&quot;, &quot;we&quot;, &quot;us&quot;, or
+            (&quot;Spicikles&quot;, &quot;we&quot;, &quot;us&quot;, or
             &quot;our&quot;).
           </p>
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">2. Who We Are</h2>
+          <h2>2. Who We Are</h2>
           <p>
-            iSpice is an online marketplace that connects spice farmers with
+            Spicikles is an online marketplace that connects spice farmers with
             traders and dealers. We act as an intermediary platform — we are
             <strong> not</strong> a direct seller, buyer, broker, logistics
             provider, or payment processor. We do not take possession of,
             ship, or process payments for any goods traded on the platform.
           </p>
-          <p className="mt-2">
+          <p>
             JForge labs<br />
             Kerala, India<br />
             Kochi, Kerala, 682001<br />
@@ -45,9 +43,9 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">3. Eligibility</h2>
-          <ul className="list-disc space-y-1 pl-6">
-            <li>You must be at least 18 years of age to use iSpice.</li>
+          <h2>3. Eligibility</h2>
+          <ul>
+            <li>You must be at least 18 years of age to use Spicikles.</li>
             <li>
               You must have the legal capacity to enter into binding
               agreements under applicable law.
@@ -60,14 +58,14 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">4. Accounts</h2>
+          <h2>4. Accounts</h2>
           <p>
             To use certain features, you must create an account using your
             email address and a password. You will be assigned a role —
             either <strong>Farmer</strong> or <strong>Trader</strong> — which
             determines the features available to you.
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               You are responsible for maintaining the confidentiality of your
               credentials.
@@ -82,21 +80,21 @@ export default function TermsOfServicePage() {
             </li>
             <li>
               You may also request full account deletion by contacting us at
-              support@spicyin.com. We will process deletion requests in
+              support@spicikles.com. We will process deletion requests in
               accordance with applicable law.
             </li>
           </ul>
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             5. Platform Features
           </h2>
           <p>
-            iSpice provides the following features to facilitate trade
+            Spicikles provides the following features to facilitate trade
             between participants:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               <strong>Listings &amp; Bids:</strong> Farmers can list spices
               for sale; traders can place bids on those listings.
@@ -122,7 +120,7 @@ export default function TermsOfServicePage() {
               for trade activities.
             </li>
           </ul>
-          <p className="mt-2">
+          <p>
             These features are provided for informational and communicative
             purposes. They do not constitute a binding offer, acceptance, or
             contract between users.
@@ -130,15 +128,15 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
-            6. No Transactions by iSpice
+          <h2>
+            6. No Transactions by Spicikles
           </h2>
           <p>
-            iSpice is <strong>not a party</strong> to any agreement,
+            Spicikles is <strong>not a party</strong> to any agreement,
             transaction, or dispute between farmers and traders on the
             platform. We do not:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               Process payments between users. No payment processing is
               currently active on the platform.
@@ -154,7 +152,7 @@ export default function TermsOfServicePage() {
               Guarantee that any user will complete a transaction.
             </li>
           </ul>
-          <p className="mt-2">
+          <p>
             All transactions, negotiations, payment arrangements, and
             deliveries are solely between the participating users. You
             transact at your own risk.
@@ -162,21 +160,21 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             7. Your Content
           </h2>
           <p>
-            You retain full ownership of any content you post on iSpice,
+            You retain full ownership of any content you post on Spicikles,
             including listings, messages, images, and other materials
             (&quot;Your Content&quot;).
           </p>
-          <p className="mt-2">
-            By posting content on iSpice, you grant us a limited,
+          <p>
+            By posting content on Spicikles, you grant us a limited,
             non-exclusive, royalty-free license to use, display, reproduce,
             and distribute Your Content solely for the purpose of operating,
             maintaining, and improving the Service.
           </p>
-          <p className="mt-2">
+          <p>
             This license ends when you delete your content or your account,
             except where retention is required by law or for reasonable
             operational purposes (such as backup copies).
@@ -184,11 +182,11 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             8. Prohibited Conduct
           </h2>
           <p>You agree not to:</p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>
               Use the Service for any unlawful purpose or in violation of
               any applicable law.
@@ -219,17 +217,17 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             9. Disclaimers
           </h2>
           <p>
             The Service is provided on an &quot;as is&quot; and &quot;as
             available&quot; basis. To the fullest extent permitted by law,
-            iSpice disclaims all warranties, express or implied, including
+            Spicikles disclaims all warranties, express or implied, including
             but not limited to implied warranties of merchantability,
             fitness for a particular purpose, and non-infringement.
           </p>
-          <p className="mt-2">
+          <p>
             We do not warrant that the Service will be uninterrupted,
             error-free, or secure, or that any defects will be corrected.
             We are not responsible for the conduct, content, or
@@ -238,17 +236,17 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             10. Limitation of Liability
           </h2>
           <p>
-            To the maximum extent permitted by applicable law, iSpice, its
+            To the maximum extent permitted by applicable law, Spicikles, its
             directors, employees, and agents shall not be liable for any
             indirect, incidental, special, consequential, or punitive
             damages, or any loss of profits or revenues, whether incurred
             directly or indirectly, arising from:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>Your use of or inability to use the Service.</li>
             <li>
               Any transaction, dispute, or interaction between users of the
@@ -257,7 +255,7 @@ export default function TermsOfServicePage() {
             <li>Any unauthorized access to your data.</li>
             <li>Any errors or omissions in any content on the Service.</li>
           </ul>
-          <p className="mt-2">
+          <p>
             In no event shall our total aggregate liability exceed [ONE
             THOUSAND INDIAN RUPEES (₹1,000)] or the amount you paid us in
             the twelve (12) months preceding the claim, whichever is
@@ -266,14 +264,14 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">11. Indemnification</h2>
+          <h2>11. Indemnification</h2>
           <p>
-            You agree to indemnify, defend, and hold harmless iSpice and its
+            You agree to indemnify, defend, and hold harmless Spicikles and its
             officers, directors, employees, and agents from any claims,
             liabilities, damages, losses, and expenses (including reasonable
             legal fees) arising from:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
+          <ul>
             <li>Your use of the Service.</li>
             <li>Your violation of these Terms.</li>
             <li>
@@ -285,28 +283,28 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             12. Disputes Between Users
           </h2>
           <p>
-            iSpice is not responsible for resolving disputes between farmers
+            Spicikles is not responsible for resolving disputes between farmers
             and traders. If a dispute arises between you and another user,
-            you release iSpice from any claims, demands, and damages arising
+            you release Spicikles from any claims, demands, and damages arising
             out of or in any way connected with such dispute.
           </p>
-          <p className="mt-2">
+          <p>
             We encourage users to communicate through the platform&apos;s
             messaging feature to resolve disagreements directly.
           </p>
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             13. Intellectual Property
           </h2>
           <p>
             The Service, including its design, code, branding, logos, and
-            documentation, is the intellectual property of iSpice and is
+            documentation, is the intellectual property of Spicikles and is
             protected by applicable copyright, trademark, and other
             intellectual property laws. You may not copy, modify,
             distribute, or reverse-engineer any part of the Service without
@@ -315,14 +313,14 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">14. Termination</h2>
+          <h2>14. Termination</h2>
           <p>
             We reserve the right to suspend or terminate your access to the
             Service at our discretion, without prior notice, for conduct
             that we believe violates these Terms or is harmful to other
             users, us, or third parties, or for any other reason.
           </p>
-          <p className="mt-2">
+          <p>
             Upon termination, your right to use the Service ceases
             immediately. Sections of these Terms that by their nature
             should survive termination will survive, including but not
@@ -332,7 +330,7 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">
+          <h2>
             15. Changes to These Terms
           </h2>
           <p>
@@ -345,14 +343,14 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">16. Governing Law</h2>
+          <h2>16. Governing Law</h2>
           <p>
             These Terms shall be governed by and construed in accordance
             with the laws of India, specifically the laws of the state of
             <strong> Kerala</strong>, without regard to its conflict of law
             principles.
           </p>
-          <p className="mt-2">
+          <p>
             Any disputes arising out of or relating to these Terms or the
             Service shall be subject to the exclusive jurisdiction of the
             courts located in Kochi, Kerala, India.
@@ -360,7 +358,7 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">17. Severability</h2>
+          <h2>17. Severability</h2>
           <p>
             If any provision of these Terms is found to be unenforceable or
             invalid, that provision shall be limited or eliminated to the
@@ -370,30 +368,30 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">18. Entire Agreement</h2>
+          <h2>18. Entire Agreement</h2>
           <p>
             These Terms, together with our Privacy Policy, constitute the
-            entire agreement between you and iSpice regarding the use of
+            entire agreement between you and Spicikles regarding the use of
             the Service and supersede all prior agreements and
             understandings.
           </p>
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl font-semibold">19. Contact Us</h2>
+          <h2>19. Contact Us</h2>
           <p>
             If you have any questions about these Terms, please contact us
             at:
           </p>
-          <p className="mt-2">
+          <p>
             JForge labs<br />
             Kerala, India<br />
             Kochi, Kerala, 682001<br />
             India<br />
-            Email: support@spicyin.com
+            Email: support@spicikles.com
           </p>
         </section>
-      </div>
+      </LegalProse>
     </main>
   );
 }

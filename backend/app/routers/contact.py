@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, EmailStr
 from typing import Optional
 
-logger = logging.getLogger("spicyin.contact")
+logger = logging.getLogger("spicikles.contact")
 
 router = APIRouter(prefix="/contact", tags=["contact"])
 

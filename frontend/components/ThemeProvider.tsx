@@ -22,7 +22,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = (newTheme: Theme) => {
     setThemeState(newTheme)
-    localStorage.setItem("ispice_theme", newTheme)
+    localStorage.setItem("spicikles_theme", newTheme)
     applyTheme(newTheme)
   }
 
@@ -40,7 +40,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    const saved = localStorage.getItem("ispice_theme") as Theme | null
+    const saved = localStorage.getItem("spicikles_theme") as Theme | null
     const initial = saved || "system"
     setThemeState(initial)
     applyTheme(initial)

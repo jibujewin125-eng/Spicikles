@@ -113,7 +113,7 @@ export default function DashboardPage() {
             <span className="w-2 h-2 rounded-full bg-primary" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Farmer</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
             Good {timeOfDay}, {user?.name?.split(" ")[0] || "User"}
           </h1>
         </div>

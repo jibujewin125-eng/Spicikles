@@ -72,7 +72,7 @@ export default function LoginPage() {
             <BrandLogo variant="symbol" size={56} />
           </div>
           <h1 className="text-2xl font-extrabold text-foreground">Welcome back</h1>
-          <p className="text-muted-foreground text-sm mt-1">Sign in to SpicyIN</p>
+          <p className="text-muted-foreground text-sm mt-1">Sign in to Spicikles</p>
         </div>
 
         <div className="surface rounded-2xl p-6">

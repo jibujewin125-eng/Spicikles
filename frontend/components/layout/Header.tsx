@@ -3,12 +3,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useState, useEffect } from "react";
-import { Menu, ChevronRight, TrendingUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Menu, ChevronDown, ChevronRight, TrendingUp, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NotificationBell } from "@/components/notification/NotificationBell";
 import { NotificationDropdown } from "@/components/notification/NotificationDropdown";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { AccountMenu } from "@/components/account/AccountMenu";
+import { UserAvatar } from "@/components/account/UserAvatar";
 
 interface HeaderProps {
   locale: string;
@@ -18,7 +19,7 @@ interface HeaderProps {
 }
 
 export function Header({ locale, onMenuToggle, sidebarCollapsed, onToggleCollapse }: HeaderProps) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { unreadCount } = useNotifications();
   const pathname = usePathname();
   const router = useRouter();
@@ -92,15 +93,23 @@ export function Header({ locale, onMenuToggle, sidebarCollapsed, onToggleCollaps
             )}
 
             {user ? (
-              <div className="flex items-center gap-3">
-                <Link href={`/${locale}/profile`} className="relative">
-                  <Avatar className="w-8 h-8">
-                    {user.avatar_url && <AvatarImage src={user.avatar_url} alt={user.name || "User"} />}
-                    <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
-                      {user.name?.charAt(0) || "U"}
-                    </AvatarFallback>
-                  </Avatar>
+              <div className="flex items-center gap-0.5">
+                <Link
+                  href={`/${locale}/profile`}
+                  aria-label="View profile"
+                  className="rounded-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--cardamom-light)]"
+                >
+                  <UserAvatar name={user.name} avatar_url={user.avatar_url} size="sm" />
                 </Link>
+                <AccountMenu locale={locale} side="bottom" align="end">
+                  <button
+                    type="button"
+                    aria-label="Open account menu"
+                    className="flex h-8 w-6 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-[var(--cardamom-light)]"
+                  >
+                    <ChevronDown size={16} />
+                  </button>
+                </AccountMenu>
               </div>
             ) : (
               <div className="flex items-center gap-2">

@@ -43,8 +43,9 @@ function SupportSection() {
   return (
     <div className="space-y-4">
       {[
-        { label: "Help Center", href: "/contact", desc: "Get help with iSpice" },
+        { label: "Help Center", href: "/contact", desc: "Get help with Spicikles" },
         { label: "Report a Problem", href: "/contact", desc: "Report bugs or issues" },
+        { label: "About Spicikles", href: "/about", desc: "Our story, mission, and what we stand for" },
         { label: "Privacy Policy", href: "/legal/privacy", desc: "How we handle your data" },
         { label: "Terms of Service", href: "/legal/terms", desc: "Our terms and conditions" },
       ].map((item) => (
@@ -59,7 +60,7 @@ function SupportSection() {
       ))}
       <div className="p-4 border border-border rounded-lg">
         <p className="text-sm font-medium text-foreground">App Version</p>
-        <p className="text-xs text-muted-foreground mt-1">iSpice v1.0.0</p>
+        <p className="text-xs text-muted-foreground mt-1">Spicikles v1.0.0</p>
       </div>
     </div>
   )
