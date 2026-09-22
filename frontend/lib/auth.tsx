@@ -21,6 +21,7 @@ interface AuthContextType {
   loading: boolean;
   authStatus: AuthStatus;
   login: (email: string, password: string) => Promise<User>;
+  login2FA: (tempToken: string, code: string) => Promise<User>;
   register: (email: string, password: string, registerRole: string, name?: string, confirmPassword?: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -32,6 +33,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   authStatus: "loading",
   login: async () => { return {} as User; },
+  login2FA: async () => { return {} as User; },
   register: async () => {},
   logout: () => {},
   refreshUser: async () => {},
@@ -84,6 +86,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return u;
   };
 
+  const login2FA = async (tempToken: string, code: string) => {
+    const res = await api.post<{ access_token: string; refresh_token: string }>(
+      "/auth/login/2fa",
+      { temp_token: tempToken, code }
+    );
+    setCookie("access_token", res.access_token, 15 * 60);
+    setCookie("refresh_token", res.refresh_token, 7 * 24 * 60 * 60);
+    const u = await api.get<User>("/auth/me");
+    setUser(u);
+    setAuthStatus("authenticated");
+    return u;
+  };
+
   const register = async (email: string, password: string, registerRole: string, name?: string, confirmPassword?: string) => {
     await api.post("/auth/register", { name, email, password, confirm_password: confirmPassword || password, role: registerRole });
   };
@@ -106,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, loading, authStatus, login, register, logout, refreshUser, role,
+      user, loading, authStatus, login, login2FA, register, logout, refreshUser, role,
     }}>
       {children}
     </AuthContext.Provider>

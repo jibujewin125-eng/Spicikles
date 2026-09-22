@@ -1,8 +1,8 @@
 # Spicikles — Product Requirements Document
 
-**Version:** 1.0.0
-**Date:** 2026-09-21
-**Status:** Active Development
+**Version:** 1.1.0
+**Date:** 2026-09-22
+**Status:** Active Development — Production Hardening Complete
 **Domain:** i-spice / spicikles.com
 
 > **Trade · Grow · Prosper** — Kerala Spices
@@ -73,6 +73,11 @@ Real-time pricing for four core Kerala spices, scraped automatically twice daily
 
 **Key behaviors:**
 - All scrapers run in parallel with retry logic (`scrape_with_retry`)
+- Circuit breaker pattern (5 failures → open, 300s reset → half-open → test → closed)
+- Exponential backoff on retries (2s → 4s → 8s → 16s → 32s, max 5 attempts)
+- Per-scraper health tracking (total runs, successes, failures, consecutive failures, circuit state)
+- Stale data detection (24h threshold)
+- Health endpoint: `GET /admin/scraper-health`
 - On failure, the system falls back to `is_indicative = true` (last known rate)
 - Redis cache is cleared after each scrape run to serve fresh data
 - Scrape errors are logged to `scrape_error_logs` table with 90-day retention
@@ -152,6 +157,8 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 **Endpoints:** `GET /chat/conversations`, `GET /chat/conversations/{id}/messages`, `POST /chat/conversations/{id}/messages`
 
+**Socket.IO Events:** `join_conversation`, `leave_conversation`, `new_message`, `typing_start`, `typing_stop`, `user_online`, `user_offline`, `message_read`
+
 - Socket.IO integration for real-time message delivery
 - Conversations scoped to bid expressions (farmer ↔ trader)
 - Cursor-based pagination for message history
@@ -159,6 +166,10 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - Auto-read on message fetch (mark unread messages as read)
 - Notifications dispatched on new messages via `NotificationService`
 - Batch-loaded conversation list with last message preview and unread counts
+- **Typing indicators:** Real-time typing status per conversation (1.5s timeout)
+- **Online/offline status:** Server tracks connected SIDs; broadcasts join/leave to conversation peers
+- **Read receipts:** Three states — `sending` (optimistic, no server ID), `sent` (server ID assigned), `read` (recipient viewed)
+- **Optimistic message insertion:** Messages appear instantly in UI before server confirmation
 
 ### 4.7 Calendar & Transaction Log
 
@@ -204,15 +215,23 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 ### 4.11 Authentication & Security
 
-**Endpoints:** `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/2fa/setup`, `POST /auth/2fa/verify`, `POST /auth/2fa/disable`
+**Endpoints:** `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/login/2fa`, `POST /auth/2fa/recovery-request`, `POST /auth/2fa/recovery-verify`, `POST /settings/2fa/setup`, `POST /settings/2fa/verify`, `POST /settings/2fa/disable`, `POST /admin/send-recovery-code`
 
 - **JWT tokens:** HS256-signed access tokens (30 min expiry) + refresh tokens (7 day expiry)
 - **Password hashing:** bcrypt with auto-generated salt
 - **Role-based access:** `farmer`, `trader`, `admin` — enforced via `require_role()` dependency
 - **Two-Factor Authentication (TOTP):**
   - PyOTP-based TOTP secret generation
-  - QR code generation via `qrcode[pil]` for authenticator apps
-  - Backup codes (hashed, single-use) stored in `totp_backup_codes`
+  - QR code generation via `qrcode` for authenticator apps (client-side rendering)
+  - 2 backup codes (hashed, single-use) stored in `totp_backup_codes`
+  - Login enforcement: password → 2FA code → tokens (temp token with 5min expiry)
+  - Backup codes accepted as alternative to TOTP during login
+- **2FA Recovery Flow:**
+  - User requests recovery via `POST /auth/2fa/recovery-request` → email sent to admin
+  - Admin reviews and sends 6-digit recovery code via `POST /admin/send-recovery-code` (24h expiry)
+  - User verifies recovery code via `POST /auth/2fa/recovery-verify` → 2FA disabled, tokens issued
+  - Recovery codes stored in `recovery_requests` table with `expires_at` and `used` flag
+  - Rate limited: 3 recovery requests per email per hour
 - **Session management:** Active sessions tracked in `active_sessions` with device info, IP, last active
 - **Password/username change tracking:** `password_changed_at`, `username_changed_at` timestamps
 - **JWT secret validation:** Refuses to start in production without a proper `JWT_SECRET_KEY`
@@ -277,12 +296,15 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - No secrets in codebase (all via `.env`)
 
 ### 5.3 Reliability
-- Scraper retry logic with exponential backoff
+- Circuit breaker on scrapers (5 failures → open, auto-recovery)
+- Exponential backoff on scraper retries
+- Scraper health monitoring with stale data detection (24h)
 - Graceful degradation: AI insights optional, Redis optional
 - Fallback to indicative rates on scraper failure
 - Scraper error logging with 90-day retention
 - Admin alert emails on critical failures
 - Health check endpoint at `GET /health`
+- Scraper health endpoint at `GET /admin/scraper-health`
 
 ### 5.4 Scalability
 - Async I/O throughout (FastAPI + asyncpg + SQLAlchemy async)
@@ -293,12 +315,15 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 ### 5.5 Observability
 - Structured JSON logging (timestamp, level, logger, message)
 - Scrape error logs with source, type, and raw message
+- Per-scraper health tracking (consecutive failures, circuit state)
 - Admin health dashboard (DB, API, last scrape)
+- Scraper health endpoint: `GET /admin/scraper-health`
 - System statistics endpoint
+- CI/CD pipeline (GitHub Actions)
 
 ### 5.6 Internationalization
 - `next-intl` for frontend i18n
-- Malayalam + English support (via `messages/` directory)
+- English only (via `messages/en.json`)
 - Locale-based routing (`/[locale]/...`)
 
 ---
@@ -339,7 +364,7 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 ### 6.3 Database
 
-16+ tables managed via SQLAlchemy declarative base with `Base.metadata.create_all`:
+17 tables managed via Alembic migrations (baseline: `8d0af3ac3a79`):
 
 | Table | Purpose |
 |---|---|
@@ -370,6 +395,9 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 | File storage | Local filesystem at `/uploads/` |
 | Geocoding | OpenStreetMap Nominatim |
 | AI | OpenRouter API (optional) |
+| Docker | Multi-stage builds, non-root user, healthchecks |
+| CI/CD | GitHub Actions (lint, test, build, deploy) |
+| Migrations | Alembic async (baseline stamped, dev auto-upgrade) |
 
 ---
 
@@ -394,9 +422,10 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - Profit analyser usage rate
 
 ### 7.4 Code Quality
-- Backend test coverage: 110 tests (pytest)
+- Backend test coverage: 127 tests (pytest) — 110 unit + 17 scraper resilience
 - Frontend unit tests: 50 tests (vitest)
-- E2E tests: 6 tests (Playwright)
+- E2E tests: ~40 tests (Playwright) — auth, marketplace, chat, settings
+- CI/CD: GitHub Actions for lint, tests, Docker build, manual deploy
 - Zero critical security vulnerabilities
 
 ---
@@ -491,23 +520,59 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 ### 10.3 Scraper Architecture
 
 ```
-APScheduler (06:00 & 18:00 IST)
-  └─ daily_scrape()
-       ├─ scrape_with_retry("spices_board", SpicesBoardScraper.run)
-       ├─ scrape_with_retry("black_pepper", IpstaScraper.run)
-       ├─ scrape_with_retry("turmeric", TurmericScraper.run)
-       └─ scrape_with_retry("nutmeg", NutmegScraper.run)
-            └─ Each scraper:
-                 1. Fetch HTML via httpx
-                 2. Parse with BeautifulSoup/lxml
-                 3. Extract price(s)
-                 4. Upsert to live_rates table
-                 5. Log errors on failure
-                 6. Send alert email on failure
-       └─ Clear Redis cache
-       └─ Cleanup old error logs (90-day retention)
+APScheduler (06:00 & 18:00 IST) + Hourly Health Check
+  ├─ daily_scrape()
+  │    ├─ scrape_with_retry("spices_board", SpicesBoardScraper.run)
+  │    ├─ scrape_with_retry("black_pepper", IpstaScraper.run)
+  │    ├─ scrape_with_retry("turmeric", TurmericScraper.run)
+  │    └─ scrape_with_retry("nutmeg", NutmegScraper.run)
+  │         ├─ Circuit breaker check (CLOSED → proceed, OPEN → skip with backoff)
+  │         ├─ Fetch HTML via httpx
+  │         ├─ Parse with BeautifulSoup/lxml
+  │         ├─ Extract price(s)
+  │         ├─ Upsert to live_rates table
+  │         ├─ Update health tracker (success/failure)
+  │         ├─ Log errors on failure
+  │         └─ Send alert email on failure
+  │    ├─ Clear Redis cache
+  │    └─ Cleanup old error logs (90-day retention)
+  └─ check_scraper_health()
+       ├─ Per-scraper health status (circuit state, consecutive failures)
+       ├─ Stale data detection (24h threshold)
+       └─ Broadcast alerts for critical failures
+```
+
+### 10.4 Docker Architecture
+
+```
+Docker Compose (production)
+  ├─ postgres (PostgreSQL 16 + PostGIS)
+  ├─ redis (Redis 7)
+  ├─ backend (FastAPI, multi-stage build, non-root user, 2 workers)
+  └─ frontend (Next.js, multi-stage build)
+
+Production concerns:
+  - Resource limits (CPU/memory) on all services
+  - JSON structured logging (stdout/stderr)
+  - Healthchecks on backend and frontend
+  - .dockerignore excludes dev files
+  - docker-compose.prod.yml overrides for production
+```
+
+### 10.5 CI/CD Pipeline
+
+```
+GitHub Actions
+  ├─ ci.yml (on PR/push to main)
+  │    ├─ Lint (ruff + next lint)
+  │    ├─ Backend tests (Postgres + Redis service containers)
+  │    ├─ Frontend tests (vitest)
+  │    └─ Docker build (verify images build)
+  └─ deploy.yml (manual trigger)
+       ├─ Docker buildx (GHCR push)
+       └─ SSH deploy (alembic upgrade head + docker compose up)
 ```
 
 ---
 
-*Document generated from codebase analysis. Last updated: 2026-09-21.*
+*Document generated from codebase analysis. Last updated: 2026-09-22.*

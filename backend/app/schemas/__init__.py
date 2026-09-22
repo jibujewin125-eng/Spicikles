@@ -20,6 +20,7 @@ class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+    requires_2fa: bool = False
 
 
 class RefreshRequest(BaseModel):
@@ -444,6 +445,24 @@ class TwoFactorSetupResponse(BaseModel):
 
 class TwoFactorVerifyRequest(BaseModel):
     code: str
+
+
+class TwoFactorLoginRequest(BaseModel):
+    temp_token: str
+    code: str
+
+
+class RecoveryRequestSchema(BaseModel):
+    email: str
+
+
+class RecoveryVerifyRequest(BaseModel):
+    email: str
+    code: str
+
+
+class AdminSendRecoveryRequest(BaseModel):
+    user_email: str
 
 
 class AccountDeactivationRequest(BaseModel):

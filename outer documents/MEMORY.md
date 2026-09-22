@@ -20,12 +20,16 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | **Farmer Takeaway only** | Deterministic rule-based text. No LLM involvement in profit results. |
 | **Dark theme default** | Olive `#6B7F3A` is primary brand color. CSS custom properties in `globals.css` define full dark/light palette. `.light` class for light mode. |
 | **JWT access (30 min) + refresh (7 days)** | HttpOnly cookies + Bearer header fallback. Token type claim (`access`/`refresh`) enforced in `deps.py`. |
-| **No Alembic** | Schema created via `Base.metadata.create_all` at startup in `main.py` lifespan. |
+| **Alembic migrations** | Schema managed via Alembic. Baseline stamped (`8d0af3ac3a79`). Dev mode auto-upgrades on startup. `Base.metadata.create_all` removed. |
 | **TEST_MODE=1 bypasses rate limiting** | Required for pytest. Checked in `rate_limiter.py` via `os.environ.get("TEST_MODE")`. |
 | **Payment system removed** | `PAYMENT_GATE_REMOVED` markers throughout. Razorpay, token system, subscription events all stripped. Reinstatement comments left in code. |
 | **Redis optional** | `redis.py` has graceful fallback. If unavailable, caching disabled, app continues. |
 | **Supabase = DB host only** | Not used for auth. Auth is fully custom JWT. |
 | **OpenRouter for AI insights** | Optional. `OPENROUTER_API_KEY` not set = skip AI. Uses `inclusionai/ling-3.0-flash:free` model. |
+| **Circuit breaker on scrapers** | 5 consecutive failures → open circuit → skip scrapes for 300s → half-open → test → close. Prevents cascading failures. |
+| **Chat UX: optimistic messages** | Messages appear instantly in UI before server confirmation. Status transitions: sending → sent → read. |
+| **Production Docker** | Multi-stage builds, non-root user, healthchecks, resource limits, JSON logging. `docker-compose.prod.yml` for production overrides. |
+| **CI/CD via GitHub Actions** | Lint (ruff + next lint), backend tests (Postgres/Redis containers), frontend tests (vitest), Docker build. Manual deploy workflow. |
 
 ---
 
@@ -39,24 +43,25 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Charts:** Recharts
 - **Real-time:** Socket.IO client
 - **i18n:** next-intl (locale prefix `as-needed`, default `en`)
-- **Testing:** Vitest (unit), Playwright (e2e)
+- **Testing:** Vitest (unit, 50 tests), Playwright (e2e, ~40 tests)
 - **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`
 
 ### Backend (`:8000`)
 - **Framework:** FastAPI 0.141, Uvicorn
 - **ORM:** SQLAlchemy 2.0 async (`asyncpg` driver)
+- **Migrations:** Alembic (async, baseline `8d0af3ac3a79`)
 - **Geo:** PostGIS via `geoalchemy2` (`Geography` type)
 - **Auth:** bcrypt + python-jose (JWT HS256)
 - **Scraping:** httpx + BeautifulSoup4 + lxml
-- **Scheduler:** APScheduler (cron at 06:00/18:00 IST)
+- **Scheduler:** APScheduler (cron at 06:00/18:00 IST + hourly health check)
 - **Real-time:** python-socketio (ASGI wrapped)
 - **2FA:** pyotp + qrcode
 - **Email:** SendGrid
-- **Testing:** pytest + httpx async client
+- **Testing:** pytest + httpx async client (127 tests)
 
 ### Database
 - PostgreSQL 15+ with PostGIS extension
-- 16+ tables defined in `backend/app/models/__init__.py`
+- 17 tables defined in `backend/app/models/__init__.py`, managed via Alembic
 - Connection pool: `pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`
 
 ---
@@ -104,6 +109,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | `geo` | `/geo` | Geo-based trader search (PostGIS) |
 | `settings` | `/settings` | App settings |
 | `upload` | `/upload` | File uploads (static `/uploads/` mount) |
+| `scraper_health` | `/admin` | Scraper health monitoring |
 | ~~`payments`~~ | — | **REMOVED** (PAYMENT_GATE_REMOVED) |
 
 ---
@@ -149,7 +155,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 5. **PostGIS Geography type** uses `srid=4326` (WGS84). Geo queries use `ST_DWithin` via geoalchemy2.
 
-6. **Scrapers run at 06:00/18:00 IST** via APScheduler cron. A startup scrape also runs. Failures are logged to `scrape_error_logs` (90-day retention).
+6. **Scrapers run at 06:00/18:00 IST** via APScheduler cron. A startup scrape also runs. Hourly health check monitors scraper status. Circuit breaker prevents cascading failures (5 failures → open, 300s reset). Failures are logged to `scrape_error_logs` (90-day retention).
 
 7. **Redis is optional.** `get_redis()` returns `None` if unavailable. Code must handle `None` gracefully. Cache key `live_rates` is cleared after each scrape.
 
@@ -162,6 +168,12 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 11. **Supabase is DB-host-only.** Do not import or use Supabase client libraries for auth. Auth is fully custom.
 
 12. **`statement_cache_size=0`** is set in `connect_args` to work around asyncpg + pgbouncer issues.
+
+13. **Alembic migrations** — `Base.metadata.create_all` removed from lifespan. Dev mode auto-runs `alembic upgrade head` on startup. Production deploys run migrations via CI/CD.
+
+14. **Chat UX** — Messages are optimistically inserted before server confirmation. Status transitions: `sending` (no server ID) → `sent` (server ID assigned) → `read` (recipient viewed). Typing indicators timeout after 1.5s.
+
+15. **Scraper health** — `GET /admin/scraper-health` returns per-scraper health (circuit state, consecutive failures, last success). Stale data detected after 24h.
 
 ---
 
@@ -206,12 +218,14 @@ i-spice/
 │   │   ├── core/           # config, auth, database, deps, rate_limiter, redis
 │   │   ├── middleware/      # token_guard
 │   │   ├── models/          # SQLAlchemy models (all in __init__.py)
-│   │   ├── routers/         # 17 API routers
+│   │   ├── routers/         # 17 API routers (incl. scraper_health)
 │   │   ├── schemas/         # Pydantic request/response models
 │   │   ├── scrapers/        # SpicesBoard, IPSTA, turmeric, nutmeg + scheduler
-│   │   ├── services/        # profit_analysis, ai_service, geo, notification, scraper, socket, totp
+│   │   ├── services/        # profit_analysis, ai_service, geo, notification, scraper, socket, totp, email
 │   │   └── main.py          # FastAPI app + Socket.IO wrapper
-│   ├── tests/               # pytest tests
+│   ├── alembic/             # Alembic migrations (async env)
+│   ├── alembic.ini          # Alembic config
+│   ├── tests/               # pytest tests (127 tests)
 │   ├── conftest.py          # Test fixtures (farmer_user, trader_user, client)
 │   ├── requirements.txt
 │   └── venv/                # backend\venv\Scripts\activate.ps1
@@ -220,18 +234,32 @@ i-spice/
 │   │   ├── [locale]/        # i18n routes: (admin), (auth), (farmer), (trader), marketplace, etc.
 │   │   ├── globals.css      # Full theme: dark/light, CSS variables, component classes
 │   │   └── layout.tsx       # Root layout
-│   ├── components/          # ui/, layout/, dashboard/, map/, rates/, etc.
+│   ├── components/
+│   │   ├── chat/            # ChatThread, ChatInbox, OnlineIndicator (typing, online, read receipts)
+│   │   ├── ui/              # Radix-based primitives
+│   │   └── layout/          # AppShell, Sidebar, etc.
 │   ├── lib/
 │   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection
 │   │   ├── auth.tsx         # AuthContext provider
 │   │   ├── profitAnalysis.ts # MUST sync with backend profit_analysis.py
-│   │   ├── socket.ts        # Socket.IO client
+│   │   ├── socket.ts        # Socket.IO client (typing, online, read receipts)
 │   │   └── types.ts         # Shared TypeScript types
 │   ├── proxy.ts             # Next.js middleware (i18n + auth guard)
-│   ├── __tests__/           # Vitest unit tests
-│   ├── e2e/                 # Playwright tests
+│   ├── __tests__/           # Vitest unit tests (50 tests)
+│   ├── e2e/                 # Playwright tests (~40 tests)
+│   │   ├── auth.spec.ts
+│   │   ├── marketplace.spec.ts
+│   │   ├── chat.spec.ts
+│   │   ├── settings.spec.ts
+│   │   └── fixtures/auth.ts
 │   └── vitest.config.ts
-├── infrastructure/          # Deployment configs
+├── infrastructure/
+│   ├── docker-compose.yml   # Dev Docker (postgres, redis, backend, frontend)
+│   ├── docker-compose.prod.yml  # Production Docker (resource limits, healthchecks)
+│   └── .env.example         # Template env vars
+├── .github/workflows/
+│   ├── ci.yml               # Lint, backend tests, frontend tests, Docker build
+│   └── deploy.yml           # Manual deploy (GHCR push, SSH deploy)
 ├── docs/                    # Documentation
 ├── start_servers.ps1        # Dev startup script
 └── profit analyser.cpp      # Reference implementation (legacy)
@@ -278,11 +306,14 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 ## Performance Notes
 
 - **DB pool:** 10 connections + 20 overflow, pre_ping enabled
-- **Scrapers:** Run in parallel via `asyncio.gather()`, each with retry logic
+- **Scrapers:** Run in parallel via `asyncio.gather()`, each with circuit breaker + exponential backoff
 - **Redis cache:** `live_rates` key cleared after each scrape (TTL-based if Redis available)
 - **Rate limiter:** In-memory sliding window per key (not distributed)
 - **Socket.IO:** Single ASGI app serves both HTTP and WebSocket
 - **Frontend:** Next.js App Router with static generation where possible, React 19 concurrent features
+- **Chat UX:** Optimistic message insertion, typing indicators (1.5s timeout), read receipts (3 states)
+- **Docker:** Multi-stage builds, non-root user, healthchecks, resource limits
+- **CI/CD:** GitHub Actions for lint, test, build, deploy
 
 ---
 
@@ -292,8 +323,11 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 - JWT: HS256, 30 min access / 7 day refresh, HttpOnly + Secure cookies
 - Rate limiting: 5 attempts per window on register/login (bypassed in TEST_MODE)
 - Password/username change cooldown: 24 hours
-- 2FA: TOTP via pyotp, backup codes stored hashed
+- 2FA: TOTP via pyotp, 2 backup codes stored hashed, admin recovery flow
 - File uploads: stored in `uploads/` directory, served as static files
 - CORS: configured via `CORS_ORIGINS` env var
 - No secrets in code: JWT_SECRET_KEY validated at startup, warns in debug mode
 - `PAYMENT_GATE_REMOVED`: All payment-related code has been stripped (Razorpay keys, webhook secrets, token system)
+- Scraper resilience: Circuit breaker prevents cascading failures
+- Docker: Non-root user, resource limits, healthchecks
+- CI/CD: Automated lint, test, build on PR/push

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
+import QRCode from "qrcode"
 import { api } from "@/lib/api"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { toast } from "sonner"
-import { ShieldCheck, ShieldOff, Monitor, Smartphone, Globe, Trash2, LogOut } from "lucide-react"
+import { ShieldCheck, ShieldOff, Monitor, Smartphone, Globe, Trash2, LogOut, KeyRound, Mail } from "lucide-react"
 
 interface SecurityStatus {
   two_factor_enabled: boolean
@@ -31,15 +32,21 @@ interface SetupData {
   backup_codes: string[]
 }
 
+type SetupStep = "info" | "verify" | "forgot" | "recovery"
+
 export default function SecuritySettings() {
   const [status, setStatus] = useState<SecurityStatus | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
   const [setupOpen, setSetupOpen] = useState(false)
   const [setupData, setSetupData] = useState<SetupData | null>(null)
+  const [setupStep, setSetupStep] = useState<SetupStep>("info")
   const [verifyCode, setVerifyCode] = useState("")
+  const [backupCode, setBackupCode] = useState("")
+  const [recoveryEmail, setRecoveryEmail] = useState("")
   const [disableCode, setDisableCode] = useState("")
   const [loading, setLoading] = useState(true)
   const [verifying, setVerifying] = useState(false)
+  const [qrDataUrl, setQrDataUrl] = useState<string>("")
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -58,11 +65,32 @@ export default function SecuritySettings() {
 
   useEffect(() => { fetchStatus() }, [fetchStatus])
 
+  useEffect(() => {
+    if (setupData?.qr_uri) {
+      QRCode.toDataURL(setupData.qr_uri, {
+        width: 160,
+        margin: 2,
+        color: { dark: "#000000", light: "#ffffff" },
+      }).then(setQrDataUrl).catch(console.error)
+    }
+  }, [setupData])
+
+  const resetSetupDialog = () => {
+    setSetupOpen(false)
+    setSetupStep("info")
+    setVerifyCode("")
+    setBackupCode("")
+    setRecoveryEmail("")
+    setSetupData(null)
+    setQrDataUrl("")
+  }
+
   const handleEnable2FA = async () => {
     try {
       const data = await api.post<SetupData>("/settings/2fa/setup")
       setSetupData(data)
       setSetupOpen(true)
+      setSetupStep("verify")
     } catch (err: any) {
       toast.error(err.message || "Failed to initiate 2FA setup")
     }
@@ -74,12 +102,39 @@ export default function SecuritySettings() {
     try {
       await api.post("/settings/2fa/verify", { code: verifyCode })
       toast.success("Two-factor authentication enabled")
-      setSetupOpen(false)
-      setVerifyCode("")
-      setSetupData(null)
+      resetSetupDialog()
       fetchStatus()
     } catch (err: any) {
       toast.error(err.message || "Invalid code")
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  const handleVerifyBackupCode = async () => {
+    if (backupCode.length !== 8) { toast.error("Enter your 8-character backup code"); return }
+    setVerifying(true)
+    try {
+      await api.post("/settings/2fa/verify", { code: backupCode })
+      toast.success("Two-factor authentication enabled")
+      resetSetupDialog()
+      fetchStatus()
+    } catch (err: any) {
+      toast.error(err.message || "Invalid backup code")
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  const handleRequestRecovery = async () => {
+    if (!recoveryEmail) { toast.error("Enter your email address"); return }
+    setVerifying(true)
+    try {
+      await api.post("/auth/2fa/recovery-request", { email: recoveryEmail })
+      toast.success("If an account with that email exists, a recovery request has been sent to admin.")
+      resetSetupDialog()
+    } catch (err: any) {
+      toast.error(err.message || "Failed to send recovery request")
     } finally {
       setVerifying(false)
     }
@@ -124,8 +179,6 @@ export default function SecuritySettings() {
   }
 
   if (loading) return <div className="p-6 text-sm text-muted-foreground">Loading security settings...</div>
-
-  const inputClass = "w-full px-3 py-2 bg-muted/30 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/30 focus:outline-none text-foreground"
 
   return (
     <div className="space-y-6">
@@ -195,17 +248,30 @@ export default function SecuritySettings() {
 
       {/* 2FA Setup Dialog */}
       <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Set Up Two-Factor Authentication</DialogTitle>
           </DialogHeader>
 
-          {setupData && (
+          {setupStep === "verify" && setupData && (
             <div className="space-y-4">
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 space-y-2">
+                <p className="text-sm font-medium text-foreground">How it works</p>
+                <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+                  <li>After enabling, you&apos;ll need to enter a 6-digit code from your authenticator app each time you log in.</li>
+                  <li>You&apos;ll receive <strong>2 backup codes</strong>. Save them somewhere safe — you can use each one once if you lose access to your authenticator.</li>
+                  <li>If you lose both your authenticator and backup codes, you&apos;ll need to request account recovery from admin, which may take up to 24 hours.</li>
+                </ul>
+              </div>
+
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground">Scan this QR code with your authenticator app:</p>
                 <div className="bg-white p-3 rounded-lg inline-block">
-                  <img src={setupData.qr_uri} alt="2FA QR Code" className="w-40 h-40" />
+                  {qrDataUrl ? (
+                    <img src={qrDataUrl} alt="2FA QR Code" className="w-40 h-40" />
+                  ) : (
+                    <div className="w-40 h-40 bg-muted animate-pulse rounded" />
+                  )}
                 </div>
               </div>
 
@@ -230,11 +296,88 @@ export default function SecuritySettings() {
             </div>
           )}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setSetupOpen(false); setVerifyCode(""); setSetupData(null) }}>Cancel</Button>
-            <Button onClick={handleVerify2FA} disabled={verifying || verifyCode.length !== 6}>
-              <ShieldCheck className="h-4 w-4" /> {verifying ? "Verifying..." : "Enable 2FA"}
-            </Button>
+          {setupStep === "forgot" && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">Enter one of your 8-character backup codes. Each backup code can only be used once.</p>
+                <div className="space-y-2">
+                  <Label htmlFor="backup-code" className="text-sm">Backup code</Label>
+                  <Input id="backup-code" placeholder="A1B2C3D4" maxLength={8} className="font-mono" value={backupCode} onChange={(e) => setBackupCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))} />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {setupStep === "recovery" && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 border border-border rounded-lg p-3 space-y-2">
+                <p className="text-sm font-medium text-foreground">Account Recovery</p>
+                <p className="text-xs text-muted-foreground">
+                  If you&apos;ve lost access to both your authenticator app and backup codes, we can send a recovery request to our admin team.
+                  They will review your request and send you a 6-digit recovery code within 24 hours.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recovery-email" className="text-sm">Your email address</Label>
+                <Input id="recovery-email" type="email" placeholder="you@example.com" value={recoveryEmail} onChange={(e) => setRecoveryEmail(e.target.value)} />
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            {setupStep === "verify" && (
+              <>
+                <div className="flex gap-2 flex-1">
+                  <Button variant="ghost" size="sm" onClick={() => setSetupStep("forgot")}>
+                    <KeyRound className="h-4 w-4" /> Forgot code?
+                  </Button>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
+                  <Button onClick={handleVerify2FA} disabled={verifying || verifyCode.length !== 6}>
+                    <ShieldCheck className="h-4 w-4" /> {verifying ? "Verifying..." : "Enable 2FA"}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {setupStep === "forgot" && (
+              <>
+                <div className="flex gap-2 flex-1">
+                  <Button variant="ghost" size="sm" onClick={() => { setSetupStep("verify"); setBackupCode("") }}>
+                    Back
+                  </Button>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
+                  <Button onClick={handleVerifyBackupCode} disabled={verifying || backupCode.length !== 8}>
+                    <ShieldCheck className="h-4 w-4" /> {verifying ? "Verifying..." : "Use Backup Code"}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {setupStep === "recovery" && (
+              <>
+                <div className="flex gap-2 flex-1">
+                  <Button variant="ghost" size="sm" onClick={() => { setSetupStep("forgot"); setRecoveryEmail("") }}>
+                    Back
+                  </Button>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
+                  <Button onClick={handleRequestRecovery} disabled={verifying || !recoveryEmail}>
+                    <Mail className="h-4 w-4" /> {verifying ? "Sending..." : "Send Recovery Request"}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {setupStep === "forgot" && (
+              <Button variant="ghost" size="sm" className="w-full mt-2" onClick={() => { setSetupStep("recovery"); setBackupCode("") }}>
+                No backup codes? Request account recovery
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

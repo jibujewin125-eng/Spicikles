@@ -68,3 +68,15 @@ export function onSocketEvent(event: string, handler: EventHandler): () => void 
     socket?.off(event, handler);
   };
 }
+
+export function emitTypingStart(expressionId: string): void {
+  socket?.emit("typing_start", { expression_id: expressionId });
+}
+
+export function emitTypingStop(expressionId: string): void {
+  socket?.emit("typing_stop", { expression_id: expressionId });
+}
+
+export function emitMarkRead(expressionId: string): void {
+  socket?.emit("mark_read", { expression_id: expressionId });
+}

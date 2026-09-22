@@ -137,6 +137,19 @@ Additional security headers:
 - SQL injection prevented by SQLAlchemy ORM (parameterized queries).
 - UUIDs validated as `UUID(as_uuid=True)` in models.
 
+### Two-Factor Authentication (2FA)
+
+- TOTP-based via `pyotp`. Issuer: `"Spicikles"`.
+- Setup flow: `POST /settings/2fa/setup` → returns `secret`, `qr_uri`, 2 `backup_codes`.
+- Verify flow: `POST /settings/2fa/verify` with 6-digit TOTP code OR 8-char backup code.
+- Login enforcement: `POST /auth/login` returns `requires_2fa: true` + temp token when 2FA is enabled.
+- 2FA completion: `POST /auth/login/2fa` with temp token + TOTP/backup code → returns full tokens.
+- Backup codes: single-use, SHA-256 hashed, stored in `totp_backup_codes`. Each code is 8-char hex.
+- Recovery request: `POST /auth/2fa/recovery-request` → emails admin. Admin sends 6-digit code (24h expiry).
+- Recovery verify: `POST /auth/2fa/recovery-verify` → disables 2FA, returns tokens.
+- Admin endpoint: `POST /admin/send-recovery-code` → generates 6-digit code, emails user.
+- Recovery codes stored in `recovery_requests` table with `expires_at` and `used` flag.
+
 ---
 
 ## Testing Rules
@@ -169,11 +182,12 @@ Additional security headers:
 
 - **Framework**: Playwright Test.
 - **Run tests**: `cd frontend; npm run test:e2e`.
-- Test files in `e2e/*.spec.ts`.
+- Test files in `e2e/*.spec.ts`, fixtures in `e2e/fixtures/`.
 - Base URL: `http://localhost:6174`.
 - Browser: Chromium (headless).
 - Screenshots captured only on failure.
-- 30s timeout, 1 retry.
+- 45s timeout, 2 retries, HTML reporter.
+- Trace captured on retry for debugging.
 
 ---
 
@@ -181,7 +195,7 @@ Additional security headers:
 
 - **Engine**: PostgreSQL via `asyncpg` (connection string: `postgresql+asyncpg://...`).
 - **ORM**: SQLAlchemy 2.0 async with `DeclarativeBase`.
-- **No Alembic** — schema managed via `Base.metadata.create_all` on startup.
+- **Alembic migrations** — schema managed via Alembic. Baseline stamped (`8d0af3ac3a79`). Dev mode auto-upgrades on startup.
 - **Session management** (`get_db`):
   - Auto-commit on success, auto-rollback on exception.
   - `expire_on_commit=False` — access attributes after commit is safe.
@@ -276,7 +290,7 @@ Additional security headers:
 
 - Start: `cd backend; & .\venv\Scripts\activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`
 - Venv path: `backend\venv\Scripts\activate.ps1` (NOT `.venv`).
-- Database tables auto-created on startup via `Base.metadata.create_all`.
+- Database tables auto-created on startup via Alembic migrations.
 - Redis is optional — degrades gracefully when unavailable.
 - Uploads stored in `uploads/` directory (static files served at `/uploads`).
 
@@ -289,8 +303,17 @@ Additional security headers:
 
 ### Docker
 
-- `frontend/Dockerfile` exists for containerized deployment.
+- Backend Dockerfile: multi-stage build, non-root user (`appuser`), healthcheck, 2 workers.
+- Frontend Dockerfile: multi-stage build with curl for healthcheck.
+- `docker-compose.prod.yml`: resource limits, JSON logging, env_file, restart policies.
+- `.dockerignore` excludes dev files (node_modules, venv, __pycache__, .git).
 - Images restricted to Supabase storage domains.
+
+### CI/CD
+
+- GitHub Actions on PR/push to main: lint, backend tests, frontend tests, Docker build.
+- Manual deploy workflow: buildx GHCR push + SSH deploy with `alembic upgrade head`.
+- Backend tests run with Postgres + Redis service containers.
 
 ---
 

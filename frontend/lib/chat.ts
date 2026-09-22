@@ -10,6 +10,7 @@ export interface MessageData {
   content: string;
   is_read: boolean;
   created_at: string;
+  status?: "sending" | "sent" | "read";
 }
 
 export interface ConversationData {

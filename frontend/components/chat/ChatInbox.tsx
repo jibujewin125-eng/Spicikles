@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { fetchConversations } from "@/lib/chat";
 import { onSocketEvent } from "@/lib/socket";
 import { cn } from "@/components/ui/utils";
+import { OnlineIndicator } from "./OnlineIndicator";
 import type { ConversationData } from "@/lib/chat";
 
 function timeAgo(dateString: string): string {
@@ -31,6 +32,7 @@ export function ChatInbox() {
   const locale = pathname.split("/")[1] || "en";
   const [conversations, setConversations] = useState<ConversationData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,7 +46,7 @@ export function ChatInbox() {
   }, [load]);
 
   useEffect(() => {
-    const unsub = onSocketEvent("chat_message", (data: any) => {
+    const unsubMessage = onSocketEvent("chat_message", (data: any) => {
       setConversations((prev) => {
         const idx = prev.findIndex((c) => c.expression_id === data.expression_id);
         if (idx === -1) {
@@ -66,7 +68,24 @@ export function ChatInbox() {
         return updated;
       });
     });
-    return unsub;
+
+    const unsubOnline = onSocketEvent("user_online", (data: any) => {
+      setOnlineUsers((prev) => new Set(prev).add(data.user_id));
+    });
+
+    const unsubOffline = onSocketEvent("user_offline", (data: any) => {
+      setOnlineUsers((prev) => {
+        const next = new Set(prev);
+        next.delete(data.user_id);
+        return next;
+      });
+    });
+
+    return () => {
+      unsubMessage();
+      unsubOnline();
+      unsubOffline();
+    };
   }, [load, user?.id]);
 
   if (loading) {
@@ -106,14 +125,21 @@ export function ChatInbox() {
             : conv.last_message.content
           : "No messages yet";
 
+        const isOnline = onlineUsers.has(conv.other_user_id);
+
         return (
           <button
             key={conv.expression_id}
             onClick={() => router.push(`/${locale}/messages/inbox/${conv.expression_id}`)}
             className="w-full flex items-center gap-3 px-4 py-4 text-left hover:bg-muted/20 transition-colors active:bg-muted/30"
           >
-            <div className="w-11 h-11 rounded-full bg-gradient-to-br from-accent to-accent-hover flex items-center justify-center text-white font-bold text-sm shrink-0">
-              {conv.other_user_name.charAt(0).toUpperCase()}
+            <div className="relative">
+              <div className="w-11 h-11 rounded-full bg-gradient-to-br from-accent to-accent-hover flex items-center justify-center text-white font-bold text-sm shrink-0">
+                {conv.other_user_name.charAt(0).toUpperCase()}
+              </div>
+              <div className="absolute -bottom-0.5 -right-0.5">
+                <OnlineIndicator isOnline={isOnline} size="sm" />
+              </div>
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">

@@ -11,7 +11,7 @@ from app.core.deps import get_current_user
 from app.models import User, Trader, TraderBid, BidExpression, Message
 from app.schemas import MessageResponse, MessageCreate, ConversationResponse
 from app.services.notification_service import NotificationService
-from app.services.socket_service import send_chat_message
+from app.services.socket_service import send_chat_message, sio
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 

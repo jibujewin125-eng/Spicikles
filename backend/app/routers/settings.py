@@ -221,7 +221,25 @@ async def verify_2fa(
     )
     user = result.scalar_one()
 
-    if not verify_code(user.two_factor_secret, body.code):
+    code = body.code.strip()
+    code_valid = False
+
+    if len(code) == 6 and code.isdigit():
+        code_valid = verify_code(user.two_factor_secret, code)
+    elif len(code) == 8:
+        backup_result = await db.execute(
+            select(TotpBackupCode).where(
+                TotpBackupCode.user_id == current_user.id,
+                TotpBackupCode.used == False,
+            )
+        )
+        for bc in backup_result.scalars().all():
+            if verify_backup_code(code, bc.code_hash):
+                bc.used = True
+                code_valid = True
+                break
+
+    if not code_valid:
         raise HTTPException(status_code=400, detail="Invalid 2FA code")
 
     user.two_factor_enabled = True

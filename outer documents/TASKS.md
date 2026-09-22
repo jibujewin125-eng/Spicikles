@@ -1,7 +1,7 @@
 # Spicikles (Spicikles) — Task Tracker
 
 > Full-stack spice trading platform (FastAPI + Next.js).
-> Last updated: 2026-09-20
+> Last updated: 2026-09-22
 
 ---
 
@@ -39,18 +39,39 @@
 | 28 | About Us page + CTA gated | — |
 | 29 | About links in Settings + Footer + AppShell | — |
 | 30 | profit.py duplicate processing_cost kwarg fix (500 error) | — |
+| 31 | Brand migration → Spicikles (~69 files, ~360 edits) | 2026-09-21 |
+| 32 | Documentation files (PRD, ARCHITECTURE, RULES, MEMORY, TASKS, SECURITY_AUDIT, TESTING_GUIDE) | 2026-09-21 |
+| 33 | 2FA QR code fix (client-side rendering) | 2026-09-21 |
+| 34 | 2FA info message + backup codes reduced to 2 | 2026-09-21 |
+| 35 | 2FA verify accepts backup codes | 2026-09-21 |
+| 36 | 2FA login enforcement (temp token flow) | 2026-09-21 |
+| 37 | 2FA recovery flow (admin email → recovery code) | 2026-09-21 |
+| 38 | **PRODUCTION HARDENING — 6 Phases Complete** | 2026-09-22 |
+| 39 | Phase 1: Alembic migrations (baseline stamped, dev auto-upgrade) | 2026-09-22 |
+| 40 | Phase 2: Scraper resilience (circuit breaker, backoff, health monitoring) | 2026-09-22 |
+| 41 | Phase 3: E2E testing (Playwright expanded to ~40 tests, 4 spec files) | 2026-09-22 |
+| 42 | Phase 4: Chat UX (typing indicators, online status, read receipts, optimistic msgs) | 2026-09-22 |
+| 43 | Phase 5: Production Docker (multi-stage, non-root, healthcheck, resource limits) | 2026-09-22 |
+| 44 | Phase 6: CI/CD (GitHub Actions lint/test/build/deploy) | 2026-09-22 |
 
 ---
 
 ## In Progress
 
-- **Profit analyser in-page view switch** — plan approved, implementation pending
-- **6 documentation files** — being generated (SECURITY_AUDIT.md, TESTING_GUIDE.md, etc.)
-- **Payment reinstatement** — 7-step guide exists in `backend/app/routers/payments.py`
+- (none — all production hardening phases complete)
 
 ---
 
 ## Backlog
+
+### Remaining Production Hardening (4 Phases)
+
+| # | Phase | Description |
+|---|-------|-------------|
+| 1 | OpenAPI polish | API documentation, response examples, error codes |
+| 2 | Analytics improvements | Chart tooltips, responsive layouts, data export |
+| 3 | Observability | Structured logging, request tracing, metrics |
+| 4 | Security hardening | CSP audit, dependency scanning, input sanitization |
 
 ### Payment Reinstatement (7 Steps)
 Step-by-step guide at `backend/app/routers/payments.py:1-17`.
@@ -63,26 +84,17 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 6. Restore `token_guard.py` middleware
 7. Restore `UpgradeModal.tsx` in frontend
 
-### Documentation
-- Complete remaining docs in `/docs`
-- API reference docs
-- Deployment guide
-- Contributing guide
-
 ### UI / UX
 - Profit analyser view switcher (in-page, approved plan)
 - Mobile responsive polish pass
-- Dark mode support
 - Loading/skeleton states audit
 
 ### Backend
 - Rate limiting on public endpoints
 - Pagination standardisation across all list endpoints
 - Background task queue (Celery or similar) for scraper jobs
-- Database migration tooling (Alembic)
 
 ### DevOps
-- CI/CD pipeline (GitHub Actions)
 - Staging environment
 - Automated backup strategy
 - Log aggregation / monitoring
@@ -95,9 +107,10 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 |-------|-------|--------|
 | Phase 1 | Core marketplace, auth, bidding | Done |
 | Phase 2 | Profit analyser, trader map, i18n | Done |
-| Phase 3 | Payments, premium tiers, token gating | Pending |
-| Phase 4 | Analytics dashboard, admin tools | Not started |
-| Phase 5 | Mobile app (React Native), push notifications | Not started |
+| Phase 3 | Production hardening (Alembic, scraper resilience, chat UX, Docker, CI/CD) | Done |
+| Phase 4 | Payments, premium tiers, token gating | Pending |
+| Phase 5 | Analytics dashboard, admin tools | Not started |
+| Phase 6 | Mobile app (React Native), push notifications | Not started |
 
 ---
 
@@ -105,7 +118,6 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 
 - Profit analyser view switch not yet implemented (approved plan exists)
 - Payment system fully removed — needs reinstatement via 7-step guide
-- `docs/` directory incomplete (3 of 6 files generated)
 
 ---
 
@@ -117,5 +129,4 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 - **User model columns** — `tier`, `tokens_remaining`, `token_version` dropped
 - **UpgradeModal.tsx** — frontend component removed
 - **Infra scripts** — `profit analyser.cpp` at root looks out of place; consider moving or removing
-- **Env vars** — `.env.example` may be stale relative to actual required vars
-- **Test coverage** — only 3 docs in `/docs`, no dedicated test suite beyond `__tests__/` and `e2e/`
+- **Test coverage** — docs/TESTING_GUIDE.md may be stale relative to actual test counts

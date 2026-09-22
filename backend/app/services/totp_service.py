@@ -20,7 +20,7 @@ def verify_code(secret: str, code: str) -> bool:
     return totp.verify(code, valid_window=1)
 
 
-def generate_backup_codes(count: int = 8) -> list[str]:
+def generate_backup_codes(count: int = 2) -> list[str]:
     return [secrets.token_hex(4).upper() for _ in range(count)]
 
 

@@ -11,7 +11,7 @@ import socketio
 from app.core.config import settings
 from app.core.redis import close_redis
 # PAYMENT_GATE_REMOVED — payments router import removed
-from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload
+from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload, scraper_health
 from app.services.socket_service import sio
 
 logging.basicConfig(
@@ -23,9 +23,24 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.scrapers.scheduler import start_scheduler, daily_scrape
-    from app.core.database import Base, engine
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+
+    # In dev mode (DEBUG=1), auto-run alembic migrations on startup.
+    # In production, migrations must be run explicitly: alembic upgrade head
+    if settings.debug:
+        try:
+            import subprocess
+            result = subprocess.run(
+                ["alembic", "upgrade", "head"],
+                capture_output=True, text=True, timeout=30,
+                cwd=os.path.join(os.path.dirname(os.path.dirname(__file__))),
+            )
+            if result.returncode != 0:
+                logging.warning(f"Alembic auto-upgrade failed: {result.stderr}")
+            else:
+                logging.info("Alembic: migrations applied (dev mode)")
+        except Exception as e:
+            logging.warning(f"Alembic auto-upgrade skipped: {e}")
+
     start_scheduler()
     try:
         await daily_scrape()
@@ -96,6 +111,7 @@ _fastapi_app.include_router(chat.router)
 _fastapi_app.include_router(geo.router)
 _fastapi_app.include_router(settings_router.router)
 _fastapi_app.include_router(upload.router)
+_fastapi_app.include_router(scraper_health.router)
 # PAYMENT_GATE_REMOVED — _fastapi_app.include_router(payments.router) was here
 
 os.makedirs(settings.upload_dir, exist_ok=True)

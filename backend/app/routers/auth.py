@@ -1,8 +1,9 @@
 import uuid
+import secrets as _secrets
 import bcrypt as _bcrypt
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -10,12 +11,13 @@ from app.core.database import get_db
 from app.core.auth import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
 from app.core.deps import get_current_user
 from app.core.rate_limiter import check_rate_limit, check_cooldown
-from app.models import User, Trader
+from app.models import User, Trader, TotpBackupCode, RecoveryRequest
 from pydantic import BaseModel
 
 from app.schemas import (
     RegisterRequest, LoginRequest, TokenResponse, RefreshRequest, UserResponse,
     PasswordChangeRequest, ChangeUsernameRequest,
+    TwoFactorLoginRequest, RecoveryRequestSchema, RecoveryVerifyRequest,
 )
 
 
@@ -111,13 +113,122 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
             detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
         )
 
-    # PAYMENT_GATE_REMOVED — tier and version removed from JWT payload. To reinstate:
-    # token_data = {"sub": str(user.id), "role": user.role, "tier": user.tier, "version": user.token_version}
+    if user.two_factor_enabled:
+        temp_token = create_access_token(
+            {"sub": str(user.id), "type": "2fa_pending"},
+            expires_delta=timedelta(minutes=5),
+        )
+        return {"access_token": temp_token, "refresh_token": "", "requires_2fa": True}
+
     token_data = {"sub": str(user.id), "role": user.role}
     access_token = create_access_token(token_data)
     refresh_token = create_refresh_token({"sub": str(user.id)})
 
-    # Set HttpOnly cookies
+    set_auth_cookies(response, access_token, refresh_token)
+
+    return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+
+
+@router.post("/login/2fa")
+async def login_2fa(body: TwoFactorLoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    payload = decode_token(body.temp_token)
+    if not payload or payload.get("type") != "2fa_pending":
+        raise HTTPException(status_code=401, detail={"detail": "Invalid or expired 2FA session", "code": "INVALID_2FA_SESSION"})
+
+    user_id = payload.get("sub")
+    try:
+        uid = uuid.UUID(user_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=401, detail={"detail": "Invalid 2FA session", "code": "INVALID_2FA_SESSION"})
+
+    result = await db.execute(select(User).where(User.id == uid))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=401, detail={"detail": "User not found", "code": "USER_NOT_FOUND"})
+
+    if not user.two_factor_enabled or not user.two_factor_secret:
+        raise HTTPException(status_code=400, detail={"detail": "2FA is not enabled for this account", "code": "2FA_NOT_ENABLED"})
+
+    from app.services.totp_service import verify_code, verify_backup_code
+
+    code = body.code.strip()
+    code_valid = False
+
+    if len(code) == 6 and code.isdigit():
+        code_valid = verify_code(user.two_factor_secret, code)
+    elif len(code) == 8:
+        backup_result = await db.execute(
+            select(TotpBackupCode).where(
+                TotpBackupCode.user_id == user.id,
+                TotpBackupCode.used == False,
+            )
+        )
+        for bc in backup_result.scalars().all():
+            if verify_backup_code(code, bc.code_hash):
+                bc.used = True
+                code_valid = True
+                break
+
+    if not code_valid:
+        raise HTTPException(status_code=400, detail={"detail": "Invalid 2FA code", "code": "INVALID_2FA_CODE"})
+
+    token_data = {"sub": str(user.id), "role": user.role}
+    access_token = create_access_token(token_data)
+    refresh_token = create_refresh_token({"sub": str(user.id)})
+
+    set_auth_cookies(response, access_token, refresh_token)
+
+    return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+
+
+@router.post("/2fa/recovery-request")
+async def request_recovery(body: RecoveryRequestSchema, db: AsyncSession = Depends(get_db)):
+    check_rate_limit(f"recovery:{body.email}", max_attempts=3, window_seconds=3600)
+
+    result = await db.execute(select(User).where(User.email == body.email))
+    user = result.scalar_one_or_none()
+    if not user:
+        return {"message": "If an account with that email exists, a recovery request has been sent to admin."}
+
+    if not user.two_factor_enabled:
+        return {"message": "If an account with that email exists, a recovery request has been sent to admin."}
+
+    from app.services.email_service import send_recovery_request_email
+    await send_recovery_request_email(user.email, user.name or user.email.split("@")[0])
+
+    return {"message": "If an account with that email exists, a recovery request has been sent to admin."}
+
+
+@router.post("/2fa/recovery-verify")
+async def verify_recovery(body: RecoveryVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(User).where(User.email == body.email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=400, detail={"detail": "Invalid recovery code", "code": "INVALID_RECOVERY"})
+
+    recovery_result = await db.execute(
+        select(RecoveryRequest).where(
+            RecoveryRequest.user_id == user.id,
+            RecoveryRequest.used == False,
+            RecoveryRequest.expires_at > datetime.now(timezone.utc),
+        )
+    )
+    recovery = recovery_result.scalar_one_or_none()
+    if not recovery or recovery.recovery_code != body.code.strip():
+        raise HTTPException(status_code=400, detail={"detail": "Invalid or expired recovery code", "code": "INVALID_RECOVERY"})
+
+    recovery.used = True
+    user.two_factor_enabled = False
+    user.two_factor_secret = None
+    await db.execute(
+        delete(TotpBackupCode).where(TotpBackupCode.user_id == user.id)
+    )
+    await db.commit()
+
+    token_data = {"sub": str(user.id), "role": user.role}
+    access_token = create_access_token(token_data)
+    refresh_token = create_refresh_token({"sub": str(user.id)})
+
     set_auth_cookies(response, access_token, refresh_token)
 
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)

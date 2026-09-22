@@ -8,11 +8,13 @@ Events:
   - connect:     decode JWT → store session → join user room
   - disconnect:  log
   - notification: server → client (emitted by NotificationService)
+  - typing_start/typing_stop: typing indicators
+  - mark_read: read receipts
+  - user_online/user_offline: online status broadcasting
 
 Helper functions:
   - notify_user(user_id, data)      — emit "notification" to user:{user_id}
-  - notify_trader_new_bid(trader_id, bid_data)  — emit "new_bid" to trader:{trader_id}
-  - notify_bid_status_update(expression_id, status)  — emit globally
+  - send_chat_message(user_id, data)  — emit "chat_message" to user:{user_id}
 """
 
 import logging
@@ -30,6 +32,11 @@ sio = socketio.AsyncServer(
     cors_allowed_origins=settings.cors_origin_list,
     path="/socket.io",
 )
+
+# Track online users: sid -> user_id
+_sid_to_user: dict[str, str] = {}
+# Track which rooms each user is in (for typing events)
+_user_rooms: dict[str, set[str]] = {}
 
 
 @sio.event
@@ -61,28 +68,69 @@ async def connect(sid, environ, auth):
     if not user_id:
         raise socketio.exceptions.ConnectionRefusedError("Invalid token")
 
-    # Store user info in session
     await sio.save_session(sid, {"user_id": user_id, "role": role})
-
-    # All authenticated users join their own room for notifications
     await sio.enter_room(sid, f"user:{user_id}")
 
-    # Traders also join a trader-specific room for legacy bid events
+    _sid_to_user[sid] = user_id
+
     if role == "trader":
         await sio.enter_room(sid, f"trader:{user_id}")
-        logger.info(f"Trader {user_id} connected to socket rooms (user + trader)")
 
+    # Broadcast online status to all connected users
+    await sio.emit("user_online", {"user_id": user_id})
     logger.info(f"Socket connected: {sid} (user={user_id}, role={role})")
 
 
 @sio.event
 async def disconnect(sid):
+    user_id = _sid_to_user.pop(sid, None)
+    if user_id:
+        # Check if user has other connections
+        other_sids = [s for s, uid in _sid_to_user.items() if uid == user_id]
+        if not other_sids:
+            await sio.emit("user_offline", {"user_id": user_id})
     logger.info(f"Socket disconnected: {sid}")
 
 
 @sio.event
 async def ping(sid):
     await sio.emit("pong", {}, to=sid)
+
+
+@sio.event
+async def typing_start(sid, data):
+    session = await sio.get_session(sid)
+    user_id = session.get("user_id")
+    expression_id = data.get("expression_id")
+    if user_id and expression_id:
+        await sio.emit("user_typing", {
+            "user_id": user_id,
+            "expression_id": expression_id,
+        }, room=f"user:{user_id}", skip_sid=sid)
+
+
+@sio.event
+async def typing_stop(sid, data):
+    session = await sio.get_session(sid)
+    user_id = session.get("user_id")
+    expression_id = data.get("expression_id")
+    if user_id and expression_id:
+        await sio.emit("user_typing_stop", {
+            "user_id": user_id,
+            "expression_id": expression_id,
+        }, room=f"user:{user_id}", skip_sid=sid)
+
+
+@sio.event
+async def mark_read(sid, data):
+    session = await sio.get_session(sid)
+    user_id = session.get("user_id")
+    expression_id = data.get("expression_id")
+    if user_id and expression_id:
+        await sio.emit("messages_read", {
+            "reader_id": user_id,
+            "expression_id": expression_id,
+        }, room=f"user:{user_id}", skip_sid=sid)
 
 
 # ── Helper functions for server-side emits ──────────────────────────────────

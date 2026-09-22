@@ -22,6 +22,7 @@ const NOTIFICATION_TYPES = [
   { key: "transaction_update", label: "Transaction update", group: "Marketplace" },
   { key: "new_message", label: "New message", group: "Messages" },
   { key: "security_alert", label: "Login/security alerts", group: "Security" },
+  { key: "recovery_request", label: "Account recovery requests", group: "Security" },
   { key: "system_announcement", label: "System announcements", group: "General" },
 ]
 

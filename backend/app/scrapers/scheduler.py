@@ -3,9 +3,10 @@ import logging
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from app.core.database import async_session_factory
-from app.services.scraper_service import scrape_with_retry
+from app.services.scraper_service import scrape_with_retry, check_data_freshness
 
 logger = logging.getLogger("spicikles.scheduler")
 scheduler = AsyncIOScheduler()
@@ -47,7 +48,6 @@ async def daily_scrape():
         ("nutmeg", scrape_nutmeg),
     ]
 
-    # Run all scrapers in parallel with retry
     tasks = [
         scrape_with_retry(name, fn)
         for name, fn in scrapers
@@ -56,12 +56,12 @@ async def daily_scrape():
 
     for name, result in zip([n for n, _ in scrapers], results):
         status = result.get("scrape_status", "unknown")
+        duration = result.get("duration_ms", 0)
         if status == "failed":
-            logger.error(f"{name} scrape failed after retries — sending alert")
+            logger.error(f"{name} scrape failed after retries ({duration:.0f}ms)")
         else:
-            logger.info(f"{name} scrape completed with status={status}")
+            logger.info(f"{name} scrape completed status={status} ({duration:.0f}ms)")
 
-    # Clear Redis cache so /rates/live returns fresh data
     try:
         from app.core.redis import get_redis
         redis_conn = await get_redis()
@@ -71,7 +71,6 @@ async def daily_scrape():
     except Exception as e:
         logger.warning(f"Failed to clear Redis cache: {e}")
 
-    # Cleanup old scrape error logs (90-day retention)
     try:
         from app.services.scraper_service import cleanup_old_scrape_errors
         async with async_session_factory() as db:
@@ -82,16 +81,36 @@ async def daily_scrape():
     logger.info("Daily scrape run completed")
 
 
+async def hourly_health_check():
+    """Hourly job: check data freshness and log health status."""
+    try:
+        freshness = await check_data_freshness()
+        stale = [c for c, f in freshness.items() if f.get("is_stale")]
+        if stale:
+            logger.warning(f"Stale commodities detected: {stale}")
+        else:
+            logger.info("All commodities have fresh data")
+    except Exception as e:
+        logger.error(f"Health check failed: {e}")
+
+
 def start_scheduler():
     if scheduler.running:
         return
-    # Run every 12 hours: 06:00 and 18:00 IST
+
     scheduler.add_job(
         daily_scrape,
         CronTrigger(hour="6,18", minute=0, timezone="Asia/Kolkata"),
         id="daily_scrape",
         replace_existing=True,
     )
-    # PAYMENT_GATE_REMOVED — monthly_token_reset job removed
+
+    scheduler.add_job(
+        hourly_health_check,
+        IntervalTrigger(hours=1),
+        id="hourly_health_check",
+        replace_existing=True,
+    )
+
     scheduler.start()
-    logger.info("Scheduler started — daily scrape at 06:00 and 18:00 IST")
+    logger.info("Scheduler started — daily scrape at 06:00/18:00 IST, hourly health check")

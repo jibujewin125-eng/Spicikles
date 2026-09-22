@@ -161,8 +161,8 @@ AuthProvider wraps the app and exposes:
 ### Application Bootstrap (`main.py`)
 
 ```
-1. Create async engine + run Base.metadata.create_all
-2. Start APScheduler (daily scrape at 06:00 + 18:00 IST)
+1. Create async engine + run Alembic migrations (dev mode: auto-upgrade head)
+2. Start APScheduler (daily scrape at 06:00 + 18:00 IST + hourly health check)
 3. Run initial daily_scrape() (failures logged, not fatal)
 4. Yield → serve requests
 5. On shutdown: close Redis connection
@@ -173,7 +173,7 @@ Socket.IO wraps FastAPI as the ASGI entry point:
 app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.io")
 ```
 
-### Routers (16 active)
+### Routers (17 active)
 
 | Router | Prefix | Purpose |
 |---|---|---|
@@ -193,6 +193,7 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 | `settings` | `/settings` | User preferences (commodities, theme, currency) |
 | `upload` | `/upload` | File upload (avatars, images) |
 | `activity` | `/activity` | Activity logging |
+| `scraper_health` | `/admin` | Scraper health monitoring |
 
 ### Services
 
@@ -205,12 +206,13 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 | `scraper_service` | BaseScraper class, retry logic, error logging |
 | `geo_service` | Geocoding, distance calculations |
 | `totp_service` | TOTP secret generation, backup codes |
+| `email_service` | SendGrid email sending (recovery codes, alerts) |
 
 ---
 
 ## Database Schema
 
-Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 16+ tables.
+Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 17 tables managed via Alembic migrations (baseline: `8d0af3ac3a79`).
 
 ### Core Tables
 
@@ -239,6 +241,7 @@ user_settings            # user_id, preferred_commodities, theme, language, curr
 privacy_settings         # user_id, profile_discoverable, show_approximate_location
 active_sessions          # user_id, device_info, ip_address, last_active
 totp_backup_codes        # user_id, code_hash, used
+recovery_requests        # user_id, recovery_code, expires_at, used
 ```
 
 ### Transaction & Analysis Tables
@@ -320,11 +323,17 @@ POST   /upload                 File upload (multipart)
 
 ```
 1. Client POST /auth/login { email, password }
-2. Server: rate-limit check → bcrypt verify → generate tokens
-3. Server sets HttpOnly cookies:
-   - access_token  (30 min, Secure, SameSite=Lax)
-   - refresh_token (7 days, Secure, SameSite=Lax)
-4. Server returns TokenResponse { access_token, refresh_token }
+2. Server: rate-limit check → bcrypt verify
+3. If user.two_factor_enabled:
+   a. Generate temp token (5min expiry, type="2fa_pending")
+   b. Return { access_token: tempToken, refresh_token: "", requires_2fa: true }
+   c. Client shows 2FA input screen
+   d. Client POST /auth/login/2fa { temp_token, code }
+   e. Server verifies TOTP code or backup code
+   f. Server sets HttpOnly cookies + returns full tokens
+4. If 2FA not enabled:
+   a. Generate tokens, set HttpOnly cookies
+   b. Return TokenResponse { access_token, refresh_token }
 5. Client also sets cookies via document.cookie (for middleware reads)
 ```
 
@@ -361,9 +370,29 @@ admin endpoints     → require_role("admin")
 
 ### 2FA (TOTP)
 
+```
+Setup:
+1. POST /settings/2fa/setup → generates secret, qr_uri, 2 backup_codes
+2. Frontend renders QR code via qrcode.toDataURL()
+3. User scans with authenticator app
+4. POST /settings/2fa/verify with 6-digit code OR backup code
+5. 2FA enabled on account
+
+Login:
+1. POST /auth/login → returns requires_2fa + temp_token
+2. User enters TOTP code or backup code
+3. POST /auth/login/2fa → returns full tokens
+
+Recovery:
+1. POST /auth/2fa/recovery-request → email sent to admin
+2. Admin: POST /admin/send-recovery-code → 6-digit code emailed to user (24h expiry)
+3. User: POST /auth/2fa/recovery-verify → 2FA disabled, tokens issued
+```
+
 - `pyotp` generates TOTP secrets
-- Backup codes stored as bcrypt hashes in `totp_backup_codes`
-- QR code generation via `qrcode` + `Pillow`
+- Backup codes stored as SHA-256 hashes in `totp_backup_codes` (single-use)
+- Recovery codes stored in `recovery_requests` with `expires_at` + `used` flag
+- QR code generation via `qrcode` (client-side `toDataURL()`)
 
 ---
 
@@ -386,9 +415,18 @@ Connection flow:
 | Direction | Event | Payload | Room |
 |---|---|---|---|
 | Server→Client | `notification` | `{ type, title, body, metadata }` | `user:{id}` |
-| Server→Client | `chat_message` | `{ sender, content, expression_id }` | `user:{id}` |
+| Server→Client | `chat_message` | `{ sender, content, expression_id, id, created_at }` | `conversation:{id}` |
 | Server→Client | `new_bid` | `{ trader, commodity, price }` | `trader:{id}` |
 | Server→Client | `bid_status_updated` | `{ expression_id, status }` | global |
+| Server→Client | `user_online` | `{ user_id }` | `conversation:{id}` |
+| Server→Client | `user_offline` | `{ user_id }` | `conversation:{id}` |
+| Server→Client | `typing_start` | `{ user_id, conversation_id }` | `conversation:{id}` |
+| Server→Client | `typing_stop` | `{ user_id, conversation_id }` | `conversation:{id}` |
+| Client→Server | `join_conversation` | `{ conversation_id }` | `conversation:{id}` |
+| Client→Server | `leave_conversation` | `{ conversation_id }` | `conversation:{id}` |
+| Client→Server | `typing_start` | `{ conversation_id }` | broadcasts to room |
+| Client→Server | `typing_stop` | `{ conversation_id }` | broadcasts to room |
+| Client→Server | `mark_read` | `{ conversation_id }` | broadcasts to room |
 | Client→Server | `ping` | — | — |
 | Server→Client | `pong` | — | sid |
 
@@ -408,6 +446,9 @@ socket = io(backendUrl, {
 
 - **Live notifications**: New bid received, bid accepted/rejected, price alerts
 - **Real-time chat**: Farmer↔Trader messaging within bid expressions
+- **Typing indicators**: Real-time typing status per conversation (1.5s timeout)
+- **Online/offline status**: Server tracks connected SIDs; broadcasts join/leave
+- **Read receipts**: Three states — sending (optimistic), sent (server confirmed), read (recipient viewed)
 - **Price updates**: Push notification when scrapers update live rates
 
 ---
@@ -417,7 +458,7 @@ socket = io(backendUrl, {
 ### Architecture
 
 ```
-APScheduler (06:00 + 18:00 IST)
+APScheduler (06:00 + 18:00 IST) + Hourly Health Check
         │
         ▼
 ┌───────────────────────────────────┐
@@ -432,7 +473,16 @@ APScheduler (06:00 + 18:00 IST)
 │  └────┬─────┘ └────┬─────┘      │
 │       └─────┬──────┘            │
 │             ▼                    │
-│    scrape_with_retry(3x, 60s)    │
+│   Circuit Breaker Check          │
+│   (5 failures → open → skip)    │
+│             │                    │
+│             ▼                    │
+│    scrape_with_retry             │
+│    (exponential backoff)         │
+│             │                    │
+│             ▼                    │
+│   Update Health Tracker          │
+│   (success/failure/consecutive)  │
 │             │                    │
 │             ▼                    │
 │   Upsert LiveRate + Historical   │
@@ -443,6 +493,14 @@ APScheduler (06:00 + 18:00 IST)
 │             ▼                    │
 │   Cleanup old ScrapeErrorLogs    │
 │   (90-day retention)             │
+└───────────────────────────────────┘
+
+┌───────────────────────────────────┐
+│   check_scraper_health()         │
+│   (hourly)                        │
+│   • Per-scraper health status     │
+│   • Stale data detection (24h)    │
+│   • Broadcast critical alerts     │
 └───────────────────────────────────┘
 ```
 
@@ -457,8 +515,12 @@ APScheduler (06:00 + 18:00 IST)
 
 ### Error Handling
 
-- Each scraper runs through `scrape_with_retry(max_retries=3, base_delay=60s)`
-- Failed scrapers log to `scrape_error_logs` table
+- Circuit breaker pattern: 5 consecutive failures → open circuit → skip scrapes for 300s → half-open → test request → close on success
+- Exponential backoff on retries (2s → 4s → 8s → 16s → 32s, max 5 attempts)
+- Per-scraper health tracking: total runs, successes, failures, consecutive failures, last success time, circuit state
+- Stale data detection: flags data older than 24 hours
+- Health endpoint: `GET /admin/scraper-health`
+- Each scraper logs to `scrape_error_logs` table
 - Failed scrapers trigger SendGrid email alert to admin
 - 90-day cleanup of old error logs
 - Redis cache invalidated after each scrape run
@@ -472,10 +534,16 @@ APScheduler (06:00 + 18:00 IST)
 
 ```yaml
 services:
-  postgres:    # timescale/timescaledb:2-pg15, port 5432
-  redis:       # redis:7-alpine, port 6379
-  backend:     # FastAPI app, port 8000, depends_on postgres+redis
-  frontend:    # Next.js app, port 3000, depends_on backend
+  postgres:    # postgres:16 + PostGIS, port 5432, healthcheck
+  redis:       # redis:7-alpine, port 6379, healthcheck
+  backend:     # FastAPI multi-stage build, port 8000, non-root user, 2 workers
+  frontend:    # Next.js multi-stage build, port 3000, healthcheck
+
+# Production overrides (docker-compose.prod.yml):
+#   - Resource limits (CPU/memory) on all services
+#   - JSON structured logging
+#   - env_file for secrets
+#   - restart: always
 ```
 
 ### Service Dependencies
@@ -499,6 +567,20 @@ Client → :3000 (Next.js production)
            │
            ├── PostgreSQL → Supabase (tosvyitvlewkwzbueuqs.supabase.co)
            └── Redis      → localhost:6379
+```
+
+### CI/CD Pipeline
+
+```
+GitHub Actions
+  ├─ ci.yml (on PR/push to main)
+  │    ├─ Lint (ruff backend + next lint frontend)
+  │    ├─ Backend tests (Postgres + Redis service containers)
+  │    ├─ Frontend tests (vitest)
+  │    └─ Docker build verification
+  └─ deploy.yml (manual trigger)
+       ├─ Docker buildx (push to GHCR)
+       └─ SSH deploy (alembic upgrade head + docker compose up)
 ```
 
 ### Environment Variables

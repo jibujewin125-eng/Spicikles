@@ -1,5 +1,7 @@
 import asyncio
+import enum
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Callable, Awaitable
 
@@ -15,26 +17,166 @@ from app.core.config import settings
 logger = logging.getLogger("spicikles.scraper")
 
 
+class CircuitState(enum.Enum):
+    CLOSED = "closed"
+    OPEN = "open"
+    HALF_OPEN = "half_open"
+
+
+class CircuitBreaker:
+    """Circuit breaker for scraper fault tolerance.
+
+    States:
+    - CLOSED: Normal operation. Failures counted.
+    - OPEN: Too many failures. All calls rejected immediately.
+    - HALF_OPEN: After reset_timeout, one probe call allowed.
+    """
+
+    def __init__(
+        self,
+        failure_threshold: int = 5,
+        reset_timeout: float = 300.0,
+        half_open_max_calls: int = 1,
+    ):
+        self.failure_threshold = failure_threshold
+        self.reset_timeout = reset_timeout
+        self.half_open_max_calls = half_open_max_calls
+        self._state = CircuitState.CLOSED
+        self._failure_count = 0
+        self._success_count = 0
+        self._last_failure_time: float = 0
+        self._half_open_calls = 0
+
+    @property
+    def state(self) -> CircuitState:
+        if self._state == CircuitState.OPEN:
+            if time.monotonic() - self._last_failure_time >= self.reset_timeout:
+                self._state = CircuitState.HALF_OPEN
+                self._half_open_calls = 0
+        return self._state
+
+    def allow_request(self) -> bool:
+        current_state = self.state
+        if current_state == CircuitState.CLOSED:
+            return True
+        if current_state == CircuitState.HALF_OPEN:
+            if self._half_open_calls < self.half_open_max_calls:
+                self._half_open_calls += 1
+                return True
+            return False
+        return False
+
+    def record_success(self):
+        if self._state == CircuitState.HALF_OPEN:
+            self._state = CircuitState.CLOSED
+            self._failure_count = 0
+            logger.info("Circuit breaker: HALF_OPEN -> CLOSED (success)")
+        elif self._state == CircuitState.CLOSED:
+            self._failure_count = max(0, self._failure_count - 1)
+
+    def record_failure(self):
+        self._failure_count += 1
+        self._last_failure_time = time.monotonic()
+        if self._failure_count >= self.failure_threshold:
+            self._state = CircuitState.OPEN
+            logger.warning(
+                f"Circuit breaker: CLOSED -> OPEN "
+                f"(failures={self._failure_count}, threshold={self.failure_threshold})"
+            )
+
+    def reset(self):
+        self._state = CircuitState.CLOSED
+        self._failure_count = 0
+        self._success_count = 0
+
+    def to_dict(self) -> dict:
+        return {
+            "state": self.state.value,
+            "failure_count": self._failure_count,
+            "failure_threshold": self.failure_threshold,
+            "reset_timeout": self.reset_timeout,
+            "last_failure_at": (
+                datetime.fromtimestamp(self._last_failure_time, tz=timezone.utc).isoformat()
+                if self._last_failure_time
+                else None
+            ),
+        }
+
+
+# Per-scraper circuit breakers
+_circuit_breakers: dict[str, CircuitBreaker] = {}
+
+# Per-scraper health tracking
+_scraper_health: dict[str, dict] = {}
+
+
+def get_circuit_breaker(name: str) -> CircuitBreaker:
+    if name not in _circuit_breakers:
+        _circuit_breakers[name] = CircuitBreaker()
+    return _circuit_breakers[name]
+
+
+def get_scraper_health(name: str) -> dict:
+    if name not in _scraper_health:
+        _scraper_health[name] = {
+            "last_success_at": None,
+            "last_failure_at": None,
+            "consecutive_failures": 0,
+            "total_successes": 0,
+            "total_failures": 0,
+        }
+    return _scraper_health[name]
+
+
+def record_scrape_result(name: str, success: bool, duration_ms: float):
+    health = get_scraper_health(name)
+    now = datetime.now(timezone.utc)
+    if success:
+        health["last_success_at"] = now.isoformat()
+        health["consecutive_failures"] = 0
+        health["total_successes"] += 1
+        get_circuit_breaker(name).record_success()
+    else:
+        health["last_failure_at"] = now.isoformat()
+        health["consecutive_failures"] += 1
+        health["total_failures"] += 1
+        get_circuit_breaker(name).record_failure()
+
+
 async def scrape_with_retry(
     name: str,
     fn: Callable[[], Awaitable[dict]],
     max_retries: int = 3,
-    base_delay_seconds: int = 60,
+    base_delay_seconds: float = 60.0,
 ) -> dict:
+    """Scrape with exponential backoff and circuit breaker integration."""
+    cb = get_circuit_breaker(name)
+
+    if not cb.allow_request():
+        logger.warning(f"{name}: Circuit breaker OPEN — skipping scrape")
+        return {"scrape_status": "failed", "name": name, "reason": "circuit_breaker_open"}
+
+    start = time.monotonic()
     for attempt in range(1, max_retries + 1):
         try:
             result = await fn()
             if result.get("scrape_status") != "failed":
+                duration_ms = (time.monotonic() - start) * 1000
+                record_scrape_result(name, True, duration_ms)
+                result["duration_ms"] = round(duration_ms, 1)
                 return result
             logger.warning(f"{name} returned status=failed on attempt {attempt}/{max_retries}")
         except Exception as e:
             logger.error(f"{name} attempt {attempt}/{max_retries} failed: {e}")
         if attempt < max_retries:
-            delay = base_delay_seconds * attempt
-            logger.info(f"Retrying {name} in {delay}s...")
+            delay = base_delay_seconds * (2 ** (attempt - 1))
+            logger.info(f"Retrying {name} in {delay:.0f}s...")
             await asyncio.sleep(delay)
-    logger.error(f"{name} failed after {max_retries} attempts")
-    return {"scrape_status": "failed", "name": name}
+
+    duration_ms = (time.monotonic() - start) * 1000
+    record_scrape_result(name, False, duration_ms)
+    logger.error(f"{name} failed after {max_retries} attempts ({duration_ms:.0f}ms)")
+    return {"scrape_status": "failed", "name": name, "duration_ms": round(duration_ms, 1)}
 
 
 class BaseScraper:
@@ -79,7 +221,6 @@ class BaseScraper:
             },
         )
 
-        # Insert into historical rates
         today = datetime.now(timezone.utc).date()
         existing_hist = await db.execute(
             select(HistoricalRate).where(
@@ -140,7 +281,7 @@ class BaseScraper:
 
 
 async def cleanup_old_scrape_errors(db: AsyncSession, retention_days: int = 90):
-    """Delete scrape_error_logs older than retention_days. Called daily during scrape."""
+    """Delete scrape_error_logs older than retention_days."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
     result = await db.execute(
         delete(ScrapeErrorLog).where(ScrapeErrorLog.occurred_at < cutoff)
@@ -148,3 +289,58 @@ async def cleanup_old_scrape_errors(db: AsyncSession, retention_days: int = 90):
     if result.rowcount > 0:
         logger.info(f"Cleaned up {result.rowcount} scrape error logs older than {retention_days} days")
     await db.commit()
+
+
+async def check_data_freshness() -> dict:
+    """Check if scraped data is stale (>24h old). Returns freshness status per commodity."""
+    stale_threshold = datetime.now(timezone.utc) - timedelta(hours=24)
+    freshness = {}
+
+    async with async_session_factory() as db:
+        result = await db.execute(
+            select(LiveRate.commodity, LiveRate.scraped_at, LiveRate.is_indicative)
+        )
+        for row in result.all():
+            commodity = row.commodity
+            scraped_at = row.scraped_at
+            is_indicative = row.is_indicative
+
+            if scraped_at is None:
+                freshness[commodity] = {"status": "no_data", "scraped_at": None, "is_stale": True}
+            elif scraped_at < stale_threshold:
+                freshness[commodity] = {
+                    "status": "stale",
+                    "scraped_at": scraped_at.isoformat(),
+                    "hours_since": round((datetime.now(timezone.utc) - scraped_at).total_seconds() / 3600, 1),
+                    "is_stale": True,
+                }
+                if not is_indicative:
+                    await db.execute(
+                        text("UPDATE live_rates SET is_indicative = true WHERE commodity = :c"),
+                        {"c": commodity},
+                    )
+                    logger.warning(f"Commodity {commodity} is stale — marked as indicative")
+            else:
+                freshness[commodity] = {
+                    "status": "fresh",
+                    "scraped_at": scraped_at.isoformat(),
+                    "hours_since": round((datetime.now(timezone.utc) - scraped_at).total_seconds() / 3600, 1),
+                    "is_stale": False,
+                }
+
+        await db.commit()
+
+    return freshness
+
+
+def get_all_scrapers_health() -> dict:
+    """Return health status for all known scrapers."""
+    health = {}
+    for name in ["spices_board", "black_pepper", "turmeric", "nutmeg"]:
+        h = get_scraper_health(name)
+        cb = get_circuit_breaker(name)
+        health[name] = {
+            **h,
+            "circuit_breaker": cb.to_dict(),
+        }
+    return health

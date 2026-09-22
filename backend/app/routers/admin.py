@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models import User, Trader, TraderBid, LiveRate
+from app.core.rate_limiter import check_rate_limit
+from app.models import User, Trader, TraderBid, LiveRate, RecoveryRequest
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -201,3 +202,36 @@ async def get_system_health(
         "api": "Operational",
         "api_healthy": True,
     }
+
+
+@router.post("/send-recovery-code")
+async def send_recovery_code(
+    user_email: str,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    check_rate_limit(f"admin:recovery:{user_email}", max_attempts=5, window_seconds=3600)
+
+    result = await db.execute(select(User).where(User.email == user_email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail={"detail": "User not found", "code": "USER_NOT_FOUND"})
+
+    if not user.two_factor_enabled:
+        raise HTTPException(status_code=400, detail={"detail": "User does not have 2FA enabled", "code": "2FA_NOT_ENABLED"})
+
+    recovery_code = f"{int.from_bytes(__import__('secrets').token_bytes(3), 'big') % 1000000:06d}"
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+
+    recovery = RecoveryRequest(
+        user_id=user.id,
+        recovery_code=recovery_code,
+        expires_at=expires_at,
+    )
+    db.add(recovery)
+    await db.commit()
+
+    from app.services.email_service import send_recovery_code_email
+    await send_recovery_code_email(user.email, user.name or user.email.split("@")[0], recovery_code)
+
+    return {"message": f"Recovery code sent to {user.email}", "expires_at": expires_at.isoformat()}

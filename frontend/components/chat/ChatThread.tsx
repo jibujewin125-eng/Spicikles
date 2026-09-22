@@ -5,7 +5,7 @@ import { Send, Loader2, Check, CheckCheck } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 import { fetchMessages, sendMessage } from "@/lib/chat";
 import type { MessageData } from "@/lib/chat";
-import { onSocketEvent } from "@/lib/socket";
+import { onSocketEvent, emitTypingStart, emitTypingStop, emitMarkRead } from "@/lib/socket";
 
 function timeAgo(dateString: string): string {
   const now = new Date();
@@ -23,9 +23,9 @@ function TypingIndicator() {
     <div className="flex justify-start">
       <div className="bg-muted/40 border border-border rounded-2xl rounded-bl-md px-4 py-3">
         <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
-          <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
-          <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "0ms" }} />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "150ms" }} />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "300ms" }} />
         </div>
       </div>
     </div>
@@ -45,9 +45,12 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
   const [inputValue, setInputValue] = useState("");
   const [hasMore, setHasMore] = useState(false);
   const [sendPulse, setSendPulse] = useState(false);
+  const [otherUserTyping, setOtherUserTyping] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isTypingRef = useRef(false);
 
   const loadMessages = useCallback(async () => {
     setLoading(true);
@@ -76,10 +79,18 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
   }, [expressionId]);
 
   useEffect(() => {
-    const unsub = onSocketEvent("chat_message", (data: any) => {
+    const unsubChat = onSocketEvent("chat_message", (data: any) => {
       if (data.expression_id === expressionId) {
         setMessages((prev) => {
           if (prev.some((m) => m.id === data.id)) return prev;
+          const optimisticIdx = prev.findIndex(
+            (m) => m.id.startsWith("temp-") && m.sender_id === userId && m.content === data.content
+          );
+          if (optimisticIdx !== -1) {
+            const updated = [...prev];
+            updated[optimisticIdx] = { ...data, status: "read" };
+            return updated;
+          }
           return [...prev, data];
         });
         setTimeout(() => {
@@ -87,7 +98,59 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
         }, 100);
       }
     });
-    return unsub;
+
+    const unsubTyping = onSocketEvent("user_typing", (data: any) => {
+      if (data.expression_id === expressionId && data.user_id !== userId) {
+        setOtherUserTyping(true);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = setTimeout(() => setOtherUserTyping(false), 5000);
+      }
+    });
+
+    const unsubTypingStop = onSocketEvent("user_typing_stop", (data: any) => {
+      if (data.expression_id === expressionId && data.user_id !== userId) {
+        setOtherUserTyping(false);
+      }
+    });
+
+    const unsubRead = onSocketEvent("messages_read", (data: any) => {
+      if (data.expression_id === expressionId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.sender_id === userId && data.reader_id !== userId
+              ? { ...m, is_read: true, status: "read" }
+              : m
+          )
+        );
+      }
+    });
+
+    return () => {
+      unsubChat();
+      unsubTyping();
+      unsubTypingStop();
+      unsubRead();
+    };
+  }, [expressionId, userId]);
+
+  useEffect(() => {
+    if (!loading && messages.length > 0) {
+      emitMarkRead(expressionId);
+    }
+  }, [expressionId, loading, messages.length]);
+
+  const handleTypingStart = useCallback(() => {
+    if (!isTypingRef.current) {
+      isTypingRef.current = true;
+      emitTypingStart(expressionId);
+    }
+  }, [expressionId]);
+
+  const handleTypingStop = useCallback(() => {
+    if (isTypingRef.current) {
+      isTypingRef.current = false;
+      emitTypingStop(expressionId);
+    }
   }, [expressionId]);
 
   const handleSend = async () => {
@@ -97,19 +160,39 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
     setInputValue("");
     setSendPulse(true);
     setTimeout(() => setSendPulse(false), 300);
+    handleTypingStop();
 
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
 
+    const tempId = `temp-${Date.now()}`;
+    const optimisticMsg: MessageData = {
+      id: tempId,
+      sender_id: userId,
+      sender_name: "",
+      sender_role: "",
+      receiver_id: "",
+      expression_id: expressionId,
+      content,
+      is_read: false,
+      created_at: new Date().toISOString(),
+      status: "sending",
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 50);
+
     try {
       const msg = await sendMessage(expressionId, content);
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...msg, status: "sent" } : m)));
       setTimeout(() => {
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
     } catch {
       setInputValue(content);
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
     } finally {
       setSending(false);
       textareaRef.current?.focus();
@@ -128,6 +211,14 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
     const el = e.target;
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 120) + "px";
+
+    if (e.target.value.length > 0) {
+      handleTypingStart();
+    }
+  };
+
+  const handleBlur = () => {
+    handleTypingStop();
   };
 
   const handleScroll = () => {
@@ -176,6 +267,7 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
 
         {messages.map((msg) => {
           const isMine = msg.sender_id === userId;
+          const status = (msg as any).status;
           return (
             <div
               key={msg.id}
@@ -183,10 +275,11 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
             >
               <div
                 className={cn(
-                  "max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words",
+                  "max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words transition-opacity",
                   isMine
                     ? "bg-gradient-to-r from-accent/90 to-accent-hover/90 text-white rounded-br-md"
-                    : "bg-muted/40 border border-border text-foreground rounded-bl-md"
+                    : "bg-muted/40 border border-border text-foreground rounded-bl-md",
+                  status === "sending" && "opacity-60"
                 )}
               >
                 <p>{msg.content}</p>
@@ -202,7 +295,13 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
                   </p>
                   {isMine && (
                     <span className="text-white/70">
-                      <CheckCheck size={12} />
+                      {status === "sending" ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : msg.is_read ? (
+                        <CheckCheck size={12} />
+                      ) : (
+                        <Check size={12} />
+                      )}
                     </span>
                   )}
                 </div>
@@ -210,6 +309,12 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
             </div>
           );
         })}
+
+        {otherUserTyping && (
+          <div className="text-[11px] text-muted-foreground px-1">
+            {otherUserName} is typing...
+          </div>
+        )}
         <div ref={bottomRef} />
       </div>
 
@@ -220,6 +325,7 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
             value={inputValue}
             onChange={handleTextareaInput}
             onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
             placeholder="Type a message..."
             rows={1}
             className="flex-1 px-4 py-2.5 bg-muted/30 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 text-foreground placeholder:text-muted-foreground resize-none overflow-hidden"
