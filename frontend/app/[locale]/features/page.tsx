@@ -1,5 +1,5 @@
 import { getTranslations, getLocale } from "next-intl/server";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { TrendingUp, BrainCircuit, Map, Calendar, Bell, Languages, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 

@@ -28,7 +28,7 @@ export function QuickAdministration({ onRefresh, isRefreshing = false, className
               "flex flex-col items-center gap-2 p-3 rounded-lg border transition-all duration-200",
               "border-[var(--border-color)] bg-[var(--bg-elevated)]",
               "hover:border-[var(--border-strong)] hover:shadow-sm",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)]",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)]",
               "group cursor-pointer"
             )}
             aria-label="Verify Traders"
@@ -55,7 +55,7 @@ export function QuickAdministration({ onRefresh, isRefreshing = false, className
               "flex flex-col items-center gap-2 p-3 rounded-lg border transition-all duration-200",
               "border-[var(--border-color)] bg-[var(--bg-elevated)]",
               "hover:border-[var(--border-strong)] hover:shadow-sm",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)]",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)]",
               "disabled:opacity-60 group cursor-pointer"
             )}
             aria-label="Refresh Analytics"

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { Shield, FileText, Scale, Users, ShoppingBag, CreditCard, Cookie, Lock, AlertTriangle, MessageSquare, Star, Ban, Accessibility, HelpCircle, ArrowLeft } from "lucide-react";
 

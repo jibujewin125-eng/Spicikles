@@ -95,7 +95,7 @@ export function SystemHealthPanel({ health, loading = false, className }: System
                   <div
                     className={cn(
                       "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
-                      service.status === "healthy" && "bg-[#22c55e]/10 text-[#22c55e]",
+                      service.status === "healthy" && "bg-success/10 text-brand-text",
                       service.status === "warning" && "bg-[#d97706]/10 text-[#d97706]",
                       service.status === "critical" && "bg-[#dc2626]/10 text-[#dc2626]",
                       service.status === "unknown" && "bg-[var(--bg-hover)] text-[var(--text-muted)]"

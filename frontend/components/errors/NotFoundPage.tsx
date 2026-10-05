@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Sprout, ArrowLeft } from "lucide-react";
 
 interface NotFoundPageProps {
@@ -51,7 +51,7 @@ export default function NotFoundPage({ locale }: NotFoundPageProps) {
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(circle at 50% 48%, rgba(34,197,94,0.07), transparent 50%)",
+            "radial-gradient(circle at 50% 48%, rgb(var(--brand-rgb)/0.07), transparent 50%)",
         }}
       />
 
@@ -100,7 +100,7 @@ export default function NotFoundPage({ locale }: NotFoundPageProps) {
           className="flex items-center gap-2.5 group"
           aria-label="Spicikles home"
         >
-          <Sprout className="w-6 h-6 text-[#22c55e] group-hover:scale-105 transition-transform duration-200" />
+          <Sprout className="w-6 h-6 text-brand-500 group-hover:scale-105 transition-transform duration-200" />
           <span className="text-[15px] font-semibold tracking-tight text-white/90">
             Spicikles
           </span>
@@ -118,7 +118,7 @@ export default function NotFoundPage({ locale }: NotFoundPageProps) {
         <div className="notfound-fadeUp notfound-d1 notfound-float mb-6">
           <div className="relative">
             <Sprout
-              className="w-12 h-12 text-[#22c55e]"
+              className="w-12 h-12 text-brand-500"
               strokeWidth={1.5}
             />
             <div
@@ -126,7 +126,7 @@ export default function NotFoundPage({ locale }: NotFoundPageProps) {
               className="absolute inset-0 rounded-full notfound-glow"
               style={{
                 background:
-                  "radial-gradient(circle, rgba(34,197,94,0.35), transparent 70%)",
+                  "radial-gradient(circle, rgb(var(--brand-rgb)/0.35), transparent 70%)",
                 filter: "blur(12px)",
               }}
             />
@@ -139,7 +139,7 @@ export default function NotFoundPage({ locale }: NotFoundPageProps) {
           style={{
             fontSize: "clamp(100px, 18vw, 170px)",
             color: "#22c55e",
-            textShadow: "0 0 40px rgba(34,197,94,0.15), 0 0 80px rgba(34,197,94,0.06)",
+            textShadow: "0 0 40px rgb(var(--brand-rgb)/0.15), 0 0 80px rgb(var(--brand-rgb)/0.06)",
           }}
         >
           404
@@ -160,7 +160,7 @@ export default function NotFoundPage({ locale }: NotFoundPageProps) {
         {/* CTA */}
         <Link
           href={homeHref}
-          className="notfound-fadeUp notfound-d5 inline-flex items-center gap-2.5 h-[52px] px-8 rounded-full bg-[#22c55e] text-black text-[15px] font-semibold hover:brightness-110 active:scale-[0.97] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+          className="notfound-fadeUp notfound-d5 inline-flex items-center gap-2.5 h-[52px] px-8 rounded-full bg-primary text-primary-foreground text-[15px] font-semibold hover:bg-brand-700 active:scale-[0.97] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={2.5} />
           Go Back Home

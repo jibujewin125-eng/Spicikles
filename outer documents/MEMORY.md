@@ -18,7 +18,11 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | **Frontend engine mirrors backend** | `frontend/lib/profitAnalysis.ts` and `backend/app/services/profit_analysis.py` must stay in sync. Same formulas, thresholds, assessment labels. |
 | **User-entered yield benchmarks** | `expected_min_yield` / `expected_max_yield` are farmer estimates, NOT scientific data. API docs must never present them as benchmarks. |
 | **Farmer Takeaway only** | Deterministic rule-based text. No LLM involvement in profit results. |
-| **Dark theme default** | Olive `#6B7F3A` is primary brand color. CSS custom properties in `globals.css` define full dark/light palette. `.light` class for light mode. |
+| **Dark theme default** | Brand green `#22c55e` is the primary brand colour; solid fills use `#16a34a`. CSS custom properties in `globals.css` define the full dark/light palette. `.light` class for light mode. |
+| **One green, one hue** | Every green resolves to a step of the green ramp in `tailwind.config.js` → `brand`. The app previously had 11 distinct greens and none of the most-used ones was the brand colour. Green **text** must use `text-brand-text` (theme-aware); `text-brand-400`/`text-brand-500` are unreadable on white (1.7–1.9:1). |
+| **Logo mark is raster, wordmark is live text** | The mark is a shaded faceted leaf pair, so it stays a transparent PNG (`public/images/spicikles-symbol.png`, 512×512) — a flat SVG would lose the facets. The wordmark is live Fraunces with an amber `i` (`#FAA526`), *not* the artwork, because the only raster source is a JPEG with a baked-in black background that is invisible in light mode. Render both through `components/ui/BrandLogo.tsx` — never inline the logo in a page. |
+| **Route transition loader** | One global Leaf Lottie overlay for route changes only. `lottie-react@3` ignores the `autoplay` prop when `prefers-reduced-motion: reduce` is set, so playback is started imperatively via `lottieRef` + the engine's `ready` subscription. |
+| **Bid public reference** | Bids have two ids: the internal UUID `id` (server only) and a 16-char `public_id`. Only `public_id` may appear in a URL, a rendered page, or a stored filename. `app/services/bid_identity.py` resolves either form. |
 | **JWT access (30 min) + refresh (7 days)** | HttpOnly cookies + Bearer header fallback. Token type claim (`access`/`refresh`) enforced in `deps.py`. |
 | **Alembic migrations** | Schema managed via Alembic. Baseline stamped (`8d0af3ac3a79`). Dev mode auto-upgrades on startup. `Base.metadata.create_all` removed. |
 | **TEST_MODE=1 bypasses rate limiting** | Required for pytest. Checked in `rate_limiter.py` via `os.environ.get("TEST_MODE")`. |
@@ -74,7 +78,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | `traders` | Trader profiles (1:1 with user) | `user_id` (FK), `store_name`, `verified`, `location` (PostGIS POINT), `zone`, `business_type` |
 | `live_rates` | Current scraped prices | `commodity` (unique), `price_per_kg`, `max_price_per_kg`, `source`, `scraped_at` |
 | `historical_rates` | Daily price history | `commodity`, `price_per_kg`, `date` |
-| `trader_bids` | Active buy offers | `trader_id` (FK), `commodity`, `bid_price_per_kg`, `active_until` |
+| `trader_bids` | Active buy offers | `id` (UUID PK, **internal only**), `public_id` (16 chars, unique, **the only id exposed to the browser**), `trader_id` (FK), `commodity`, `bid_price_per_kg`, `active_until` |
 | `bid_expressions` | Farmer interest in bids | `farmer_id`, `trader_bid_id`, `yield_qty_kg`, `status` |
 | `messages` | Chat messages | `sender_id`, `receiver_id`, `expression_id`, `content`, `is_read` |
 | `transaction_logs` | Farmer sale records | `farmer_id`, `commodity`, `qty_kg`, `price_per_kg`, `total_revenue` (computed) |
@@ -174,6 +178,14 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 14. **Chat UX** — Messages are optimistically inserted before server confirmation. Status transitions: `sending` (no server ID) → `sent` (server ID assigned) → `read` (recipient viewed). Typing indicators timeout after 1.5s.
 
 15. **Scraper health** — `GET /admin/scraper-health` returns per-scraper health (circuit state, consecutive failures, last success). Stale data detected after 24h.
+
+16. **Never render a bid's internal UUID.** `TraderBid.id` is server-side only. `GET /marketplace/listings[].id` and `/marketplace/product/{ref}` return `public_id`; every bid endpoint accepts either form via `app/services/bid_identity.py`. If you add a route that puts a bid in a URL, use `public_id`. `frontend/lib/pageLabels.ts` returns `""` for any identifier-shaped path segment so a breadcrumb can never print one.
+
+17. **`prefers-reduced-motion` silently disables lottie autoplay.** `lottie-react@3.1.2` computes `autoplay && !matchMedia("(prefers-reduced-motion: reduce)").matches` inside `useLottieAnimation.js`. On a machine with reduced motion — including Windows with animations off — passing `autoplay` draws frame 0 and nothing else. `LeafLoader` therefore uses `autoplay={false}` and calls `play()` from `subscriptions.ready`.
+
+18. **Green text needs the theme-aware class.** `--brand-500` `#22c55e` is 8.7:1 on the dark canvas but 1.9:1 on white. Use `text-brand-text` (bound to `--brand-text-hsl`, which flips to green-700 in `.light`). `text-brand-400` and `text-brand-500` are not safe substitutes on light surfaces.
+
+19. **Alembic auto-upgrade fails on Windows.** The startup hook in `main.py` shells out to the `alembic` executable and logs `Alembic auto-upgrade skipped: [WinError 2]`. Run `python -m alembic upgrade head` from `backend/` manually after pulling migrations.
 
 ---
 
@@ -331,3 +343,36 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 - Scraper resilience: Circuit breaker prevents cascading failures
 - Docker: Non-root user, resource limits, healthchecks
 - CI/CD: Automated lint, test, build on PR/push
+
+---
+
+## External Services Audit
+
+| Service | Purpose | Paid? | Key Required? | Fallback |
+|---------|---------|-------|---------------|----------|
+| **Supabase** | PostgreSQL database | Free tier (500MB) | Yes (`DATABASE_URL`) | N/A — required |
+| **Redis** | Caching layer | Self-hosted (free) | Optional | Disabled gracefully — app continues |
+| **SendGrid** | Email alerts (scrape failures, 2FA recovery) | Free tier (100/day) | Optional (`SENDGRID_API_KEY`) | Skipped if empty — logged |
+| **OpenRouter** | AI commodity insights | Free model (`ling-3.0-flash:free`) | Optional (`OPENROUTER_API_KEY`) | Skipped if empty — no AI insights |
+| **Nominatim (OSM)** | Geocoding (trader location search) | Free (rate-limited) | No | 10s timeout, graceful failure |
+| **Spices Board India** | Scraper (cardamom prices) | Free (public website) | No | Circuit breaker, fallback to indicative |
+| **CommodityMarketLive** | Scraper (pepper, turmeric) | Free (public website) | No | Circuit breaker, fallback to indicative |
+| **KisanDeals** | Scraper (nutmeg prices) | Free (public website) | No | Circuit breaker, fallback to indicative |
+
+### Verdict
+
+**No paid APIs by accident.** Everything is either free tier, free model, free public data, or self-hosted.
+
+### Scale Triggers (when free tiers hit limits)
+
+| Service | Free Limit | Hit At | Action |
+|---------|-----------|--------|--------|
+| Supabase | 500MB DB, 1GB bandwidth | ~1000 active users | Upgrade or migrate |
+| SendGrid | 100 emails/day | ~50 scrape failures/day | Upgrade plan |
+| OpenRouter | Free model rate limits | High AI query volume | Switch model or add credits |
+| Nominatim | 1 req/sec (polite policy) | Heavy geo queries | Self-host or cache |
+
+### Removed Paid Services
+
+- **Razorpay** — Payment gateway removed on 2026-07-24. All features free. `PAYMENT_GATE_REMOVED` markers in code.
+- **Mapbox** — Not used. Frontend uses OpenStreetMap/Leaflet (free).

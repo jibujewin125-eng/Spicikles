@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, MessageSquare } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { ChatInbox } from "@/components/chat/ChatInbox";
 

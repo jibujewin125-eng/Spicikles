@@ -1,5 +1,6 @@
 'use client';
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
 };
 
 export function ExpressionsTable({ loading }: { loading?: boolean }) {
-  const router = useRouter();
+  const router = useNavigationRouter();
   const pathname = usePathname();
   const locale = pathname.split("/")[1] || "en";
   const [expressions, setExpressions] = useState<Expression[]>([]);

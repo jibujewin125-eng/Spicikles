@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 
 export const metadata: Metadata = {
   title: "Your Data Rights | Spicikles",
@@ -182,9 +183,9 @@ export default function DataRightsPage() {
           <p>
             We aim to acknowledge all grievances within 24 hours and resolve
             them within 30 days. See our{" "}
-            <a href="/legal/grievance">
+            <Link href="/legal/grievance">
               Grievance Redressal Policy
-            </a>{" "}
+            </Link>{" "}
             for the full process.
           </p>
         </section>

@@ -1,6 +1,6 @@
 "use client";
 import { useAuth } from "@/lib/auth";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, type AdminStats, type SystemHealth, type Trader } from "@/lib/admin";
 import { ExecutiveHeader } from "@/components/admin/ExecutiveHeader";
@@ -13,7 +13,7 @@ import { QuickAdministration } from "@/components/admin/QuickAdministration";
 
 export default function AdminPage() {
   const { user, loading } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const [stats, setStats] = useState<AdminStats | undefined>(undefined);
   const [statsLoading, setStatsLoading] = useState(true);
   const [health, setHealth] = useState<SystemHealth | undefined>(undefined);

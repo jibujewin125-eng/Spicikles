@@ -1,5 +1,5 @@
 'use client';
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { Home, ShoppingBag, Plus, BarChart3, User, MapPin, ListOrdered, Calendar, Calculator, MessageSquare } from "lucide-react";
@@ -52,7 +52,7 @@ export function BottomNav({ locale }: BottomNavProps) {
                 href={`/${locale}${centerHref}`}
                 className="relative flex flex-col items-center justify-center -mt-6 group"
               >
-                <div className="w-14 h-14 rounded-full flex items-center justify-center bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-all duration-300 group-hover:shadow-xl group-hover:shadow-primary/40 group-hover:scale-105 active:scale-90">
+                <div className="w-14 h-14 rounded-full flex items-center justify-center bg-primary text-primary-foreground shadow-sm transition-all duration-300 group-hover:bg-brand-700 active:scale-95">
                   <Icon size={26} strokeWidth={2.5} />
                 </div>
                 <span className="text-[10px] leading-tight mt-1 font-semibold text-primary">

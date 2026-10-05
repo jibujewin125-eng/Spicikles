@@ -50,6 +50,7 @@ CREATE UNIQUE INDEX idx_historical_rates_commodity_date ON historical_rates (com
 
 CREATE TABLE trader_bids (
     id               UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    public_id        VARCHAR(16) NOT NULL UNIQUE,
     trader_id        UUID NOT NULL REFERENCES traders(id) ON DELETE CASCADE,
     commodity        TEXT NOT NULL CHECK (commodity IN ('cardamom','black_pepper','nutmeg','turmeric')),
     bid_price_per_kg NUMERIC(10,2) NOT NULL,

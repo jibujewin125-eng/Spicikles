@@ -61,7 +61,7 @@ function generateTraderMarkerHTML(tr: Trader, isSelected: boolean): string {
 function generateClusterHTML(count: number): string {
   return `
     <div style="cursor: pointer; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);">
-      <div style="width: 48px; height: 48px; border-radius: 50%; background: var(--primary, #16a34a); color: white; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.4); border: 3px solid var(--card, white);">
+      <div style="width: 48px; height: 48px; border-radius: 50%; background: var(--primary, #22c55e); color: white; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; box-shadow: 0 4px 12px rgb(var(--brand-strong-rgb) / 0.4); border: 3px solid var(--card, white);">
         ${count}
       </div>
     </div>

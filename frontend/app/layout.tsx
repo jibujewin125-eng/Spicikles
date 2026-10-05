@@ -36,8 +36,13 @@ export const metadata: Metadata = {
   description: "Real-time commodity prices, profit analyser, and verified trader discovery for Kerala spice farmers and traders.",
   keywords: ["spice trading", "Kerala", "cardamom", "black pepper", "nutmeg", "turmeric", "commodity prices"],
   icons: {
-    icon: "/favicon.svg",
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
   },
+  manifest: "/site.webmanifest",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

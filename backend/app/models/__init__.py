@@ -1,3 +1,5 @@
+import secrets
+import string
 import uuid
 
 from sqlalchemy import Column, String, Integer, Numeric, Boolean, DateTime, Date, Time, Text, ForeignKey, Computed, UniqueConstraint
@@ -70,10 +72,28 @@ class HistoricalRate(Base):
     date = Column(Date, nullable=False)
 
 
+PUBLIC_ID_LENGTH = 16
+PUBLIC_ID_ALPHABET = string.digits + string.ascii_lowercase
+
+
+def generate_public_id() -> str:
+    """Short, URL-safe, non-sequential public reference.
+
+    This is the only bid identifier that may appear in a URL, a page, or an
+    image filename. The internal UUID primary key stays server side.
+
+    The alphabet and length live here because they are part of the contract:
+    ``app.services.bid_identity`` validates incoming references against them and
+    the backfill migration generates them the same way.
+    """
+    return "".join(secrets.choice(PUBLIC_ID_ALPHABET) for _ in range(PUBLIC_ID_LENGTH))
+
+
 class TraderBid(Base):
     __tablename__ = "trader_bids"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    public_id = Column(String(16), unique=True, nullable=False, default=generate_public_id, index=True)
     trader_id = Column(UUID(as_uuid=True), ForeignKey("traders.id", ondelete="CASCADE"), nullable=False)
     commodity = Column(String(50), nullable=False, index=True)
     bid_price_per_kg = Column(Numeric(12, 2), nullable=False)

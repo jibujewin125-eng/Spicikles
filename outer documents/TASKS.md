@@ -1,7 +1,7 @@
 # Spicikles (Spicikles) — Task Tracker
 
 > Full-stack spice trading platform (FastAPI + Next.js).
-> Last updated: 2026-09-22
+> Last updated: 2026-09-27
 
 ---
 
@@ -53,6 +53,13 @@
 | 42 | Phase 4: Chat UX (typing indicators, online status, read receipts, optimistic msgs) | 2026-09-22 |
 | 43 | Phase 5: Production Docker (multi-stage, non-root, healthcheck, resource limits) | 2026-09-22 |
 | 44 | Phase 6: CI/CD (GitHub Actions lint/test/build/deploy) | 2026-09-22 |
+| 45 | Route transition system — global Leaf Lottie overlay (`components/navigation/`) | 2026-09-27 |
+| 46 | Leaf loader playback fix (lottie-react ignores `autoplay` under reduced motion) | 2026-09-27 |
+| 47 | Profit Analyzer split-screen workspace (input left / result right, live results) | 2026-09-27 |
+| 48 | Brand green unification — 11 greens collapsed into one ramp (`brand` + `brand-text`) | 2026-09-27 |
+| 49 | Bid `public_id` — internal UUID no longer reaches the browser (alembic `b7c1f4a92d10`) | 2026-09-27 |
+| 50 | Settings → Support & Legal: 6 nested boxes → 4 hairline groups, focus rings, duplicate `/contact` link fixed | 2026-09-27 |
+| 51 | Brand identity: new faceted-leaf mark, Fraunces wordmark with amber `i`, favicon + apple-touch-icon + web manifest | 2026-09-27 |
 
 ---
 
@@ -85,7 +92,7 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 7. Restore `UpgradeModal.tsx` in frontend
 
 ### UI / UX
-- Profit analyser view switcher (in-page, approved plan)
+- ~~Profit analyser view switcher (in-page, approved plan)~~ — **done**, replaced by the split-screen workspace
 - Mobile responsive polish pass
 - Loading/skeleton states audit
 
@@ -93,6 +100,8 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 - Rate limiting on public endpoints
 - Pagination standardisation across all list endpoints
 - Background task queue (Celery or similar) for scraper jobs
+- Alembic auto-upgrade on startup is broken on Windows (`WinError 2`); run `python -m alembic upgrade head` manually
+- `traders/[id]` still exposes a raw trader UUID in the URL — the bid `public_id` treatment was not applied to traders
 
 ### DevOps
 - Staging environment
@@ -116,8 +125,11 @@ Step-by-step guide at `backend/app/routers/payments.py:1-17`.
 
 ## Known Issues
 
-- Profit analyser view switch not yet implemented (approved plan exists)
+- ~~Profit analyser view switch not yet implemented (approved plan exists)~~ — **done**; the page is now a two-panel workspace with live results
 - Payment system fully removed — needs reinstatement via 7-step guide
+- `npm run lint` reports 28 pre-existing errors (`react-hooks/set-state-in-effect` and similar) in files unrelated to the current work
+- The white button labels on the `#16a34a` fill measure 3.3:1 — passes AA for large text and UI shapes, short of the 4.5:1 a 14px label wants. Accepted product decision; one-line fix documented in `DESIGN.md`
+- `e2e/fixtures/auth.ts` signs in as `farmer@test.com` / `TestPass123!`, which does not exist in the dev database
 
 ---
 

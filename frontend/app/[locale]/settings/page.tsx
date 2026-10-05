@@ -1,9 +1,9 @@
 "use client"
 
-import { useState } from "react"
-import Link from "next/link"
+import { useEffect, useState } from "react"
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink"
 import { useAuth } from "@/lib/auth"
-import { useRouter } from "next/navigation"
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter"
 import SettingsNav, { type SettingsSection } from "@/components/settings/SettingsNav"
 import ProfileSettings from "@/components/settings/ProfileSettings"
 import PasswordSettings from "@/components/settings/PasswordSettings"
@@ -16,6 +16,7 @@ import ProfileCompleteness from "@/components/settings/ProfileCompleteness"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { LifeBuoy, Bug, ShieldCheck, Scale, Info, BadgeCheck, ChevronRight } from "lucide-react"
 
 const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: "Profile",
@@ -39,37 +40,92 @@ const SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   danger: "Irreversible account actions",
 }
 
+const SUPPORT_GROUPS = [
+  {
+    label: "Help",
+    items: [
+      { label: "Help Center", href: "/legal/faq", desc: "Answers to common questions", icon: LifeBuoy },
+      { label: "Report a Problem", href: "/contact", desc: "Report bugs or issues", icon: Bug },
+    ],
+  },
+  {
+    label: "Legal",
+    items: [
+      { label: "Privacy Policy", href: "/legal/privacy", desc: "How we handle your data", icon: ShieldCheck },
+      { label: "Terms of Service", href: "/legal/terms", desc: "Our terms and conditions", icon: Scale },
+    ],
+  },
+  {
+    label: "About",
+    items: [
+      { label: "About Spicikles", href: "/about", desc: "Our story, mission, and what we stand for", icon: Info },
+    ],
+  },
+]
+
+const GROUP_LABEL = "text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground"
+
+const ROW = "flex items-center gap-3 py-3 transition-colors"
+
 function SupportSection() {
   return (
-    <div className="space-y-4">
-      {[
-        { label: "Help Center", href: "/contact", desc: "Get help with Spicikles" },
-        { label: "Report a Problem", href: "/contact", desc: "Report bugs or issues" },
-        { label: "About Spicikles", href: "/about", desc: "Our story, mission, and what we stand for" },
-        { label: "Privacy Policy", href: "/legal/privacy", desc: "How we handle your data" },
-        { label: "Terms of Service", href: "/legal/terms", desc: "Our terms and conditions" },
-      ].map((item) => (
-        <Link
-          key={item.label}
-          href={item.href}
-          className="block p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
-        >
-          <p className="text-sm font-medium text-foreground">{item.label}</p>
-          <p className="text-xs text-muted-foreground mt-1">{item.desc}</p>
-        </Link>
+    <div className="space-y-8">
+      {SUPPORT_GROUPS.map((group) => (
+        <section key={group.label} className="space-y-2">
+          <h3 className={GROUP_LABEL}>{group.label}</h3>
+          <ul className="divide-y divide-border">
+            {group.items.map((item) => {
+              const Icon = item.icon
+              return (
+                <li key={item.label}>
+                  <Link
+                    href={item.href}
+                    className={`${ROW} group -mx-2 rounded-md px-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-[3px]`}
+                  >
+                    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-foreground">{item.label}</span>
+                      <span className="block text-xs text-muted-foreground">{item.desc}</span>
+                    </span>
+                    <ChevronRight
+                      className="ml-auto size-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-brand-text"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       ))}
-      <div className="p-4 border border-border rounded-lg">
-        <p className="text-sm font-medium text-foreground">App Version</p>
-        <p className="text-xs text-muted-foreground mt-1">Spicikles v1.0.0</p>
-      </div>
+
+      <section className="space-y-2">
+        <h3 className={GROUP_LABEL}>App</h3>
+        <div className="divide-y divide-border">
+          <div className={`${ROW} text-muted-foreground`}>
+            <BadgeCheck className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">App Version</span>
+              <span className="block text-xs text-muted-foreground">Current stable build</span>
+            </span>
+            <span className="ml-auto font-mono text-xs text-brand-text">v1.0.0</span>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }
 
 export default function SettingsPage() {
   const { user, loading } = useAuth()
-  const router = useRouter()
+  const { replace } = useNavigationRouter()
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile")
+
+  useEffect(() => {
+    if (!loading && !user) {
+      replace("/")
+    }
+  }, [loading, replace, user])
 
   if (loading) {
     return (
@@ -83,7 +139,6 @@ export default function SettingsPage() {
   }
 
   if (!user) {
-    router.replace("/")
     return null
   }
 

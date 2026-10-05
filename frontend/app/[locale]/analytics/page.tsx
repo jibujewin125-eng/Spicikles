@@ -112,7 +112,7 @@ export default function AnalyticsPage() {
                       <span className="text-3xl font-black text-foreground">{overview.total_revenue_formatted}</span>
                     </div>
                     {change !== null && (
-                      <span className={`font-bold text-sm inline-flex items-center gap-1 ${change >= 0 ? "text-success" : "text-destructive"}`}>
+                      <span className={`font-bold text-sm inline-flex items-center gap-1 ${change >= 0 ? "text-brand-text" : "text-destructive"}`}>
                         {change >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                         {change >= 0 ? "+" : ""}{change.toFixed(1)}%
                       </span>
@@ -139,7 +139,7 @@ export default function AnalyticsPage() {
                     <Card key={i} className="p-6 bg-card border-border">
                       <div className="flex items-center justify-between mb-3">
                         <div className="text-xs text-muted-foreground font-bold">{stat.label}</div>
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${stat.up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${stat.up ? "bg-success/10 text-brand-text" : "bg-destructive/10 text-destructive"}`}>
                           {i === 0 ? <DollarSign className="w-4 h-4" /> : i === 1 ? <ShoppingCart className="w-4 h-4" /> : i === 2 ? <BarChart3 className="w-4 h-4" /> : <Package className="w-4 h-4" />}
                         </div>
                       </div>
@@ -259,7 +259,7 @@ export default function AnalyticsPage() {
                   <Card key={i} className="p-6 bg-card border-border">
                     <div className="flex items-center justify-between mb-2">
                       <div className="text-xs text-muted-foreground font-bold">{s.label}</div>
-                      <div className="w-7 h-7 bg-success/10 rounded-lg text-success flex items-center justify-center">
+                      <div className="w-7 h-7 bg-success/10 rounded-lg text-brand-text flex items-center justify-center">
                         <s.icon className="w-3.5 h-3.5" />
                       </div>
                     </div>
@@ -299,7 +299,7 @@ export default function AnalyticsPage() {
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-bold text-foreground">{item.commodity}</span>
                     {item.change && item.change !== "+0%" && item.change !== "—" && (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${item.up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${item.up ? "bg-success/10 text-brand-text" : "bg-destructive/10 text-destructive"}`}>
                         {item.change}
                       </span>
                     )}

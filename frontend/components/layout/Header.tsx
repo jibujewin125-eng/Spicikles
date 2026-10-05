@@ -1,6 +1,6 @@
 'use client';
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
 import { useState, useEffect } from "react";
@@ -8,6 +8,7 @@ import { Menu, ChevronDown, ChevronRight, TrendingUp, PanelLeftClose, PanelLeftO
 import { NotificationBell } from "@/components/notification/NotificationBell";
 import { NotificationDropdown } from "@/components/notification/NotificationDropdown";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { getPageLabel } from "@/lib/pageLabels";
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { UserAvatar } from "@/components/account/UserAvatar";
 
@@ -22,9 +23,10 @@ export function Header({ locale, onMenuToggle, sidebarCollapsed, onToggleCollaps
   const { user } = useAuth();
   const { unreadCount } = useNotifications();
   const pathname = usePathname();
-  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  const pageLabel = getPageLabel(pathname, locale);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -64,12 +66,10 @@ export function Header({ locale, onMenuToggle, sidebarCollapsed, onToggleCollaps
               <BrandLogo variant="symbol" size={32} className="flex sm:hidden" />
             </Link>
 
-            {pathname !== `/${locale}` && pathname !== "/" && (
+            {pageLabel && (
               <div className="hidden md:flex items-center gap-2 text-sm">
                 <ChevronRight size={12} className="text-muted-foreground" />
-                <span className="text-muted-foreground font-medium capitalize">
-                  {pathname.split("/").pop()?.replace(/-/g, " ") || ""}
-                </span>
+                <span className="text-muted-foreground font-medium">{pageLabel}</span>
               </div>
             )}
           </div>
@@ -121,7 +121,7 @@ export function Header({ locale, onMenuToggle, sidebarCollapsed, onToggleCollaps
                 </Link>
                 <Link
                   href={`/${locale}/register`}
-                  className="px-4 py-2 text-sm font-semibold bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-all shadow-sm"
+                  className="px-4 py-2 text-sm font-semibold bg-primary text-primary-foreground rounded-full hover:bg-brand-700 transition-all shadow-sm"
                 >
                   Get Started
                 </Link>

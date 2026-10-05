@@ -32,7 +32,7 @@ export function KpiStrip({ stats, loading, className }: KpiStripProps) {
       value: stats?.total_users ?? 0,
       icon: <Users className="w-4 h-4" />,
       color: CARDAMOM,
-      bgColor: "rgba(34, 197, 94, 0.08)",
+      bgColor: "rgb(var(--brand-rgb) / 0.08)",
       delay: 0,
     },
     {
@@ -40,7 +40,7 @@ export function KpiStrip({ stats, loading, className }: KpiStripProps) {
       value: stats?.active_farmers ?? 0,
       icon: <Sprout className="w-4 h-4" />,
       color: CARDAMOM,
-      bgColor: "rgba(34, 197, 94, 0.08)",
+      bgColor: "rgb(var(--brand-rgb) / 0.08)",
       delay: 80,
     },
     {

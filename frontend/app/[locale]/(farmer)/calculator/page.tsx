@@ -1,8 +1,7 @@
 "use client";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
-import { useRouter } from "next/navigation";
-import { useLocale } from "next-intl";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { api } from "@/lib/api";
 import {
   analyzeProfitability,
@@ -19,51 +18,200 @@ import {
   type Assessment,
   type ValidationIssue,
 } from "@/lib/profitAnalysis";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
-  Card, CardContent, CardHeader, CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import {
-  Calculator, ChevronDown, ChevronUp, TrendingUp, TrendingDown,
-  Target, DollarSign, AlertCircle, RefreshCw, Download, Trash2,
-  ArrowRight, ArrowDown, Scale, BarChart3, Lightbulb, History, X,
+  ChevronDown, ChevronUp, TrendingUp, Target, AlertCircle, RefreshCw,
+  Download, Trash2, BarChart3, Lightbulb, History, Leaf,
 } from "lucide-react";
 
-// ── Assessment visual helpers ──────────────────────────────────────────────
+// ── Brand palette ───────────────────────────────────────────────────────────
+// Every green on this page is a step of the single brand scale defined in
+// tailwind.config.js / app/globals.css and anchored on the logo green.
 
 const ASSESSMENT_COLORS: Record<Assessment, { bg: string; text: string; border: string; icon: string }> = {
-  JACKPOT:    { bg: "bg-emerald-500/15", text: "text-emerald-400", border: "border-emerald-500/30", icon: "★" },
-  EXCELLENT:  { bg: "bg-green-500/15",  text: "text-green-400",  border: "border-green-500/30",  icon: "▲" },
-  GOOD:       { bg: "bg-blue-500/15",   text: "text-blue-400",   border: "border-blue-500/30",   icon: "●" },
-  AVERAGE:    { bg: "bg-yellow-500/15", text: "text-yellow-400", border: "border-yellow-500/30", icon: "━" },
+  JACKPOT:    { bg: "bg-brand-500/15", text: "text-brand-text", border: "border-brand-500/40", icon: "★" },
+  EXCELLENT:  { bg: "bg-brand-500/15", text: "text-brand-text", border: "border-brand-500/30", icon: "▲" },
+  GOOD:       { bg: "bg-sky-500/15",   text: "text-sky-400",   border: "border-sky-500/30",   icon: "●" },
+  AVERAGE:    { bg: "bg-amber-500/15", text: "text-amber-400", border: "border-amber-500/30", icon: "━" },
   BAD:        { bg: "bg-orange-500/15", text: "text-orange-400", border: "border-orange-500/30", icon: "▼" },
   WORST_DEAL: { bg: "bg-red-500/15",    text: "text-red-400",    border: "border-red-500/30",    icon: "✕" },
-  INVALID:    { bg: "bg-muted/50",      text: "text-muted-foreground", border: "border-border",    icon: "?" },
+  INVALID:    { bg: "bg-muted/50",      text: "text-muted-foreground", border: "border-border",     icon: "?" },
 };
 
-function AssessmentPill({ assessment }: { assessment: Assessment }) {
+const GAUGE_ZONES = [
+  "var(--red-500, #ef4444)",
+  "var(--orange-500, #f97316)",
+  "var(--amber-400, #eab308)",
+  "var(--sky-500, #3b82f6)",
+  "var(--brand-500)",
+  "var(--brand-300)",
+];
+
+const gaugeNeedleColor = (value: number) => {
+  const clamped = Math.max(0, Math.min(100, value));
+  if (clamped >= 80) return "var(--brand-500)";
+  if (clamped >= 60) return "var(--sky-500, #3b82f6)";
+  if (clamped >= 40) return "var(--amber-400, #eab308)";
+  if (clamped >= 20) return "var(--orange-500, #f97316)";
+  return "var(--red-500, #ef4444)";
+};
+
+// ── Shared primitives ───────────────────────────────────────────────────────
+
+const FIELD_LABEL = "block text-xs font-semibold text-muted-foreground mb-1.5";
+const SECTION_LABEL = "text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground";
+const PANEL_TITLE = "text-base font-bold text-foreground";
+const NUMBER_FONT = { fontFamily: "var(--font-mono)" } as const;
+
+function PanelSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <div className="space-y-1">
+        <h3 className={SECTION_LABEL}>{title}</h3>
+        {description ? <p className="text-xs leading-relaxed text-muted-foreground">{description}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function FieldShell({
+  id,
+  label,
+  required,
+  error,
+  hint,
+  children,
+}: {
+  id: string;
+  label: string;
+  required?: boolean;
+  error?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className={FIELD_LABEL}>
+        {label}
+        {required ? (
+          <>
+            <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>
+            <span className="sr-only"> (required)</span>
+          </>
+        ) : null}
+      </label>
+      {children}
+      {hint && !error ? (
+        <p id={`${id}-hint`} className="text-[11px] leading-relaxed text-muted-foreground">{hint}</p>
+      ) : null}
+      {error ? (
+        <p id={`${id}-error`} className="flex items-start gap-1 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const CONTROL_CLASS =
+  "w-full rounded-lg border border-border bg-muted/20 px-3 py-2.5 text-sm text-foreground " +
+  "placeholder:text-muted-foreground/60 transition-colors " +
+  "focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40 " +
+  "aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/30";
+
+function NumberField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  error,
+  required,
+  hint,
+  min = 0,
+  max,
+  compact,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  error?: string;
+  required?: boolean;
+  hint?: string;
+  min?: number;
+  max?: number;
+  compact?: boolean;
+}) {
+  return (
+    <FieldShell id={id} label={label} required={required} error={error} hint={hint}>
+      <input
+        id={id}
+        type="number"
+        inputMode="decimal"
+        min={min}
+        max={max}
+        step="any"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        className={`${CONTROL_CLASS} ${compact ? "py-2" : ""}`}
+      />
+    </FieldShell>
+  );
+}
+
+function MetricCard({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "brand" | "danger" }) {
+  const valueTone = tone === "brand" ? "text-brand-text" : tone === "danger" ? "text-red-400" : "text-foreground";
+  return (
+    <Card className="border-border bg-card">
+      <CardContent className="p-4">
+        <div className={SECTION_LABEL}>{label}</div>
+        <div className={`mt-1.5 text-xl font-bold ${valueTone}`} style={NUMBER_FONT}>{value}</div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AssessmentPill({ assessment, label }: { assessment: Assessment; label?: string }) {
   const c = ASSESSMENT_COLORS[assessment];
   return (
-    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${c.bg} ${c.text} ${c.border} border`}>
-      <span>{c.icon}</span>
-      {assessment === "WORST_DEAL" ? "Worst Deal" : assessment}
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${c.bg} ${c.text} ${c.border}`}>
+      <span aria-hidden="true">{c.icon}</span>
+      {label ?? (assessment === "WORST_DEAL" ? "Worst Deal" : assessment)}
     </span>
   );
 }
 
-// ── SVG Gauge Component ────────────────────────────────────────────────────
+/**
+ * The yield rating is only meaningful against the farmer's own expected range.
+ * Without one the calculator reports INVALID, which reads as a failure rather
+ * than as missing context, so it is relabelled rather than restyled.
+ */
+function assessmentLabel(assessment: Assessment, benchmarkProvided: boolean): string {
+  if (assessment === "INVALID") return benchmarkProvided ? "Invalid" : "No benchmark";
+  return assessment === "WORST_DEAL" ? "Worst Deal" : assessment;
+}
+
+// ── SVG Gauge ───────────────────────────────────────────────────────────────
 
 function Gauge({
   value,
   label,
   sublabel,
-  zones,
+  thresholds,
   size = 200,
 }: {
   value: number;
   label: string;
   sublabel: string;
-  zones: { threshold: number; color: string }[];
+  thresholds: number[];
   size?: number;
 }) {
   const cx = size / 2;
@@ -90,44 +238,32 @@ function Gauge({
     return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2}`;
   };
 
-  // Build zone arcs
-  const zoneArcs: { path: string; color: string }[] = [];
-  let prev = 0;
-  for (const z of zones) {
-    const start = (prev / 100) * totalAngle + startAngle;
-    const end = (z.threshold / 100) * totalAngle + startAngle;
-    if (end > start) {
-      zoneArcs.push({ path: arcPath(start, end, r), color: z.color });
-    }
-    prev = z.threshold;
-  }
-
-  const assessmentColor =
-    clamped >= 80 ? "#22c55e" :
-    clamped >= 60 ? "#3b82f6" :
-    clamped >= 40 ? "#eab308" :
-    clamped >= 20 ? "#f97316" : "#ef4444";
+  const needleColor = gaugeNeedleColor(clamped);
 
   return (
-    <svg viewBox={`0 0 ${size} ${size + 20}`} className="w-full max-w-[220px]">
-      {/* Background arc */}
-      <path
-        d={arcPath(startAngle, endAngle, r)}
-        fill="none"
-        stroke="var(--bg-elevated)"
-        strokeWidth="14"
-        strokeLinecap="round"
-      />
-      {/* Zone arcs */}
-      {zoneArcs.map((z, i) => (
-        <path key={i} d={z.path} fill="none" stroke={z.color} strokeWidth="14" strokeLinecap="butt" opacity={0.4} />
-      ))}
-      {/* Needle */}
-      <line x1={cx} y1={cy} x2={nx} y2={ny} stroke={assessmentColor} strokeWidth="3" strokeLinecap="round" />
-      <circle cx={cx} cy={cy} r="6" fill={assessmentColor} />
-      <circle cx={cx} cy={cy} r="3" fill="var(--bg-canvas)" />
-      {/* Center text */}
-      <text x={cx} y={cy + 32} textAnchor="middle" className="fill-foreground" fontSize="22" fontWeight="800" fontFamily="var(--font-mono)">
+    <svg viewBox={`0 0 ${size} ${size + 20}`} className="h-auto w-full max-w-[220px]" role="img" aria-label={`${sublabel}: ${label}`}>
+      <path d={arcPath(startAngle, endAngle, r)} fill="none" stroke="var(--bg-elevated)" strokeWidth="14" strokeLinecap="round" />
+      {thresholds.map((threshold, index) => {
+        const prev = index === 0 ? 0 : thresholds[index - 1];
+        const from = (prev / 100) * totalAngle + startAngle;
+        const to = (threshold / 100) * totalAngle + startAngle;
+        if (to <= from) return null;
+        return (
+          <path
+            key={threshold}
+            d={arcPath(from, to, r)}
+            fill="none"
+            style={{ stroke: GAUGE_ZONES[index] }}
+            strokeWidth="14"
+            strokeLinecap="butt"
+            opacity={0.45}
+          />
+        );
+      })}
+      <line x1={cx} y1={cy} x2={nx} y2={ny} style={{ stroke: needleColor }} strokeWidth="3" strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r="6" style={{ fill: needleColor }} />
+      <circle cx={cx} cy={cy} r="3" style={{ fill: "var(--bg-canvas)" }} />
+      <text x={cx} y={cy + 32} textAnchor="middle" className="fill-foreground" fontSize="22" fontWeight="800" style={NUMBER_FONT}>
         {label}
       </text>
       <text x={cx} y={cy + 48} textAnchor="middle" className="fill-muted-foreground" fontSize="9" fontWeight="600" letterSpacing="0.1em">
@@ -137,7 +273,10 @@ function Gauge({
   );
 }
 
-// ── Spectrum Component ──────────────────────────────────────────────────────
+const GAUGE_THRESHOLDS_YIELD = [30, 50, 65, 80, 92, 100];
+const GAUGE_THRESHOLDS_MARGIN = [20, 40, 55, 70, 88, 100];
+
+// ── Yield Spectrum ──────────────────────────────────────────────────────────
 
 function YieldSpectrum({
   yieldPercent,
@@ -149,90 +288,81 @@ function YieldSpectrum({
   expectedMax: number | null;
 }) {
   const segments = [
-    { label: "WORST", end: 30, color: "#ef4444" },
-    { label: "BAD", end: 45, color: "#f97316" },
-    { label: "AVG", end: 60, color: "#eab308" },
-    { label: "GOOD", end: 75, color: "#3b82f6" },
-    { label: "EXCL", end: 90, color: "#22c55e" },
-    { label: "JACKPOT", end: 100, color: "#10b981" },
+    { label: "WORST", end: 30, color: "var(--red-500, #ef4444)" },
+    { label: "BAD", end: 45, color: "var(--orange-500, #f97316)" },
+    { label: "AVG", end: 60, color: "var(--amber-400, #eab308)" },
+    { label: "GOOD", end: 75, color: "var(--sky-500, #3b82f6)" },
+    { label: "EXCL", end: 90, color: "var(--brand-500)" },
+    { label: "JACKPOT", end: 100, color: "var(--brand-300)" },
   ];
   const clamped = Math.max(0, Math.min(100, yieldPercent));
 
   return (
     <div className="space-y-2">
-      <div className="relative h-3 rounded-full overflow-hidden bg-muted/30">
-        {segments.map((s, i) => {
-          const prevEnd = i === 0 ? 0 : segments[i - 1].end;
-          const width = s.end - prevEnd;
+      <div className="relative h-2.5 overflow-hidden rounded-full bg-muted/30">
+        {segments.map((segment, index) => {
+          const prevEnd = index === 0 ? 0 : segments[index - 1].end;
           return (
             <div
-              key={s.label}
-              className="absolute top-0 h-full opacity-30"
-              style={{ left: `${prevEnd}%`, width: `${width}%`, backgroundColor: s.color }}
+              key={segment.label}
+              className="absolute top-0 h-full opacity-35"
+              style={{
+                left: `${prevEnd}%`,
+                width: `${segment.end - prevEnd}%`,
+                backgroundColor: segment.color,
+              }}
             />
           );
         })}
-        {/* Marker */}
         <div
-          className="absolute top-0 h-full w-1 rounded-full bg-white shadow-lg shadow-white/50 transition-all duration-700"
+          className="absolute top-0 h-full w-1 rounded-full bg-foreground transition-[left] duration-500"
           style={{ left: `${clamped}%` }}
         />
       </div>
-      <div className="flex justify-between text-[9px] font-bold text-muted-foreground uppercase tracking-wider">
-        {segments.map((s) => (
-          <span key={s.label}>{s.label}</span>
+      <div className="flex justify-between text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+        {segments.map((segment) => (
+          <span key={segment.label}>{segment.label}</span>
         ))}
       </div>
-      {expectedMin !== null && expectedMax !== null && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>Expected: {expectedMin}% – {expectedMax}%</span>
-          <span className="text-foreground font-semibold">You: {yieldPercent.toFixed(1)}%</span>
+      {expectedMin !== null && expectedMax !== null ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>
+            Expected {expectedMin}% – {expectedMax}%
+          </span>
+          <span className="font-semibold text-foreground">You: {yieldPercent.toFixed(1)}%</span>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
 
-// ── Bar Chart Component ────────────────────────────────────────────────────
+// ── Bar Comparison ──────────────────────────────────────────────────────────
 
-function BarComparison({
-  items,
-}: {
-  items: { label: string; value: number; color: string }[];
-}) {
-  const max = Math.max(...items.map((i) => Math.abs(i.value)), 1);
+function BarComparison({ items }: { items: { label: string; value: number; color: string }[] }) {
+  const max = Math.max(...items.map((item) => Math.abs(item.value)), 1);
   return (
     <div className="space-y-3">
-      {items.map((item) => {
-        const width = Math.max(2, (Math.abs(item.value) / max) * 100);
-        return (
-          <div key={item.label} className="space-y-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground font-semibold">{item.label}</span>
-              <span className="text-foreground font-bold font-mono">{formatINR(item.value)}</span>
-            </div>
-            <div className="h-3 rounded-full bg-muted/30 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{ width: `${width}%`, backgroundColor: item.color }}
-              />
-            </div>
+      {items.map((item) => (
+        <div key={item.label} className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-3 text-xs">
+            <span className="font-semibold text-muted-foreground">{item.label}</span>
+            <span className="font-bold text-foreground" style={NUMBER_FONT}>{formatINR(item.value)}</span>
           </div>
-        );
-      })}
+          <div className="h-2.5 overflow-hidden rounded-full bg-muted/30">
+            <div
+              className="h-full rounded-full transition-[width] duration-500"
+              style={{ width: `${Math.max(2, (Math.abs(item.value) / max) * 100)}%`, backgroundColor: item.color }}
+            />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
-// ── Break-even Line ────────────────────────────────────────────────────────
+// ── Break-even Line ─────────────────────────────────────────────────────────
 
-function BreakEvenLine({
-  breakEvenPrice,
-  sellingPrice,
-}: {
-  breakEvenPrice: number;
-  sellingPrice: number;
-}) {
+function BreakEvenLine({ breakEvenPrice, sellingPrice }: { breakEvenPrice: number; sellingPrice: number }) {
   const max = Math.max(breakEvenPrice, sellingPrice) * 1.15 || 1;
   const bePct = (breakEvenPrice / max) * 100;
   const spPct = (sellingPrice / max) * 100;
@@ -241,62 +371,49 @@ function BreakEvenLine({
 
   return (
     <div className="space-y-3">
-      <div className="relative h-4 rounded-full bg-muted/30 overflow-visible">
-        {/* Break-even marker */}
-        <div
-          className="absolute top-0 h-full w-0.5 bg-yellow-400"
-          style={{ left: `${bePct}%` }}
-        />
-        {/* Selling price marker */}
-        <div
-          className="absolute top-0 h-full w-0.5 bg-emerald-400"
-          style={{ left: `${spPct}%` }}
-        />
-        {/* Fill between */}
-        {!isBelow && (
+      <div className="relative h-3 overflow-visible rounded-full bg-muted/30">
+        <div className="absolute top-0 h-full w-0.5 bg-amber-400" style={{ left: `${bePct}%` }} />
+        <div className="absolute top-0 h-full w-0.5 bg-brand-400" style={{ left: `${spPct}%` }} />
+        {isBelow ? (
           <div
-            className="absolute top-0 h-full bg-emerald-400/20 rounded-full"
+            className="absolute top-0 h-full rounded-full bg-red-400/20"
+            style={{ left: `${spPct}%`, width: `${Math.max(0, bePct - spPct)}%` }}
+          />
+        ) : (
+          <div
+            className="absolute top-0 h-full rounded-full bg-brand-400/20"
             style={{ left: `${bePct}%`, width: `${Math.max(0, spPct - bePct)}%` }}
           />
         )}
-        {isBelow && (
-          <div
-            className="absolute top-0 h-full bg-red-400/20 rounded-full"
-            style={{ left: `${spPct}%`, width: `${Math.max(0, bePct - spPct)}%` }}
-          />
-        )}
       </div>
-      <div className="flex justify-between text-[10px] font-bold">
-        <span className="text-yellow-400" style={{ marginLeft: `${bePct}%` }}>
-          {formatINR(breakEvenPrice, 2)}/kg
+      <div className="flex justify-between text-[11px] font-bold">
+        <span className="text-amber-400" style={NUMBER_FONT}>
+          Break-even {formatINR(breakEvenPrice, 2)}/kg
         </span>
-        <span className="text-emerald-400" style={{ marginLeft: `${spPct}%` }}>
-          {formatINR(sellingPrice, 2)}/kg
+        <span className="text-brand-text" style={NUMBER_FONT}>
+          Selling {formatINR(sellingPrice, 2)}/kg
         </span>
       </div>
-      <div className={`text-xs font-semibold text-center ${isBelow ? "text-red-400" : "text-emerald-400"}`}>
+      <p className={`text-center text-xs font-semibold ${isBelow ? "text-red-400" : "text-brand-text"}`}>
         {isBelow
-          ? `⚠ ${formatINR(Math.abs(gap), 2)}/kg below break-even`
-          : `+${formatINR(gap, 2)}/kg above break-even`}
-      </div>
+          ? `${formatINR(Math.abs(gap), 2)}/kg below break-even`
+          : `${formatINR(gap, 2)}/kg above break-even`}
+      </p>
     </div>
   );
 }
 
-// ── Main Page ──────────────────────────────────────────────────────────────
+// ── Main Page ───────────────────────────────────────────────────────────────
 
 export default function CalculatorPage() {
   const { user, loading } = useAuth();
-  const router = useRouter();
-  const locale = useLocale();
+  const router = useNavigationRouter();
 
-  // Auth guard
   useEffect(() => {
     if (loading) return;
     if (!user || user.role !== "farmer") router.replace("/");
   }, [user, loading, router]);
 
-  // Input state
   const [spice, setSpice] = useState("cardamom");
   const [rawWeight, setRawWeight] = useState("");
   const [processedWeight, setProcessedWeight] = useState("");
@@ -307,16 +424,13 @@ export default function CalculatorPage() {
   const [expectedMaxYield, setExpectedMaxYield] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [advancedCosts, setAdvancedCosts] = useState<AdvancedCosts>({});
-  const [analyzed, setAnalyzed] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
 
-  // History state
   const [history, setHistory] = useState<any[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Validation
   const input: ProfitAnalysisInput = useMemo(
     () => ({
       spice,
@@ -329,7 +443,7 @@ export default function CalculatorPage() {
       expectedMaxYield: expectedMaxYield ? parseFloat(expectedMaxYield) : null,
       advancedCosts: showAdvanced ? advancedCosts : undefined,
     }),
-    [spice, rawWeight, processedWeight, rawCostPerKg, processingCost, sellingPricePerKg, expectedMinYield, expectedMaxYield, showAdvanced, advancedCosts]
+    [spice, rawWeight, processedWeight, rawCostPerKg, processingCost, sellingPricePerKg, expectedMinYield, expectedMaxYield, showAdvanced, advancedCosts],
   );
 
   const validationErrors: ValidationIssue[] = useMemo(() => {
@@ -339,32 +453,34 @@ export default function CalculatorPage() {
   }, [input, rawWeight, processedWeight, sellingPricePerKg, rawCostPerKg]);
 
   const hasErrors = validationErrors.length > 0;
-  const hasData = rawWeight && processedWeight && rawCostPerKg && sellingPricePerKg;
+  const hasData = Boolean(rawWeight && processedWeight && rawCostPerKg && sellingPricePerKg);
 
-  // Handle Analyse button
-  const handleAnalyse = () => {
-    setShowErrors(true);
-    if (!hasData || validationErrors.length > 0) return;
-    setAnalyzed(true);
-  };
+  const handleAnalyse = () => setShowErrors(true);
 
-  // Handle New Analysis
   const handleNewAnalysis = () => {
-    setAnalyzed(false);
+    setRawWeight("");
+    setProcessedWeight("");
+    setRawCostPerKg("");
+    setProcessingCost("");
+    setSellingPricePerKg("");
+    setExpectedMinYield("");
+    setExpectedMaxYield("");
+    setAdvancedCosts({});
+    setShowAdvanced(false);
     setShowErrors(false);
   };
 
-  // Run analysis only when valid & analysed
+  // Results are derived, never fetched: the panel stays in sync with the form
+  // on every keystroke, with no loading state and no artificial delay.
   const result: AnalysisResult | null = useMemo(() => {
-    if (!analyzed || !hasData || hasErrors) return null;
+    if (!hasData || hasErrors) return null;
     try {
       return analyzeProfitability(input);
     } catch {
       return null;
     }
-  }, [input, analyzed, hasData, hasErrors]);
+  }, [input, hasData, hasErrors]);
 
-  // Load history
   const loadHistory = useCallback(async () => {
     try {
       const items = await api.get<any>("/profit/history?limit=20");
@@ -374,9 +490,23 @@ export default function CalculatorPage() {
     }
   }, []);
 
-  useEffect(() => { loadHistory(); }, [loadHistory]);
+  useEffect(() => {
+    let cancelled = false;
 
-  // Save analysis
+    void (async () => {
+      try {
+        const items = await api.get<any>("/profit/history?limit=20");
+        if (!cancelled) setHistory(Array.isArray(items) ? items : []);
+      } catch {
+        // silent
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleSave = async () => {
     if (!result) return;
     setSaving(true);
@@ -399,7 +529,6 @@ export default function CalculatorPage() {
     setSaving(false);
   };
 
-  // Delete history item
   const handleDeleteHistory = async (id: string) => {
     setDeletingId(id);
     try {
@@ -411,7 +540,6 @@ export default function CalculatorPage() {
     setDeletingId(null);
   };
 
-  // Export as JSON
   const handleExport = () => {
     if (!result) return;
     const data = {
@@ -450,301 +578,339 @@ export default function CalculatorPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Advanced cost setter
   const setAdvancedCost = (key: keyof AdvancedCosts, value: string) => {
     setAdvancedCosts((prev) => ({ ...prev, [key]: value === "" ? undefined : parseFloat(value) || 0 }));
   };
 
-  // Error for a specific field (only after Analyse click)
   const fieldError = (field: string) =>
-    showErrors ? validationErrors.find((e) => e.field === field)?.message : undefined;
+    showErrors ? validationErrors.find((issue) => issue.field === field)?.message : undefined;
 
   if (loading || !user || user.role !== "farmer") return null;
 
-  // ── Render ─────────────────────────────────────────────────────────────
+  const missing = [
+    { label: "Raw weight", done: Boolean(rawWeight) },
+    { label: "Processed weight", done: Boolean(processedWeight) },
+    { label: "Raw material cost", done: Boolean(rawCostPerKg) },
+    { label: "Selling price", done: Boolean(sellingPricePerKg) },
+  ];
+  const missingCount = missing.filter((item) => !item.done).length;
+
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 animate-in pb-24 lg:pb-8">
-
-      {/* ── HEADER ──────────────────────────────────────────────────── */}
-      <div className="text-center mb-8">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-700 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-900/30">
-          <BarChart3 className="w-7 h-7 text-white" />
+    <div className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+      {/* ── Header ─────────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <BarChart3 className="size-5" aria-hidden="true" />
+          </span>
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Profit Analyzer</h1>
+            <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+              Understand the real economics of a raw-to-processed batch — yield, cost, break-even and
+              profitability, recalculated as you type.
+            </p>
+          </div>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-2">
-          Profit Analyser
-        </h1>
-        <p className="text-muted-foreground max-w-xl mx-auto text-sm">
-          Understand the real economics of your raw-to-processed batch — yield, cost, break-even, and profitability in one view.
-        </p>
-      </div>
-
-      <div className="max-w-lg mx-auto space-y-6">
-
-        {/* ── FORM VIEW ──────────────────────────────────────────── */}
-        {!analyzed && (
-        <div className="space-y-4">
-          <Card className="border-border bg-card">
-            <CardContent className="p-5 space-y-4">
-              {/* Spice */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Spice / Crop</label>
-                <select
-                  value={spice}
-                  onChange={(e) => setSpice(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-muted/30 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none"
-                >
-                  {SPICE_OPTIONS.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Raw weight */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Raw weight (kg)<span className="text-red-400 ml-0.5">*</span></label>
-                <input
-                  type="number" min="0" step="any"
-                  value={rawWeight}
-                  onChange={(e) => setRawWeight(e.target.value)}
-                  placeholder="e.g. 1000"
-                  className={`w-full px-3 py-2.5 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("rawWeight") ? "border-emerald-500/50" : "border-border"}`}
-                />
-                {fieldError("rawWeight") && <p className="text-xs text-emerald-400 mt-1">{fieldError("rawWeight")}</p>}
-              </div>
-
-              {/* Processed weight */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Processed / dried weight (kg)<span className="text-red-400 ml-0.5">*</span></label>
-                <input
-                  type="number" min="0" step="any"
-                  value={processedWeight}
-                  onChange={(e) => setProcessedWeight(e.target.value)}
-                  placeholder="e.g. 150"
-                  className={`w-full px-3 py-2.5 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("processedWeight") ? "border-emerald-500/50" : "border-border"}`}
-                />
-                {fieldError("processedWeight") && <p className="text-xs text-emerald-400 mt-1">{fieldError("processedWeight")}</p>}
-              </div>
-
-              {/* Raw cost per kg */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Raw material cost (₹/kg)<span className="text-red-400 ml-0.5">*</span></label>
-                <input
-                  type="number" min="0" step="any"
-                  value={rawCostPerKg}
-                  onChange={(e) => setRawCostPerKg(e.target.value)}
-                  placeholder="e.g. 180"
-                  className={`w-full px-3 py-2.5 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("rawCostPerKg") ? "border-emerald-500/50" : "border-border"}`}
-                />
-                {fieldError("rawCostPerKg") && <p className="text-xs text-emerald-400 mt-1">{fieldError("rawCostPerKg")}</p>}
-              </div>
-
-              {/* Selling price per kg */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Selling price (₹/kg)<span className="text-red-400 ml-0.5">*</span></label>
-                <input
-                  type="number" min="0" step="any"
-                  value={sellingPricePerKg}
-                  onChange={(e) => setSellingPricePerKg(e.target.value)}
-                  placeholder="e.g. 1900"
-                  className={`w-full px-3 py-2.5 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("sellingPricePerKg") ? "border-emerald-500/50" : "border-border"}`}
-                />
-                {fieldError("sellingPricePerKg") && <p className="text-xs text-emerald-400 mt-1">{fieldError("sellingPricePerKg")}</p>}
-              </div>
-
-              {/* Processing cost (lump) */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Processing cost (₹ total)</label>
-                <input
-                  type="number" min="0" step="any"
-                  value={processingCost}
-                  onChange={(e) => setProcessingCost(e.target.value)}
-                  placeholder="e.g. 25000"
-                  className={`w-full px-3 py-2.5 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("processingCost") ? "border-emerald-500/50" : "border-border"}`}
-                />
-                {fieldError("processingCost") && <p className="text-xs text-emerald-400 mt-1">{fieldError("processingCost")}</p>}
-              </div>
-
-              {/* Expected yield range */}
-              <div className="border-t border-border pt-4">
-                <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1.5">
-                  Expected yield range (optional)
-                </label>
-                <p className="text-[11px] text-muted-foreground mb-2">Your estimate of what yield % you expect for this spice. Required to unlock yield rating.</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <input
-                      type="number" min="0" max="100" step="any"
-                      value={expectedMinYield}
-                      onChange={(e) => setExpectedMinYield(e.target.value)}
-                      placeholder="Min %"
-                      className={`w-full px-3 py-2 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("expectedMinYield") || fieldError("expectedYield") ? "border-emerald-500/50" : "border-border"}`}
-                    />
-                  </div>
-                  <div>
-                    <input
-                      type="number" min="0" max="100" step="any"
-                      value={expectedMaxYield}
-                      onChange={(e) => setExpectedMaxYield(e.target.value)}
-                      placeholder="Max %"
-                      className={`w-full px-3 py-2.5 bg-muted/30 border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none ${fieldError("expectedMaxYield") || fieldError("expectedYield") ? "border-emerald-500/50" : "border-border"}`}
-                    />
-                  </div>
-                </div>
-                {(fieldError("expectedMinYield") || fieldError("expectedMaxYield") || fieldError("expectedYield")) && (
-                  <p className="text-xs text-emerald-400 mt-1">{fieldError("expectedMinYield") || fieldError("expectedMaxYield") || fieldError("expectedYield")}</p>
-                )}
-              </div>
-
-              {/* Advanced costs toggle */}
-              <button
-                type="button"
-                onClick={() => setShowAdvanced(!showAdvanced)}
-                className="flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {showAdvanced ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                Advanced cost breakdown
-              </button>
-
-              {showAdvanced && (
-                <div className="space-y-2 pl-2 border-l-2 border-border/50">
-                  {ADVANCED_COST_KEYS.map(({ key, label }) => (
-                    <div key={key}>
-                      <label className="block text-[11px] font-semibold text-muted-foreground mb-0.5">{label} (₹)</label>
-                      <input
-                        type="number" min="0" step="any"
-                        value={advancedCosts[key] ?? ""}
-                        onChange={(e) => setAdvancedCost(key, e.target.value)}
-                        placeholder="0"
-                        className="w-full px-3 py-2 bg-muted/30 border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Analyse button */}
-          <button
-            onClick={handleAnalyse}
-            className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
-          >
-            <BarChart3 className="w-4 h-4" />
-            Analyse Batch
-          </button>
-
-          {/* History toggle */}
-          {history.length > 0 && (
-            <button
-              onClick={() => setHistoryOpen(!historyOpen)}
-              className="flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors w-full"
-            >
-              <History size={14} />
-              {historyOpen ? "Hide" : "Show"} History ({history.length})
-            </button>
-          )}
-
-          {/* History panel */}
-          {historyOpen && (
-            <Card className="border-border bg-card">
-              <CardContent className="p-4 space-y-2 max-h-80 overflow-y-auto">
-                {history.map((h) => (
-                  <div key={h.id} className="flex items-center justify-between p-2.5 rounded-lg bg-muted/20 hover:bg-muted/40 transition-colors group">
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-foreground truncate">{spiceLabel(h.spice)}</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {formatRatio(h.ratio_x)} · {formatYieldPercent(h.yield_percent)} · {formatINR(h.profit)}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 ml-2">
-                      <AssessmentPill assessment={h.overall_assessment} />
-                      <button
-                        onClick={() => handleDeleteHistory(h.id)}
-                        disabled={deletingId === h.id}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-red-500/20 text-muted-foreground hover:text-red-400"
-                      >
-                        {deletingId === h.id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleNewAnalysis} disabled={!hasData && !showErrors}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            New analysis
+          </Button>
         </div>
-        )}
+      </header>
 
-        {/* ── RESULTS VIEW ────────────────────────────────────────── */}
-        {analyzed && (
-        <div className="space-y-6">
-          {/* Back + Actions bar */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleNewAnalysis}
-              className="flex items-center gap-1.5 text-sm font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
-            >
-              <ArrowDown className="w-4 h-4 rotate-90" />
-              Back
-            </button>
-            <div className="flex-1" />
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-50"
-            >
-              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              {saving ? "Saving..." : "Save"}
-            </button>
-            <button
-              onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2 bg-muted/50 hover:bg-muted text-foreground text-sm font-semibold rounded-xl transition-all border border-border"
-            >
-              <Download className="w-4 h-4" />
-              Export
-            </button>
+      {/* ── Workspace ──────────────────────────────────────────────── */}
+      <div className="mt-6 grid grid-cols-1 items-start gap-5 lg:mt-8 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:gap-6 xl:gap-8">
+        {/* ══ INPUT PANEL ══════════════════════════════════════════════ */}
+        <section aria-labelledby="input-panel-title" className="space-y-5 rounded-xl border border-border bg-card/60 p-5 sm:p-6">
+          <div className="space-y-1">
+            <h2 id="input-panel-title" className={PANEL_TITLE}>Batch inputs</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Enter the lot you are about to sell. Fields marked with an asterisk are required.
+            </p>
           </div>
 
-            {/* Validation errors */}
-            {hasErrors && (
-              <Card className="border-emerald-500/30 bg-emerald-500/5">
-                <CardContent className="p-4">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-                    <div className="space-y-1">
-                      {validationErrors.map((e, i) => (
-                        <p key={i} className="text-xs text-emerald-400">{e.message}</p>
-                      ))}
-                    </div>
-                  </div>
+          <PanelSection title="Commodity">
+            <FieldShell id="spice" label="Spice / crop">
+              <select
+                id="spice"
+                value={spice}
+                onChange={(event) => setSpice(event.target.value)}
+                className={CONTROL_CLASS}
+              >
+                {SPICE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </FieldShell>
+          </PanelSection>
+
+          <PanelSection title="Quantity" description="Raw weight is what you buy, processed weight is what you can sell.">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <NumberField
+                id="rawWeight"
+                label="Raw weight (kg)"
+                required
+                compact
+                value={rawWeight}
+                onChange={setRawWeight}
+                placeholder="e.g. 1000"
+                error={fieldError("rawWeight")}
+              />
+              <NumberField
+                id="processedWeight"
+                label="Processed weight (kg)"
+                required
+                compact
+                value={processedWeight}
+                onChange={setProcessedWeight}
+                placeholder="e.g. 150"
+                error={fieldError("processedWeight")}
+              />
+            </div>
+          </PanelSection>
+
+          <PanelSection title="Pricing">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <NumberField
+                id="rawCostPerKg"
+                label="Raw cost (₹/kg)"
+                required
+                compact
+                value={rawCostPerKg}
+                onChange={setRawCostPerKg}
+                placeholder="e.g. 180"
+                error={fieldError("rawCostPerKg")}
+              />
+              <NumberField
+                id="sellingPricePerKg"
+                label="Selling price (₹/kg)"
+                required
+                compact
+                value={sellingPricePerKg}
+                onChange={setSellingPricePerKg}
+                placeholder="e.g. 1900"
+                error={fieldError("sellingPricePerKg")}
+              />
+            </div>
+            <NumberField
+              id="processingCost"
+              label="Processing cost (₹ total)"
+              compact
+              value={processingCost}
+              onChange={setProcessingCost}
+              placeholder="e.g. 25000"
+              error={fieldError("processingCost")}
+            />
+          </PanelSection>
+
+          <PanelSection
+            title="Expected yield"
+            description="Optional. Your estimate of the yield you expect for this spice — required to unlock the yield rating."
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <NumberField
+                id="expectedMinYield"
+                label="Minimum yield (%)"
+                compact
+                max={100}
+                value={expectedMinYield}
+                onChange={setExpectedMinYield}
+                placeholder="Min %"
+                error={fieldError("expectedMinYield") || fieldError("expectedYield")}
+              />
+              <NumberField
+                id="expectedMaxYield"
+                label="Maximum yield (%)"
+                compact
+                max={100}
+                value={expectedMaxYield}
+                onChange={setExpectedMaxYield}
+                placeholder="Max %"
+                error={fieldError("expectedMaxYield") || fieldError("expectedYield")}
+              />
+            </div>
+          </PanelSection>
+
+          <PanelSection title="Advanced costs">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((open) => !open)}
+              aria-expanded={showAdvanced}
+              aria-controls="advanced-costs"
+              className="flex items-center gap-2 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showAdvanced ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
+              {showAdvanced ? "Hide cost breakdown" : "Show cost breakdown"}
+            </button>
+            {showAdvanced ? (
+              <div id="advanced-costs" className="grid gap-4 border-l-2 border-border/60 pl-4 sm:grid-cols-2">
+                {ADVANCED_COST_KEYS.map(({ key, label }) => (
+                  <NumberField
+                    key={key}
+                    id={`advanced-${key}`}
+                    label={`${label} (₹)`}
+                    compact
+                    value={advancedCosts[key]?.toString() ?? ""}
+                    onChange={(value) => setAdvancedCost(key, value)}
+                    placeholder="0"
+                  />
+                ))}
+              </div>
+            ) : null}
+          </PanelSection>
+
+          <div className="space-y-3 border-t border-border pt-5">
+            <Button onClick={handleAnalyse} className="w-full" size="lg">
+              <BarChart3 className="size-4" aria-hidden="true" />
+              Analyse batch
+            </Button>
+
+            {showErrors && hasErrors ? (
+              <ul className="space-y-1.5" aria-live="polite">
+                {validationErrors.map((issue, index) => (
+                  <li key={`${issue.field}-${index}`} className="flex items-start gap-1.5 text-xs text-destructive">
+                    <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                    {issue.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {history.length > 0 ? (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((open) => !open)}
+                  aria-expanded={historyOpen}
+                  aria-controls="analysis-history"
+                  className="flex items-center gap-2 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <History className="size-4" aria-hidden="true" />
+                  {historyOpen ? "Hide" : "Show"} saved analyses ({history.length})
+                </button>
+                {historyOpen ? (
+                  <ul id="analysis-history" className="max-h-72 space-y-2 overflow-y-auto">
+                    {history.map((item) => (
+                      <li
+                        key={item.id}
+                        className="group flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 p-3 transition-colors hover:bg-muted/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-foreground">{spiceLabel(item.spice)}</div>
+                          <div className="text-[11px] text-muted-foreground" style={NUMBER_FONT}>
+                            {formatRatio(item.ratio_x)} · {formatYieldPercent(item.yield_percent)} · {formatINR(item.profit)}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <AssessmentPill assessment={item.overall_assessment} />
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteHistory(item.id)}
+                            disabled={deletingId === item.id}
+                            aria-label={`Delete saved analysis for ${spiceLabel(item.spice)}`}
+                            className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                          >
+                            {deletingId === item.id ? (
+                              <RefreshCw className="size-3 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Trash2 className="size-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        {/* ══ RESULT PANEL ═════════════════════════════════════════════ */}
+        <section aria-labelledby="result-panel-title" aria-live="polite" className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h2 id="result-panel-title" className={PANEL_TITLE}>Analysis</h2>
+              <p className="text-xs text-muted-foreground">
+                {result ? "Live — updates with every change above." : "Complete the required fields to see results."}
+              </p>
+            </div>
+            {result ? (
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={handleExport}>
+                  <Download className="size-4" aria-hidden="true" />
+                  Export
+                </Button>
+                <Button size="sm" onClick={handleSave} loading={saving}>
+                  <TrendingUp className="size-4" aria-hidden="true" />
+                  Save
+                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          {!result ? (
+            <Card className="border-dashed border-border bg-card/40">
+              <CardContent className="flex flex-col items-center gap-4 p-10 text-center">
+                <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Leaf className="size-6" aria-hidden="true" />
+                </span>
+                <div className="space-y-1.5">
+                  <p className="text-sm font-semibold text-foreground">
+                    {missingCount === 0 ? "Fix the highlighted fields to see the analysis" : `${missingCount} field${missingCount === 1 ? "" : "s"} left to analyse`}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Results appear here as soon as the required inputs are valid — no extra step, no waiting.
+                  </p>
+                </div>
+                <ul className="flex flex-wrap justify-center gap-2">
+                  {missing.map((item) => (
+                    <li
+                      key={item.label}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                        item.done
+                          ? "border-brand-500/40 bg-brand-500/10 text-brand-text"
+                          : "border-border bg-muted/20 text-muted-foreground"
+                      }`}
+                    >
+                      {item.done ? "✓ " : ""}{item.label}
+                    </li>
+                  ))}
+                </ul>
               </CardContent>
             </Card>
-          )}
-
-          {/* ── HERO RESULT ──────────────────────────────────────────── */}
-          {result && (
+          ) : (
             <>
-              <Card className={`border ${ASSESSMENT_COLORS[result.overallAssessment].border} bg-card overflow-hidden`}>
-                <CardContent className="p-6">
-                  <div className="flex flex-col sm:flex-row items-center gap-4">
-                    <div className={`w-16 h-16 rounded-full flex items-center justify-center shrink-0 ${ASSESSMENT_COLORS[result.overallAssessment].bg}`}>
-                      <span className={`text-2xl ${ASSESSMENT_COLORS[result.overallAssessment].text}`}>
+              {/* Level 1 — primary conclusion */}
+              <Card className={`overflow-hidden border bg-card ${ASSESSMENT_COLORS[result.overallAssessment].border}`}>
+                <CardContent className="p-5 sm:p-6">
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                    <div className="flex items-center gap-4 sm:flex-1">
+                      <span
+                        className={`flex size-14 shrink-0 items-center justify-center rounded-full text-2xl ${ASSESSMENT_COLORS[result.overallAssessment].bg} ${ASSESSMENT_COLORS[result.overallAssessment].text}`}
+                        aria-hidden="true"
+                      >
                         {ASSESSMENT_COLORS[result.overallAssessment].icon}
                       </span>
+                      <div className="min-w-0">
+                        <div className={SECTION_LABEL}>Overall opportunity</div>
+                        <div className={`mt-1 text-2xl font-bold ${ASSESSMENT_COLORS[result.overallAssessment].text}`}>
+                          {assessmentLabel(result.overallAssessment, true)}
+                        </div>
+                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{result.takeaway.headline}</p>
+                      </div>
                     </div>
-                    <div className="text-center sm:text-left flex-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">Overall Opportunity</div>
-                      <h2 className={`text-3xl font-black mb-1 ${ASSESSMENT_COLORS[result.overallAssessment].text}`}>
-                        {result.overallAssessment === "WORST_DEAL" ? "Worst Deal" : result.overallAssessment}
-                      </h2>
-                      <p className="text-muted-foreground text-sm">{result.takeaway.headline}</p>
-                    </div>
-                    <div className="text-center sm:text-right shrink-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-1">Estimated Profit</div>
-                      <div className={`text-3xl font-black ${result.profit >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                    <div className="shrink-0 border-t border-border pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0 sm:text-right">
+                      <div className={SECTION_LABEL}>Estimated profit</div>
+                      <div className={`mt-1 text-3xl font-bold ${result.profit >= 0 ? "text-brand-text" : "text-red-400"}`} style={NUMBER_FONT}>
                         {formatINR(result.profit)}
                       </div>
-                      <div className="flex items-center gap-2 mt-1 justify-center sm:justify-end">
-                        <AssessmentPill assessment={result.yieldAssessment} />
+                      <div className="mt-2 flex flex-wrap gap-1.5 sm:justify-end">
+                        <AssessmentPill
+                          assessment={result.yieldAssessment}
+                          label={assessmentLabel(result.yieldAssessment, result.benchmarkProvided)}
+                        />
                         <AssessmentPill assessment={result.financialAssessment} />
                       </div>
                     </div>
@@ -752,227 +918,202 @@ export default function CalculatorPage() {
                 </CardContent>
               </Card>
 
-              {/* ── GAUGES ────────────────────────────────────────────── */}
-              <div className="grid sm:grid-cols-2 gap-4">
-                <Card className="border-border bg-card">
-                  <CardContent className="p-5 flex flex-col items-center">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">Yield Performance</div>
-                    <Gauge
-                      value={result.yieldPercent}
-                      label={`${result.yieldPercent.toFixed(1)}%`}
-                      sublabel="YIELD"
-                      zones={[
-                        { threshold: 30, color: "#ef4444" },
-                        { threshold: 50, color: "#f97316" },
-                        { threshold: 65, color: "#eab308" },
-                        { threshold: 80, color: "#3b82f6" },
-                        { threshold: 92, color: "#22c55e" },
-                        { threshold: 100, color: "#10b981" },
-                      ]}
-                    />
-                    <div className="text-center mt-1">
-                      <div className="text-xs text-muted-foreground">
-                        {formatRatio(result.ratioX)} conversion
-                      </div>
-                      <div className="text-[11px] text-muted-foreground mt-1">
-                        {result.benchmarkProvided
-                          ? `Expected: ${result.expectedMinYield}%–${result.expectedMaxYield}%`
-                          : "Add expected range for yield rating"}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className="border-border bg-card">
-                  <CardContent className="p-5 flex flex-col items-center">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">Profitability</div>
-                    <Gauge
-                      value={Math.max(0, Math.min(100, result.profitMargin * 2.5))}
-                      label={formatINR(result.profit)}
-                      sublabel="PROFIT"
-                      zones={[
-                        { threshold: 20, color: "#ef4444" },
-                        { threshold: 40, color: "#f97316" },
-                        { threshold: 55, color: "#eab308" },
-                        { threshold: 70, color: "#3b82f6" },
-                        { threshold: 88, color: "#22c55e" },
-                        { threshold: 100, color: "#10b981" },
-                      ]}
-                    />
-                    <div className="text-center mt-1">
-                      <div className="text-xs text-muted-foreground">
-                        {result.profitMargin.toFixed(1)}% margin
-                      </div>
-                      <div className={`text-xs font-semibold mt-1 ${result.breakEvenGapPerKg >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                        {result.breakEvenGapPerKg >= 0 ? "+" : ""}{formatINR(result.breakEvenGapPerKg, 2)}/kg vs break-even
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+              {/* Level 2 — key metrics */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+                <MetricCard label="Conversion ratio" value={formatRatio(result.ratioX)} />
+                <MetricCard label="Yield" value={formatYieldPercent(result.yieldPercent)} tone="brand" />
+                <MetricCard label="Revenue" value={formatINR(result.revenue)} tone="brand" />
+                <MetricCard
+                  label="Profit / kg"
+                  value={formatINR(result.profitPerProcessedKg, 2)}
+                  tone={result.profitPerProcessedKg >= 0 ? "brand" : "danger"}
+                />
+                <MetricCard label="Total cost" value={formatINR(result.totalCost)} />
+                <MetricCard label="Effective cost / kg" value={formatINR(result.effectiveCostPerProcessedKg, 2)} />
+                <MetricCard label="Margin" value={`${result.profitMargin.toFixed(1)}%`} tone={result.profitMargin >= 0 ? "brand" : "danger"} />
+                <MetricCard label="Break-even" value={`${formatINR(result.breakEvenPrice, 2)}/kg`} />
               </div>
 
-              {/* ── CONVERSION RATIO + YIELD CARDS ────────────────────── */}
-              <div className="grid sm:grid-cols-2 gap-4">
+              {/* Level 2 — performance gauges */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Card className="border-border bg-card">
-                  <CardContent className="p-5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3">Conversion Ratio</div>
-                    <div className="text-4xl font-black text-foreground mb-2" style={{ fontFamily: "var(--font-mono)" }}>
-                      {formatRatio(result.ratioX)}
+                  <CardContent className="flex flex-col items-center p-5">
+                    <div className={SECTION_LABEL}>Yield performance</div>
+                    <div className="my-3 w-full">
+                      <Gauge
+                        value={result.yieldPercent}
+                        label={`${result.yieldPercent.toFixed(1)}%`}
+                        sublabel="YIELD"
+                        thresholds={GAUGE_THRESHOLDS_YIELD}
+                      />
                     </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      You needed approximately <span className="text-foreground font-semibold">{result.ratioX.toFixed(1)} kg</span> of raw material to produce <span className="text-foreground font-semibold">1 kg</span> of processed spice.
+                    <p className="text-center text-xs text-muted-foreground">
+                      {formatRatio(result.ratioX)} conversion
+                    </p>
+                    <p className="mt-1 text-center text-[11px] text-muted-foreground">
+                      {result.benchmarkProvided
+                        ? `Expected ${result.expectedMinYield}%–${result.expectedMaxYield}%`
+                        : "Add an expected range for a yield rating"}
                     </p>
                   </CardContent>
                 </Card>
 
                 <Card className="border-border bg-card">
-                  <CardContent className="p-5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3">Yield</div>
-                    <div className="text-4xl font-black text-foreground mb-2" style={{ fontFamily: "var(--font-mono)" }}>
-                      {formatYieldPercent(result.yieldPercent)}
+                  <CardContent className="flex flex-col items-center p-5">
+                    <div className={SECTION_LABEL}>Profitability</div>
+                    <div className="my-3 w-full">
+                      <Gauge
+                        value={Math.max(0, Math.min(100, result.profitMargin * 2.5))}
+                        label={formatINR(result.profit)}
+                        sublabel="PROFIT"
+                        thresholds={GAUGE_THRESHOLDS_MARGIN}
+                      />
                     </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      From every <span className="text-foreground font-semibold">100 kg</span> of raw material, approximately <span className="text-foreground font-semibold">{result.yieldPercent.toFixed(1)} kg</span> became processed output.
+                    <p className="text-center text-xs text-muted-foreground">{result.profitMargin.toFixed(1)}% margin</p>
+                    <p className={`mt-1 text-center text-xs font-semibold ${result.breakEvenGapPerKg >= 0 ? "text-brand-text" : "text-red-400"}`}>
+                      {result.breakEvenGapPerKg >= 0 ? "+" : ""}{formatINR(result.breakEvenGapPerKg, 2)}/kg vs break-even
                     </p>
-                    {result.benchmarkProvided && (
-                      <div className="mt-3 pt-3 border-t border-border">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-muted-foreground">Expected range</span>
-                          <span className="text-foreground font-semibold">{result.expectedMinYield}%–{result.expectedMaxYield}%</span>
-                        </div>
-                        <div className="flex justify-between text-[11px] mt-1">
-                          <span className="text-muted-foreground">Position</span>
-                          <span className={`font-semibold ${ASSESSMENT_COLORS[result.yieldAssessment].text}`}>
-                            {result.deviationFromBenchmark !== null && result.deviationFromBenchmark >= 0 ? "+" : ""}{result.deviationFromBenchmark?.toFixed(1)}% from midpoint
-                          </span>
-                        </div>
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
               </div>
 
-              {/* ── KPI GRID ──────────────────────────────────────────── */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { label: "Total Cost", value: formatINR(result.totalCost), color: "text-foreground" },
-                  { label: "Revenue", value: formatINR(result.revenue), color: "text-emerald-400" },
-                  { label: "Effective Cost/kg", value: formatINR(result.effectiveCostPerProcessedKg, 2), color: "text-foreground" },
-                  { label: "Profit/kg", value: formatINR(result.profitPerProcessedKg, 2), color: result.profitPerProcessedKg >= 0 ? "text-emerald-400" : "text-red-400" },
-                ].map((kpi) => (
-                  <Card key={kpi.label} className="border-border bg-card">
-                    <CardContent className="p-4">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">{kpi.label}</div>
-                      <div className={`text-lg font-black ${kpi.color}`} style={{ fontFamily: "var(--font-mono)" }}>
-                        {kpi.value}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-
-              {/* ── YIELD SPECTRUM ────────────────────────────────────── */}
-              {result.benchmarkProvided && (
+              {/* Level 3 — analysis summary */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <Card className="border-border bg-card">
                   <CardContent className="p-5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3">Yield Spectrum</div>
-                    <YieldSpectrum
-                      yieldPercent={result.yieldPercent}
-                      expectedMin={result.expectedMinYield}
-                      expectedMax={result.expectedMaxYield}
-                    />
+                    <div className="flex items-center gap-2">
+                      <Target className="size-4 text-brand-text" aria-hidden="true" />
+                      <h3 className={SECTION_LABEL}>What this means</h3>
+                    </div>
+                    <div className="mt-3 space-y-2 text-xs leading-relaxed text-muted-foreground">
+                      <p>{result.takeaway.yieldLine}</p>
+                      <p>{result.takeaway.financeLine}</p>
+                      <p className="text-foreground">{result.takeaway.watchLine}</p>
+                      <p className="text-brand-text">{result.takeaway.opportunityLine}</p>
+                    </div>
                   </CardContent>
                 </Card>
-              )}
 
-              {/* ── COST WATERFALL ────────────────────────────────────── */}
+                <Card className="border-border bg-card">
+                  <CardContent className="p-5">
+                    <div className="flex items-center gap-2">
+                      <Lightbulb className="size-4 text-amber-400" aria-hidden="true" />
+                      <h3 className={SECTION_LABEL}>Biggest opportunity</h3>
+                    </div>
+                    <p className="mt-3 text-sm leading-relaxed text-foreground">{result.opportunity.text}</p>
+                    {result.opportunity.gain > 0 ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Estimated effect: about{" "}
+                        <span className="font-bold text-foreground">{formatINR(result.opportunity.gain)}</span> on profit
+                      </p>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Level 4 — supporting detail */}
               <Card className="border-border bg-card">
                 <CardContent className="p-5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-4">Cost & Revenue Breakdown</div>
-                  <BarComparison
-                    items={[
-                      ...result.costBreakdown.map((c) => ({ label: c.label, value: c.amount, color: "#f97316" })),
-                      { label: "Revenue", value: result.revenue, color: "#22c55e" },
-                      { label: "Profit", value: result.profit, color: result.profit >= 0 ? "#3b82f6" : "#ef4444" },
-                    ]}
-                  />
+                  <h3 className={SECTION_LABEL}>Cost &amp; revenue breakdown</h3>
+                  <div className="mt-4">
+                    <BarComparison
+                      items={[
+                        ...result.costBreakdown.map((cost) => ({ label: cost.label, value: cost.amount, color: "var(--orange-500, #f97316)" })),
+                        { label: "Revenue", value: result.revenue, color: "var(--brand-500)" },
+                        { label: "Profit", value: result.profit, color: result.profit >= 0 ? "var(--brand-300)" : "var(--red-500, #ef4444)" },
+                      ]}
+                    />
+                  </div>
                 </CardContent>
               </Card>
 
-              {/* ── BREAK-EVEN ────────────────────────────────────────── */}
-              <Card className={`border ${result.breakEvenGapPerKg < 0 ? "border-emerald-500/30" : "border-border"} bg-card`}>
+              <Card className={`border bg-card ${result.breakEvenGapPerKg < 0 ? "border-destructive/40" : "border-border"}`}>
                 <CardContent className="p-5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-4">Break-even Analysis</div>
-                  <div className="grid sm:grid-cols-3 gap-4 mb-4">
+                  <h3 className={SECTION_LABEL}>Break-even analysis</h3>
+                  <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div>
-                      <div className="text-[10px] text-muted-foreground mb-0.5">Break-even Price</div>
-                      <div className="text-xl font-black text-yellow-400" style={{ fontFamily: "var(--font-mono)" }}>
+                      <div className="text-[11px] text-muted-foreground">Break-even price</div>
+                      <div className="mt-0.5 text-lg font-bold text-amber-400" style={NUMBER_FONT}>
                         {formatINR(result.breakEvenPrice, 2)}/kg
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-muted-foreground mb-0.5">Current Selling Price</div>
-                      <div className="text-xl font-black text-emerald-400" style={{ fontFamily: "var(--font-mono)" }}>
+                      <div className="text-[11px] text-muted-foreground">Selling price</div>
+                      <div className="mt-0.5 text-lg font-bold text-brand-text" style={NUMBER_FONT}>
                         {formatINR(input.sellingPricePerKg, 2)}/kg
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-muted-foreground mb-0.5">Margin Above Break-even</div>
-                      <div className={`text-xl font-black ${result.breakEvenGapPerKg >= 0 ? "text-emerald-400" : "text-red-400"}`} style={{ fontFamily: "var(--font-mono)" }}>
+                      <div className="text-[11px] text-muted-foreground">Margin above break-even</div>
+                      <div className={`mt-0.5 text-lg font-bold ${result.breakEvenGapPerKg >= 0 ? "text-brand-text" : "text-red-400"}`} style={NUMBER_FONT}>
                         {result.breakEvenGapPerKg >= 0 ? "+" : ""}{formatINR(result.breakEvenGapPerKg, 2)}/kg
                       </div>
                     </div>
                   </div>
-                  <BreakEvenLine
-                    breakEvenPrice={result.breakEvenPrice}
-                    sellingPrice={input.sellingPricePerKg}
-                  />
-                  {result.breakEvenGapPerKg < 0 && (
-                    <div className="mt-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-                        <p className="text-xs text-emerald-400">
-                          Current selling price is below break-even. This batch currently appears unprofitable based on the entered values.
-                        </p>
-                      </div>
+                  <div className="mt-5">
+                    <BreakEvenLine breakEvenPrice={result.breakEvenPrice} sellingPrice={input.sellingPricePerKg} />
+                  </div>
+                  {result.breakEvenGapPerKg < 0 ? (
+                    <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3">
+                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+                      <p className="text-xs leading-relaxed text-destructive">
+                        Selling price is below break-even. This batch is currently unprofitable at the values entered.
+                      </p>
                     </div>
-                  )}
+                  ) : null}
                 </CardContent>
               </Card>
 
-              {/* ── SCENARIOS ──────────────────────────────────────────── */}
+              {result.benchmarkProvided ? (
+                <Card className="border-border bg-card">
+                  <CardContent className="p-5">
+                    <h3 className={SECTION_LABEL}>Yield spectrum</h3>
+                    <div className="mt-4">
+                      <YieldSpectrum
+                        yieldPercent={result.yieldPercent}
+                        expectedMin={result.expectedMinYield}
+                        expectedMax={result.expectedMaxYield}
+                      />
+                    </div>
+                    {result.deviationFromBenchmark !== null ? (
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        Position:{" "}
+                        <span className={`font-semibold ${ASSESSMENT_COLORS[result.yieldAssessment].text}`}>
+                          {result.deviationFromBenchmark >= 0 ? "+" : ""}{result.deviationFromBenchmark.toFixed(1)}% from midpoint
+                        </span>
+                      </p>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              ) : null}
+
               <Card className="border-border bg-card">
                 <CardContent className="p-5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-4">Sensitivity Analysis</div>
-                  <div className="overflow-x-auto -mx-5 px-5">
-                    <table className="w-full text-xs">
+                  <h3 className={SECTION_LABEL}>Sensitivity analysis</h3>
+                  <div className="mt-4 -mx-1 overflow-x-auto px-1">
+                    <table className="w-full min-w-[420px] text-xs">
+                      <caption className="sr-only">Profit under varying yield and selling price scenarios</caption>
                       <thead>
                         <tr className="border-b border-border">
-                          <th className="text-left py-2 pr-3 text-muted-foreground font-semibold">Scenario</th>
-                          <th className="text-right py-2 px-3 text-muted-foreground font-semibold">Yield</th>
-                          <th className="text-right py-2 px-3 text-muted-foreground font-semibold">Price</th>
-                          <th className="text-right py-2 px-3 text-muted-foreground font-semibold">Revenue</th>
-                          <th className="text-right py-2 pl-3 text-muted-foreground font-semibold">Profit</th>
+                          <th scope="col" className="py-2 pr-3 text-left font-semibold text-muted-foreground">Scenario</th>
+                          <th scope="col" className="px-3 py-2 text-right font-semibold text-muted-foreground">Yield</th>
+                          <th scope="col" className="px-3 py-2 text-right font-semibold text-muted-foreground">Price</th>
+                          <th scope="col" className="px-3 py-2 text-right font-semibold text-muted-foreground">Revenue</th>
+                          <th scope="col" className="py-2 pl-3 text-right font-semibold text-muted-foreground">Profit</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {result.scenarios.map((s, i) => (
+                        {result.scenarios.map((scenario, index) => (
                           <tr
-                            key={s.label}
-                            className={`border-b border-border/50 ${i === 0 ? "bg-emerald-500/5 font-semibold" : "hover:bg-muted/20"}`}
+                            key={scenario.label}
+                            className={`border-b border-border/50 ${index === 0 ? "bg-brand-500/5 font-semibold" : "hover:bg-muted/20"}`}
                           >
-                            <td className="py-2.5 pr-3 text-foreground">{s.label}</td>
-                            <td className="py-2.5 px-3 text-right text-muted-foreground" style={{ fontFamily: "var(--font-mono)" }}>
-                              {s.yieldPercent.toFixed(1)}%
-                            </td>
-                            <td className="py-2.5 px-3 text-right text-muted-foreground" style={{ fontFamily: "var(--font-mono)" }}>
-                              {formatINR(s.sellingPricePerKg, 2)}
-                            </td>
-                            <td className="py-2.5 px-3 text-right text-muted-foreground" style={{ fontFamily: "var(--font-mono)" }}>
-                              {formatINR(s.revenue)}
-                            </td>
-                            <td className={`py-2.5 pl-3 text-right font-bold ${s.profit >= 0 ? "text-emerald-400" : "text-red-400"}`} style={{ fontFamily: "var(--font-mono)" }}>
-                              {formatINR(s.profit)}
+                            <th scope="row" className="py-2.5 pr-3 text-left font-medium text-foreground">{scenario.label}</th>
+                            <td className="px-3 py-2.5 text-right text-muted-foreground" style={NUMBER_FONT}>{scenario.yieldPercent.toFixed(1)}%</td>
+                            <td className="px-3 py-2.5 text-right text-muted-foreground" style={NUMBER_FONT}>{formatINR(scenario.sellingPricePerKg, 2)}</td>
+                            <td className="px-3 py-2.5 text-right text-muted-foreground" style={NUMBER_FONT}>{formatINR(scenario.revenue)}</td>
+                            <td className={`py-2.5 pl-3 text-right font-bold ${scenario.profit >= 0 ? "text-brand-text" : "text-red-400"}`} style={NUMBER_FONT}>
+                              {formatINR(scenario.profit)}
                             </td>
                           </tr>
                         ))}
@@ -981,43 +1122,9 @@ export default function CalculatorPage() {
                   </div>
                 </CardContent>
               </Card>
-
-              {/* ── OPPORTUNITY + TAKEAWAY ────────────────────────────── */}
-              <div className="grid sm:grid-cols-2 gap-4">
-                <Card className="border-border bg-card">
-                  <CardContent className="p-5">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Lightbulb className="w-4 h-4 text-amber-400" />
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Biggest Opportunity</div>
-                    </div>
-                    <p className="text-sm text-foreground leading-relaxed">{result.opportunity.text}</p>
-                    {result.opportunity.gain > 0 && (
-                      <div className="mt-2 text-xs text-muted-foreground">
-                        Estimated effect: about <span className="text-foreground font-bold">{formatINR(result.opportunity.gain)}</span> on profit
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card className="border-border bg-card">
-                  <CardContent className="p-5">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Target className="w-4 h-4 text-emerald-400" />
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">What This Means</div>
-                    </div>
-                    <div className="space-y-2 text-xs text-muted-foreground leading-relaxed">
-                      <p>{result.takeaway.yieldLine}</p>
-                      <p>{result.takeaway.financeLine}</p>
-                      <p className="text-foreground">{result.takeaway.watchLine}</p>
-                      <p className="text-emerald-400">{result.takeaway.opportunityLine}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
             </>
           )}
-        </div>
-        )}
+        </section>
       </div>
     </div>
   );

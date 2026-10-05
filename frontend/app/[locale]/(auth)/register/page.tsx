@@ -1,8 +1,8 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useState, FormEvent, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ function Countdown({ seconds }: { seconds: number }) {
 export default function RegisterPage() {
   const t = useTranslations("auth");
   const { login, register } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const locale = useLocale();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

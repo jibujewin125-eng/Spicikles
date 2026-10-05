@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useGeolocation } from "@/lib/useGeolocation";
 import { sanitize } from "@/lib/sanitize";
 import { safeDateFormat } from "@/lib/utils";
@@ -30,7 +31,7 @@ interface TraderDetail {
 
 export default function TraderProfilePage() {
   const { id } = useParams();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const geo = useGeolocation();
   const [trader, setTrader] = useState<TraderDetail | null>(null);
   const [loading, setLoading] = useState(true);

@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
@@ -7,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models import Trader, TraderBid, User, LiveRate
+from app.services.bid_identity import bid_lookup_clause
 
 router = APIRouter(prefix="/marketplace", tags=["marketplace"])
 
@@ -18,7 +18,7 @@ async def get_marketplace_listings(
 ):
     query = (
         select(
-            TraderBid.id,
+            TraderBid.public_id,
             TraderBid.commodity,
             TraderBid.bid_price_per_kg,
             TraderBid.image_url,
@@ -41,7 +41,7 @@ async def get_marketplace_listings(
     listings = []
     for row in rows:
         listings.append({
-            "id": str(row.id),
+            "id": row.public_id,
             "name": row.commodity.replace("_", " ").title(),
             "category": row.commodity,
             "store_name": row.store_name,
@@ -78,14 +78,11 @@ async def get_marketplace_product(
     product_id: str,
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        product_uuid = uuid.UUID(product_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid product ID format", "code": "INVALID_UUID"})
+    lookup = bid_lookup_clause(product_id)
 
     result = await db.execute(
         select(
-            TraderBid.id,
+            TraderBid.public_id,
             TraderBid.commodity,
             TraderBid.bid_price_per_kg,
             TraderBid.image_url,
@@ -99,7 +96,7 @@ async def get_marketplace_product(
         )
         .join(Trader, TraderBid.trader_id == Trader.id)
         .where(
-            TraderBid.id == product_uuid,
+            lookup,
             (TraderBid.active_until.is_(None) | (TraderBid.active_until > datetime.now(timezone.utc)))
         )
     )
@@ -134,7 +131,7 @@ async def get_marketplace_product(
     market_rates = _market_rate_for_commodity(row.commodity, live_rate)
 
     return {
-        "id": str(row.id),
+        "id": row.public_id,
         "name": row.commodity.replace("_", " ").title(),
         "category": row.commodity,
         "store_name": row.store_name,

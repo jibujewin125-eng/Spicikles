@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useAuth } from "@/lib/auth";
 import dynamic from "next/dynamic";
 
@@ -18,7 +18,7 @@ const TraderFarmerMapView = dynamic(() => import("@/components/map/TraderFarmerM
 
 export default function FindFarmersPage() {
   const { user, loading } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
 
   useEffect(() => {
     if (loading) return;

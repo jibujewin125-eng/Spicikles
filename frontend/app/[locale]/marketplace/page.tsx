@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { Search, MapPin, Heart, SlidersHorizontal, Star } from "lucide-react";
 import { sanitize, sanitizeUrl } from "@/lib/sanitize";

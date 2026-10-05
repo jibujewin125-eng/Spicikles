@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 
 export const metadata: Metadata = {
   title: "Trader Terms of Service | Spicikles",
@@ -139,7 +140,7 @@ export default function TraderTermsPage() {
             You may deactivate or permanently delete your account at any time
             through your account settings or by contacting us. Deactivation
             hides your profile; deletion removes your data in accordance with
-            our <a href="/legal/privacy">Privacy Policy</a>.
+            our <Link href="/legal/privacy">Privacy Policy</Link>.
           </p>
           <p>
             Spicikles reserves the right to suspend or terminate accounts that

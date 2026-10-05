@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
+import { useParams } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useLocale } from "next-intl";
 import { toast } from "sonner";
 import { ArrowLeft, Heart, Share2, Star, MapPin, Truck, MessageCircle, BadgeCheck, Send } from "lucide-react";
@@ -11,7 +12,7 @@ import { checkBidConversation } from "@/lib/chat";
 
 export default function ProductDetailPage() {
   const params = useParams();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const locale = useLocale();
   const id = params?.id as string || "";
   const [product, setProduct] = useState<any>(null);

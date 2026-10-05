@@ -336,7 +336,7 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
             onClick={handleSend}
             disabled={!inputValue.trim() || sending}
             className={cn(
-              "w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:bg-primary/90 transition-all active:scale-95 shrink-0",
+              "w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:bg-brand-700 transition-all active:scale-95 shrink-0",
               sendPulse
             )}
           >

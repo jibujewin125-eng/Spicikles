@@ -13,7 +13,7 @@ interface ProfileHeaderProps {
 
 export function ProfileHeader({ name, email, role, avatar_url, created_at }: ProfileHeaderProps) {
   const roleConfig: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
-    farmer: { icon: <Sprout className="w-3.5 h-3.5" />, color: "text-emerald-400", label: "Farmer" },
+    farmer: { icon: <Sprout className="w-3.5 h-3.5" />, color: "text-brand-text", label: "Farmer" },
     trader: { icon: <TrendingUp className="w-3.5 h-3.5" />, color: "text-amber-400", label: "Trader" },
     admin: { icon: <Shield className="w-3.5 h-3.5" />, color: "text-blue-400", label: "Admin" },
   };

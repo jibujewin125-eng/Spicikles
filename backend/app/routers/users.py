@@ -149,7 +149,7 @@ async def get_transactions(
         rows = result.all()
         return [
             {
-                "id": str(bid.id),
+                "id": bid.public_id,
                 "commodity": bid.commodity,
                 "bid_price_per_kg": float(bid.bid_price_per_kg),
                 "active_until": bid.active_until.isoformat(),

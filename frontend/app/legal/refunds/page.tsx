@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 
 export const metadata: Metadata = {
   title: "Cancellation, Refund & Transaction Dispute Policy | Spicikles",
@@ -112,7 +113,7 @@ export default function RefundsPage() {
             participate in marketplace activity during the restriction period.
             For information on account enforcement and the appeals process, see
             our{" "}
-            <a href="/legal/suspension">Suspension &amp; Appeals</a> policy.
+            <Link href="/legal/suspension">Suspension &amp; Appeals</Link> policy.
           </p>
           <p>
             If you believe your account has been compromised, contact us
@@ -135,7 +136,7 @@ export default function RefundsPage() {
             . While Spicikles cannot guarantee a specific resolution, we may
             investigate and take appropriate enforcement action against
             accounts that violate our{" "}
-            <a href="/legal/marketplace-standards">Community &amp; Marketplace Standards</a>
+            <Link href="/legal/marketplace-standards">Community &amp; Marketplace Standards</Link>
             .
           </p>
         </section>

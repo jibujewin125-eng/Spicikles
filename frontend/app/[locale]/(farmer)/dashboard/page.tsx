@@ -7,10 +7,10 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/emptystate";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { useEffect, useState, lazy, Suspense, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { TrendingUp, TrendingDown, Leaf, ArrowRight, Calculator, Clock, Sprout, MessageSquare } from "lucide-react";
 import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
 
@@ -34,7 +34,7 @@ interface ActivityItem {
 
 export default function DashboardPage() {
   const { user, loading } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const locale = useLocale();
   const geo = useGeolocation();
   const [rates, setRates] = useState<Record<string, any>>({});
@@ -167,9 +167,9 @@ export default function DashboardPage() {
                       <span className="text-[10px] text-amber-500/70">/kg</span>
                     </div>
                     <div className="flex items-baseline gap-1">
-                      <span className="text-[10px] font-bold text-emerald-500">Save</span>
-                      <span className="text-sm font-semibold text-emerald-500">₹{price?.toFixed(0)}</span>
-                      <span className="text-[10px] text-emerald-500/70">/kg</span>
+                      <span className="text-[10px] font-bold text-brand-text">Save</span>
+                      <span className="text-sm font-semibold text-brand-text">₹{price?.toFixed(0)}</span>
+                      <span className="text-[10px] text-brand-text/70">/kg</span>
                     </div>
                   </div>
                 ) : (

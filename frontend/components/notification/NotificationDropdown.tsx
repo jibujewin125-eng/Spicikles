@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { useNotifications } from "@/lib/NotificationContext";
 import { NotificationItem } from "./NotificationItem";
@@ -19,7 +19,7 @@ export function NotificationDropdown({ open, onClose, locale }: NotificationDrop
   const { notifications, unreadCount, loading, hasMore, markAsRead, markAllAsRead, fetchOlder } = useNotifications();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
+  const router = useNavigationRouter();
 
   // Close on click outside
   useEffect(() => {

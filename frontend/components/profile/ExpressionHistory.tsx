@@ -31,7 +31,7 @@ const commodityLabels: Record<string, string> = {
 const statusColors: Record<string, string> = {
   pending: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   contacted: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  transacted: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  transacted: "bg-brand-500/10 text-brand-text border-brand-500/20",
   declined: "bg-destructive/10 text-destructive border-destructive/20",
 };
 

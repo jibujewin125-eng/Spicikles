@@ -16,9 +16,9 @@ interface RecentActivityFeedProps {
 const roleConfig = {
   farmer: {
     label: "Farmer",
-    color: "text-[#22c55e]",
-    bg: "bg-[#22c55e]/10",
-    border: "border-[#22c55e]/20",
+    color: "text-brand-text",
+    bg: "bg-success/10",
+    border: "border-success/20",
     initials: "F",
   },
   trader: {

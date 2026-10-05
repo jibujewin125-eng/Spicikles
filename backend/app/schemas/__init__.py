@@ -280,6 +280,7 @@ class TraderBidUpdate(BaseModel):
 
 class TraderBidResponse(BaseModel):
     id: str
+    public_id: str
     trader_id: str
     commodity: str
     bid_price_per_kg: float

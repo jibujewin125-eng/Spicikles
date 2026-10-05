@@ -132,7 +132,7 @@ export function OperationalCenter({ traders, loading = false, onVerified, classN
               placeholder="Search by store name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-8 w-full text-xs rounded-md bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[#22c55e]"
+              className="pl-8 h-8 w-full text-xs rounded-md bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-success"
               aria-label="Search traders by store name"
             />
           </div>
@@ -143,7 +143,7 @@ export function OperationalCenter({ traders, loading = false, onVerified, classN
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as VerificationFilter)}
-                className="h-8 pl-3 pr-7 text-xs rounded-md border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-primary)] appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#22c55e]"
+                className="h-8 pl-3 pr-7 text-xs rounded-md border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-primary)] appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-success"
                 aria-label="Filter by verification status"
               >
                 <option value="all">All Status</option>
@@ -158,7 +158,7 @@ export function OperationalCenter({ traders, loading = false, onVerified, classN
               <select
                 value={zoneFilter}
                 onChange={(e) => setZoneFilter(e.target.value)}
-                className="h-8 pl-3 pr-7 text-xs rounded-md border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-primary)] appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#22c55e]"
+                className="h-8 pl-3 pr-7 text-xs rounded-md border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-primary)] appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-success"
                 aria-label="Filter by zone"
               >
                 <option value="all">All Zones</option>
@@ -174,7 +174,7 @@ export function OperationalCenter({ traders, loading = false, onVerified, classN
               <Button
                 size="sm"
                 onClick={handleBulkVerify}
-                className="h-8 text-xs bg-[#22c55e] hover:bg-[#22c55e]/90 text-white"
+                className="h-8 text-xs bg-success hover:bg-success/90 text-white"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 Verify ({selectedIds.size})
@@ -231,9 +231,9 @@ function TraderRow({ trader, isVerifying, isVerified, isSelected, onVerify, onTo
       className={cn(
         "flex items-center gap-3 p-3 rounded-lg border transition-all duration-200",
         isSelected
-          ? "border-[#22c55e]/30 bg-[#22c55e]/5"
+          ? "border-success/30 bg-success/5"
           : "border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]",
-        isVerified && "border-[#22c55e]/40 bg-[#22c55e]/10"
+        isVerified && "border-success/40 bg-success/10"
       )}
       role="listitem"
     >
@@ -243,8 +243,8 @@ function TraderRow({ trader, isVerifying, isVerified, isSelected, onVerify, onTo
         className={cn(
           "w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors",
           isSelected
-            ? "bg-[#22c55e] border-[#22c55e]"
-            : "border-[var(--border-color)] bg-transparent hover:border-[#22c55e]"
+            ? "bg-success border-success"
+            : "border-[var(--border-color)] bg-transparent hover:border-success"
         )}
         aria-label={`Select ${displayName}`}
         aria-pressed={isSelected}
@@ -259,7 +259,7 @@ function TraderRow({ trader, isVerifying, isVerified, isSelected, onVerify, onTo
             {displayName}
           </span>
           {trader.verified ? (
-            <Badge className="text-[10px] bg-[#22c55e]/10 text-[#22c55e] border-[#22c55e]/20 shrink-0">
+            <Badge className="text-[10px] bg-success/10 text-brand-text border-success/20 shrink-0">
               Verified
             </Badge>
           ) : (
@@ -292,8 +292,8 @@ function TraderRow({ trader, isVerifying, isVerified, isSelected, onVerify, onTo
           className={cn(
             "h-7 text-xs shrink-0",
             isVerified
-              ? "text-[#22c55e] bg-[#22c55e]/10"
-              : "text-[#22c55e] hover:bg-[#22c55e]/10"
+              ? "text-brand-text bg-success/10"
+              : "text-brand-text hover:bg-success/10"
           )}
           aria-label={`Verify ${displayName}`}
         >

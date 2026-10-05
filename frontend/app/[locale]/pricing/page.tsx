@@ -1,5 +1,5 @@
 import { getTranslations, getLocale } from "next-intl/server";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Check, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 
@@ -45,7 +45,7 @@ export default async function PricingPage() {
           <ul className="space-y-3 mb-8 max-w-sm mx-auto">
             {FEATURES.map((f, j) => (
               <li key={j} className="flex items-start gap-3 text-sm text-muted-foreground">
-                <Check className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
+                <Check className="w-4 h-4 text-brand-text flex-shrink-0 mt-0.5" />
                 {f}
               </li>
             ))}

@@ -14,7 +14,7 @@ export function StoreInfo({ store_name, verified, address, zone }: StoreInfoProp
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Store Information</h2>
         {verified ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-text">
             <ShieldCheck className="w-4 h-4" /> Verified
           </span>
         ) : (

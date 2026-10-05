@@ -2,7 +2,7 @@
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ interface Bid {
 
 export default function TraderBidsPage() {
   const { user, loading } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const locale = useLocale();
   const [bids, setBids] = useState<Bid[]>([]);
   const [expressionsByBid, setExpressionsByBid] = useState<Record<string, Expression[]>>({});

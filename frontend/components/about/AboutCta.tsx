@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowUpRight, Mail } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
@@ -26,7 +26,7 @@ export function AboutCta() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               href={`/${locale}/register`}
-              className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-primary text-primary-foreground font-bold rounded-xl hover:shadow-xl hover:shadow-primary/30 transition-all"
+              className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-primary text-primary-foreground font-bold rounded-xl hover:bg-brand-700 shadow-sm transition-colors"
             >
               {t("cta.button")}
               <ArrowUpRight className="w-4 h-4" />

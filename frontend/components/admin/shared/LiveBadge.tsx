@@ -12,7 +12,7 @@ export function LiveBadge({ label = "Live Market", className }: LiveBadgeProps) 
     <div
       className={cn(
         "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium",
-        "bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20",
+        "bg-success/10 text-brand-text border border-success/20",
         className
       )}
       role="status"
@@ -20,8 +20,8 @@ export function LiveBadge({ label = "Live Market", className }: LiveBadgeProps) 
       aria-label="Live market data is active"
     >
       <span className="relative flex h-2 w-2">
-        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#22c55e] opacity-75" />
-        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#22c55e]" />
+        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75" />
+        <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
       </span>
       {label}
     </div>

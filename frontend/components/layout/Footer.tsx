@@ -1,5 +1,5 @@
 'use client';
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { Mail, Phone, MapPin, Globe, ExternalLink, Share2, Hash } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";

@@ -16,6 +16,7 @@ from app.schemas import (
 )
 # PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
 from app.services.geo_service import find_nearby_traders, calculate_distance
+from app.services.bid_identity import require_bid
 from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/traders", tags=["traders"])
@@ -196,7 +197,7 @@ async def get_trader_detail(
         longitude=lng,
         current_bids=[
             {
-                "bid_id": str(b.id),
+                "bid_id": b.public_id,
                 "commodity": b.commodity,
                 "bid_price_per_kg": float(b.bid_price_per_kg),
                 "active_until": b.active_until.isoformat() if b.active_until else None,
@@ -245,15 +246,7 @@ async def upload_bid_photo(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
-    try:
-        bid_uuid = uuid.UUID(bid_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bid ID", "code": "INVALID_ID"})
-
-    result = await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
-    bid = result.scalar_one_or_none()
-    if not bid:
-        raise HTTPException(status_code=404, detail={"detail": "Bid not found", "code": "BID_NOT_FOUND"})
+    bid = await require_bid(bid_id, db)
 
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader.scalar_one_or_none()
@@ -271,7 +264,9 @@ async def upload_bid_photo(
 
     ext_map = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
     ext = ext_map.get(file.content_type, "jpg")
-    filename = f"bid_{bid_id}_{uuid.uuid4().hex[:8]}.{ext}"
+    # The public reference, never the internal UUID: this filename is served
+    # as a public static asset and ends up in logs, caches and Referer headers.
+    filename = f"bid_{bid.public_id}_{uuid.uuid4().hex[:8]}.{ext}"
     upload_path = os.path.join(settings.upload_dir, "bids", filename)
     os.makedirs(os.path.dirname(upload_path), exist_ok=True)
 
@@ -291,15 +286,7 @@ async def update_bid(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
-    try:
-        bid_uuid = uuid.UUID(bid_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bid ID", "code": "INVALID_ID"})
-
-    result = await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
-    bid = result.scalar_one_or_none()
-    if not bid:
-        raise HTTPException(status_code=404, detail={"detail": "Bid not found", "code": "BID_NOT_FOUND"})
+    bid = await require_bid(bid_id, db)
 
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader.scalar_one_or_none()
@@ -324,15 +311,7 @@ async def delete_bid(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
-    try:
-        bid_uuid = uuid.UUID(bid_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bid ID", "code": "INVALID_ID"})
-
-    result = await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
-    bid = result.scalar_one_or_none()
-    if not bid:
-        raise HTTPException(status_code=404, detail={"detail": "Bid not found", "code": "BID_NOT_FOUND"})
+    bid = await require_bid(bid_id, db)
 
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader.scalar_one_or_none()
@@ -419,7 +398,7 @@ async def update_bid_status(
                 type="trader_contacted",
                 title="Trader Reached Out",
                 body=f"{trader_name} has contacted you about your {bid.commodity} expression",
-                metadata={"bid_id": str(bid.id), "expression_id": expression_id, "commodity": bid.commodity},
+                metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
             )
 
         elif status == "declined" and farmer_user:
@@ -428,7 +407,7 @@ async def update_bid_status(
                 type="bid_declined",
                 title="Expression Declined",
                 body=f"{trader_name} declined your expression for {bid.commodity}",
-                metadata={"bid_id": str(bid.id), "expression_id": expression_id, "commodity": bid.commodity},
+                metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
             )
 
         elif status == "transacted":
@@ -438,7 +417,7 @@ async def update_bid_status(
                     type="bid_completed",
                     title="Deal Completed!",
                     body=f"Your {bid.commodity} deal with {trader_name} was completed successfully!",
-                    metadata={"bid_id": str(bid.id), "expression_id": expression_id, "commodity": bid.commodity},
+                    metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
                 )
             if trader_user:
                 await notification_svc.create_and_notify(
@@ -446,7 +425,7 @@ async def update_bid_status(
                     type="bid_completed",
                     title="Deal Completed!",
                     body=f"Your {bid.commodity} deal with {farmer_name} was completed successfully!",
-                    metadata={"bid_id": str(bid.id), "expression_id": expression_id, "commodity": bid.commodity},
+                    metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
                 )
     except Exception:
         pass  # Don't fail the status update if notification fails
@@ -478,15 +457,7 @@ async def express_interest(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("farmer")),
 ):
-    try:
-        bid_uuid = uuid.UUID(body.trader_bid_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bid ID", "code": "INVALID_ID"})
-
-    bid_result = await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
-    bid = bid_result.scalar_one_or_none()
-    if not bid:
-        raise HTTPException(status_code=404, detail={"detail": "Trader bid not found", "code": "BID_NOT_FOUND"})
+    bid = await require_bid(body.trader_bid_id, db)
 
     if bid.active_until and bid.active_until < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail={"detail": "This bid has expired", "code": "BID_EXPIRED"})
@@ -532,7 +503,7 @@ async def express_interest(
                     title="New Interest in Your Bid",
                     body=f"{farmer_name} is interested in your {bid.commodity} bid at ₹{float(bid.bid_price_per_kg)}/kg",
                     metadata={
-                        "bid_id": str(bid.id),
+                        "bid_id": bid.public_id,
                         "commodity": bid.commodity,
                         "expression_id": str(expression.id),
                         "farmer_name": farmer_name,

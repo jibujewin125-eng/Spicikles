@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { MessageSquare, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { fetchConversations } from "@/lib/chat";
@@ -27,7 +28,7 @@ function commodityLabel(commodity: string): string {
 
 export function ChatInbox() {
   const { user } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const pathname = usePathname();
   const locale = pathname.split("/")[1] || "en";
   const [conversations, setConversations] = useState<ConversationData[]>([]);
@@ -108,7 +109,7 @@ export function ChatInbox() {
         </p>
         <button
           onClick={() => router.push(`/${locale}/marketplace`)}
-          className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-primary/90 transition-all"
+          className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-brand-700 transition-all"
         >
           Browse Marketplace
         </button>

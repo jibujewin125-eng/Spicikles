@@ -11,9 +11,9 @@ interface StatusIndicatorProps {
 
 const statusColors = {
   healthy: {
-    dot: "bg-[#22c55e]",
-    glow: "shadow-[0_0_8px_rgba(34,197,94,0.4)]",
-    text: "text-[#22c55e]",
+    dot: "bg-success",
+    glow: "shadow-[0_0_8px_rgb(var(--brand-rgb)/0.4)]",
+    text: "text-brand-text",
   },
   warning: {
     dot: "bg-[#d97706]",

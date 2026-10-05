@@ -11,6 +11,7 @@ from app.core.deps import get_current_user
 from app.models import User, Trader, TraderBid, BidExpression, Message
 from app.schemas import MessageResponse, MessageCreate, ConversationResponse
 from app.services.notification_service import NotificationService
+from app.services.bid_identity import require_bid
 from app.services.socket_service import send_chat_message, sio
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -333,17 +334,14 @@ async def get_conversation_by_bid(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    try:
-        bid_uuid = uuid.UUID(bid_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bid ID", "code": "INVALID_ID"})
+    bid = await require_bid(bid_id, db)
 
     result = await db.execute(
         select(BidExpression)
         .join(TraderBid, BidExpression.trader_bid_id == TraderBid.id)
         .join(Trader, TraderBid.trader_id == Trader.id)
         .where(
-            BidExpression.trader_bid_id == bid_uuid,
+            BidExpression.trader_bid_id == bid.id,
             or_(
                 BidExpression.farmer_id == current_user.id,
                 Trader.user_id == current_user.id,

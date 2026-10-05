@@ -14,22 +14,77 @@ Spicikles (Spicikles) is a full-stack spice trading platform built for Kerala sp
 
 ## Color Palette
 
-### Brand Colors
+### Brand Green — the only green in the product
 
-| Token | Hex | Usage |
+Every green in Spicikles is a step of one hue: the green ramp, anchored on
+`#22c55e`. The logo, the buttons, the charts, the badges and the live indicators
+are all this colour.
+
+**History (do not undo).** The app previously had **11 distinct greens**, and the
+most-used one (`--primary-hsl: 142 62% 28%` ≈ `#1B743C`) was not the brand
+colour at all — the olive `#6B7F3A` appeared in only 2 places on the whole site.
+Both were removed on 2026-09-27. Do not reintroduce an olive/emerald/deep-green
+exception "just for" a component.
+
+| Step | Hex | Role |
 |---|---|---|
-| `--brand-olive` | `#6B7F3A` | Primary brand, CTAs, primary buttons |
-| `--brand-olive-deep` | `#3E4A21` | Primary hover / pressed state |
-| `--brand-warm-white` | `#F3F3E9` | Light theme accents |
-| `--brand-dark-grey` | `#1A1A1A` | Dark text (light theme) |
-| `--brand-soft-grey` | `#7A7A7A` | Muted text (light theme) |
+| `--brand-50` | `#f0fdf4` | Tinted backgrounds |
+| `--brand-100` | `#dcfce7` | Tinted backgrounds |
+| `--brand-200` | `#bbf7d0` | Dividers on tint |
+| `--brand-300` | `#86efac` | Top of a two-step severity ramp (e.g. `JACKPOT`) |
+| `--brand-400` | `#4ade80` | Green text on dark surfaces |
+| `--brand-500` | `#22c55e` | **The brand green.** Logo, accents, chart strokes, glows |
+| `--brand-600` | `#16a34a` | **Interactive fill** — every solid button, chip, active state |
+| `--brand-700` | `#15803d` | Hover / pressed; green text on light surfaces |
+| `--brand-800` | `#166534` | Deep fills, gauge tracks |
+| `--brand-900` | `#14532d` | Shadows, deepest tint |
+
+#### Why one hue but two values
+
+A single value cannot be both a button fill and readable text in both themes.
+Measured contrast, which drove the split:
+
+| Colour | on `#090909` canvas | on `#ffffff` |
+|---|---|---|
+| `#22c55e` (500) | 8.7:1 | **1.9:1** |
+| `#4ade80` (400) | 10.9:1 | **1.7:1** |
+| `#16a34a` (600) | 6.1:1 | 3.3:1 |
+| `#15803d` (700) | 4.6:1 | **5.0:1** |
+
+So the roles are:
+
+- **Solid fills → `--brand-600` `#16a34a`**, identical in both themes, white
+  labels. Note this is 3.3:1: it passes AA for large text and UI shapes, and
+  falls short of the 4.5:1 that a 14px label technically wants. This was a
+  deliberate product decision. If it is ever made compliant, the one-line change
+  is `--primary-hsl: 142 72% 29%` (green-700, 4.5:1 with white).
+- **Green text on dark → `--brand-500`**, 6.9:1 measured in-app.
+- **Green text on light → `--brand-700`**, 5.1:1 measured in-app.
+
+**Use `text-brand-text` for any green text.** It is bound to `--brand-text-hsl`,
+which is `142 71% 45%` in `:root` and `142 72% 29%` in `.light`, so one class is
+correct in both themes. `text-brand-400` and `text-brand-500` are **not**
+substitutable — both fall below 2:1 on white.
+
+| Tailwind | Value |
+|---|---|
+| `bg-brand-500` … `bg-brand-900` | The scale above |
+| `text-brand-text` | `--brand-text-hsl`, theme-aware. **Use this for green text.** |
+| `bg-primary` / `text-primary` | `hsl(var(--primary-hsl))` = `142 76% 36%` (#16a34a) |
+| `ring-primary`, `shadow-primary` | Same as `--primary-hsl` |
+| `text-success` | `hsl(var(--success-hsl))` = #22c55e |
+| `cardamom`, `cardamom-light` | Legacy aliases; green-700 in light theme, green-500/400 in dark |
+
+RGB triplets are exposed for alpha tints: `--brand-rgb` (500),
+`--brand-light-rgb` (400), `--brand-strong-rgb` (600), `--brand-deep-rgb` (700).
+Use `rgb(var(--brand-rgb) / 0.15)` rather than a hard-coded `rgba(34,197,94,…)`.
 
 ### Spice Colors
 
 | Token | Hex | Usage |
 |---|---|---|
-| `--cardamom` | `#166534` | Deep green — live indicators, positive states |
-| `--cardamom-light` | `#22c55e` | Green — success, live badges, links in prose |
+| `--cardamom` | `var(--brand-500)` dark / `var(--brand-700)` light | Chart strokes, live indicators |
+| `--cardamom-light` | `var(--brand-400)` dark / `var(--brand-700)` light | Success text, live badges, links in prose |
 | `--turmeric` | `#d97706` | Gold — accent, AI elements, premium highlights |
 | `--turmeric-light` | `#f59e0b` | Bright gold — hover, emphasis |
 | `--pepper` | `#292524` | Dark warm brown — deep surfaces |
@@ -37,19 +92,28 @@ Spicikles (Spicikles) is a full-stack spice trading platform built for Kerala sp
 | `--cream` | `#f5f5f4` | Near-white — light mode foreground |
 | `--nutmeg` | `#78350f` | Deep amber |
 | `--saffron` | `#b45309` | Burnt amber — accent hover |
+| `--brand-warm-white` | `#F3F3E9` | Light theme accents |
+| `--brand-dark-grey` | `#1A1A1A` | Dark text (light theme) |
+| `--brand-soft-grey` | `#7A7A7A` | Muted text (light theme) |
 
 ### Semantic Colors
 
-| Token | Hex | Tailwind class |
+| Token | Value | Tailwind class |
 |---|---|---|
-| `--primary` | `var(--brand-olive)` | `bg-primary`, `text-primary` |
+| `--primary` | `var(--brand-600)` = `#16a34a` | `bg-primary`, `text-primary` |
+| `--primary-hover` | `var(--brand-700)` = `#15803d` | `.btn-primary:hover` |
 | `--accent` | `var(--turmeric)` | `bg-accent`, `text-accent` |
-| `--success` | `#22c55e` | `text-success` |
-| `--danger` | `#dc2626` | `text-danger` |
+| `--success` | `var(--brand-500)` = `#22c55e` dark, `--brand-700` light | `text-brand-text` preferred |
+| `--danger` | `#dc2626` | `text-destructive` |
 | `--warning` | `var(--turmeric)` | `text-warning` |
 | `--text-primary` | `#f5f5f4` | `text-foreground` |
-| `--text-secondary` | `#a8a29e` | `text-muted` |
+| `--text-secondary` | `#a8a29e` | `text-muted-foreground` |
 | `--text-muted` | `#78716c` | — |
+
+> `text-success` and `bg-success` produced **no CSS at all** before `success` was
+> registered in `tailwind.config.js`. Seven call sites (analytics deltas, pricing
+> ticks, the header live dot) were rendering colourless. Prefer `text-brand-text`
+> over `text-success` so the value follows the theme.
 
 ### Surface Layers
 
@@ -66,6 +130,96 @@ Spicikles (Spicikles) is a full-stack spice trading platform built for Kerala sp
 |---|---|---|
 | `--border-color` | `#3a3532` | Default borders, `hsl(var(--border))` |
 | `--border-strong` | `#333333` | Elevated borders |
+
+---
+
+## Brand Assets
+
+### The mark
+
+| Property | Value |
+|---|---|
+| File | `frontend/public/images/spicikles-symbol.png` |
+| Size / format | 512×512, 32-bit ARGB, transparent |
+| Marked as | `alt=""` + `aria-hidden` — decorative; the wordmark carries the name |
+| Rendered via | `next/image`, so a 28px slot is served a 32px optimised variant |
+
+The mark is a faceted leaf pair with an amber seed. It is **raster on purpose**:
+the facets are shaded, so flattening it to a single-colour SVG would lose the
+whole design. Do not "clean it up" into an SVG.
+
+Colours sampled from the asset itself:
+
+| Part | Hex |
+|---|---|
+| Bright leaf facet | `#11B451` |
+| Dark leaf facet | `#02693A` |
+| Seed / wordmark `i` | `#FAA526` |
+
+Note the mark's greens are **not** the UI green (`#22c55e` / fill `#16a34a`).
+That is intentional — the mark is the brand asset and is never recoloured. They
+are close enough in hue to read as one family.
+
+### The wordmark
+
+Live text, not artwork:
+
+```tsx
+<span className="font-display font-semibold tracking-tight text-foreground" style={{ fontSize: size * 0.95 }}>
+  Spic<span style={{ color: '#FAA526' }}>i</span>kles
+</span>
+```
+
+- **Fraunces** (`--font-display`, already loaded) is the closest available face
+  to the artwork's high-contrast serif.
+- `text-foreground` makes it theme-aware: `#f5f5f4` on the dark canvas,
+  `#1c1917` on light. The artwork's cream lettering would be invisible on white.
+- The amber `i` honours the artwork's leaf-dot. Live text cannot recolour only a
+  glyph's dot, so the whole glyph takes the amber — the same read.
+- **Why not the raster lockup:** the only source is a 1600×800 JPEG with a
+  baked-in black background and no alpha channel (`Format24bppRgb`). Using it
+  as-is renders a black rectangle in light mode. Extracting it would need two
+  theme variants, and at the 28px sidebar size the custom `k` ligature and
+  hairline serifs turn to mud. Live text stays crisp, selectable and
+  theme-correct at every size.
+
+### Icons
+
+| File | Size | Purpose |
+|---|---|---|
+| `frontend/public/icons/icon-192.png` | 192×192 | Browser tab, PWA |
+| `frontend/public/icons/icon-512.png` | 512×512 | PWA, high-DPI |
+| `frontend/public/icons/apple-touch-icon.png` | 180×180 | iOS home screen |
+| `frontend/public/site.webmanifest` | — | `theme_color`/`background_color` `#090909`, `start_url: "/"` |
+
+All generated from `spicikles-symbol.png` with high-quality bicubic downscaling
+and the alpha channel preserved. The manifest declares `"purpose": "any"` only —
+the mark fills its canvas edge to edge, so declaring it `maskable` would let a
+launcher crop the leaves.
+
+### `BrandLogo` API
+
+Unchanged, and every call site depends on it:
+
+```tsx
+<BrandLogo variant="full" size={32} />      // mark + wordmark
+<BrandLogo variant="symbol" size={56} />     // mark only (auth pages)
+<BrandLogo variant="wordmark" size={32} />   // text only
+```
+
+Consumers: `layout/Header.tsx` (full ≥sm, symbol below), `layout/Sidebar.tsx`
+(symbol when collapsed, full when expanded), `layout/Footer.tsx`,
+`(auth)/login/page.tsx` and `(auth)/register/page.tsx` (symbol, 56px).
+
+### Dead brand assets
+
+Present in `public/images/` but referenced by nothing: `spicikles-symbol-clean.png`,
+`brand-leaf.png`, `brand-seed.png`, `mark-top-leaf.png`. `brand-seed.png` is
+where the `#FAA526` amber was sampled from, so keep it until that colour is
+documented as a token. `public/animations/` also holds unused
+`spicikles-loading.*` and `spicikles-intro.*` videos. `public/favicon.svg` and
+`public/images/logo.svg` were **deleted** on 2026-09-27 (the old abstract swirl
+and the old grey "KERALA SPICES" lockup).
 
 ---
 
@@ -99,7 +253,7 @@ Default: `font-body`, `1rem`, line-height `1.65`.
 
 ### Legal / Editorial Prose (`.legal-prose`)
 
-Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. Headings switch to `font-body` for contrast. Links use `cardamom-light` (`#22c55e`) with underline offset `3px`. Mobile: reduces to `1rem` / `1.75` line-height.
+Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. Headings switch to `font-body` for contrast. Links use `cardamom-light` with underline offset `3px` — green-400 in dark, green-700 in light. Mobile: reduces to `1rem` / `1.75` line-height.
 
 ### Typography Plugin
 
@@ -142,7 +296,7 @@ Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. 
 | `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.3)` |
 | `--shadow-md` | `0 4px 6px -1px rgba(0,0,0,0.3), 0 2px 4px -2px rgba(0,0,0,0.2)` |
 | `--shadow-lg` | `0 10px 15px -3px rgba(0,0,0,0.4), 0 4px 6px -4px rgba(0,0,0,0.3)` |
-| `--shadow-glow-cardamom` | `0 0 20px rgba(22,101,52,0.15)` |
+| `--shadow-glow-cardamom` | `0 0 20px rgb(var(--brand-deep-rgb) / 0.18)` |
 | Tailwind `shadow-glow` | `var(--shadow-glow-cardamom)` |
 | Tailwind `shadow-glow-ai` | `0 0 30px rgba(217,119,6,0.12)` |
 
@@ -172,8 +326,26 @@ Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. 
 
 | Class | Style |
 |---|---|
-| `.btn-primary` | Olive background, white text, `0.875rem` / `600` weight, `radius-md`, hover → `primary-hover` |
+| `.btn-primary` | `var(--primary)` = `#16a34a`, white text, `0.875rem` / `600` weight, `radius-md`, hover → `primary-hover` (`#15803d`) |
 | `.btn-secondary` | Transparent, border `border-color`, hover → `bg-hover` + `border-strong` |
+
+**One green, one system.** `<Button>` (the `class-variance-authority` primitive in
+`components/ui/button.tsx`) and the legacy `.btn-primary` / `.btn-secondary` CSS
+classes are two implementations that must render the same green. Both resolve
+through `--primary` / `--primary-hsl`, so repointing the token changes all of
+them at once.
+
+**Never hard-code a green.** No `bg-[#22c55e]`, no `text-emerald-400`, no
+`bg-brand-500` for button text, no `rgba(34,197,94,…)`. Use `bg-brand-600` /
+`bg-primary` for fills, `text-brand-text` for green text, and
+`rgb(var(--brand-rgb) / a)` for tints. Sweeps on 2026-09-27 removed 48 hard-coded
+`#22c55e` values, every `emerald-*` and `green-*` utility, and the olive
+`#6B7F3A`; none have returned.
+
+Off-system green buttons fixed in that sweep, for reference:
+`OperationalCenter` (verify/checkbox/focus rings), `QuickAdministration`,
+`NotFoundPage` (was black-on-green and bypassed `<Button>` entirely),
+`calculator` (was `bg-emerald-600` with `shadow-emerald-900/20`).
 
 ### Badges
 
@@ -195,6 +367,45 @@ Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. 
 - `.skeleton` / `.skeleton-shimmer` — gradient shimmer animation (`2s`/`1.5s`), `200%` background sweep
 - `.animate-in` — fade-up entrance (`250ms ease-out`, `translateY(12px)` → `0`)
 
+**The rule that matters:** data loading and route loading are different things
+and must not share a treatment.
+
+| Kind | Treatment |
+|---|---|
+| Data / component fetch | `.skeleton` shimmer, or the existing `Loader2` action spinner |
+| Route / page transition | The Leaf Lottie overlay (below) — and nothing else |
+
+The Leaf loader is reserved **exclusively** for route changes: `TransitionLink`
+(`next/link` `onNavigate`), `useNavigationRouter` (`push`/`replace`/`back`/
+`forward`) and browser back/forward. It must never appear for an API call, a
+form submit, a button action or a `Suspense` boundary. An earlier attempt to
+use it as a general spinner was reverted for this reason.
+
+### Page Transition Overlay (Leaf Lottie)
+
+`components/navigation/` — one overlay for the whole app, mounted by
+`NavigationTransitionProvider` **outside** `AuthProvider` in `ClientLayout`.
+
+| Property | Value |
+|---|---|
+| Asset | `public/animations/leaf_cube_loader.json` (240×240, `fr=60`, `ip=0`, `op=150` → 2.5s loop) |
+| Container | `fixed inset-0 z-[3000] bg-background pointer-events-none`, `role="status"`, `aria-live="polite"` |
+| Size | 96px desktop, 72px mobile |
+| Enter / exit | 140ms / 200ms opacity |
+| Minimum visible | 1000ms |
+| Watchdog | 10s failsafe |
+| Fallback | 220ms route-mismatch timeout, 180ms history settle |
+
+**Why playback is started imperatively.** `lottie-react@3.1.2` computes
+`autoplay && !matchMedia("(prefers-reduced-motion: reduce)").matches` internally
+(`useLottieAnimation.js`). On any device with reduced motion — including any
+Windows machine with animations turned off, which reports the media query as
+`true` — the `autoplay` prop is silently ignored and only frame 0 is drawn. The
+loader therefore passes `autoplay={false}` and calls `play()` from the engine's
+`ready` subscription via `lottieRef`. Passing `autoplay` alone looks correct and
+is not. The Lottie chunk is dynamically imported with `ssr: false` and
+pre-warmed on idle so the first navigation never shows an empty overlay.
+
 ### Utility Classes
 
 | Class | Purpose |
@@ -203,10 +414,10 @@ Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. 
 | `.scrollbar-thin` | Thin scrollbar (6px), `border-color` thumb |
 | `.text-balance` | `text-wrap: balance` |
 | `.pb-safe` | `env(safe-area-inset-bottom)` — mobile safe area |
-| `.gradient-text` | Cardamom green gradient on text |
+| `.gradient-text` | Brand green gradient on text (brand 400 ? brand 500) |
 | `.gradient-text-gold` | Turmeric gold gradient on text |
 | `.gradient-surface` | Subtle diagonal gradient surface overlay |
-| `.glow-primary` | Cardamom glow shadow |
+| `.glow-primary` | Brand green glow shadow |
 | `.glow-accent` | Turmeric glow shadow |
 | `.glow-success` | Success green glow |
 | `.glow-warning` | Warning gold glow |
@@ -266,6 +477,34 @@ Follows Tailwind defaults: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280
 - Sidebar + Header layout via `AppShell`
 - Content area with `max-w` constraints for readability
 
+### Split-Screen Workspaces
+
+For tool pages where inputs and output belong on screen together (the Profit
+Analyzer is the reference implementation, `app/[locale]/(farmer)/calculator/page.tsx`):
+
+```tsx
+<div className="grid grid-cols-1 items-start gap-5
+                lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:gap-6 xl:gap-8">
+  <section aria-labelledby="input-panel-title">…</section>
+  <section aria-labelledby="result-panel-title">…</section>
+</div>
+```
+
+- Side by side from `lg` (1024px); single column below, input first
+- `minmax(0, …)` on both tracks so a long unbroken value cannot force overflow
+- `items-start` so panels keep their natural height instead of stretching
+- Container capped (`max-w-[1500px]`) so ultrawide stays readable
+- **Metric grids** use `grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4`. Four columns
+  at 1280–1535px wrapped the labels onto two lines and read as cramped.
+- Results are **derived from state, not fetched**: a `useMemo` over the parsed
+  inputs recalculates on every keystroke, so there is no loading state, no
+  debounce and no artificial delay. Async work (history, save) keeps its own
+  spinner and nothing else does.
+
+**Sticky result panels are deliberately not used.** The result column is taller
+than the viewport, so `position: sticky` would either clip content or force a
+nested scroll region. Panels stay in normal flow with `items-start`.
+
 ---
 
 ## Accessibility
@@ -275,7 +514,7 @@ Follows Tailwind defaults: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280
 - **Focus management:** Radix UI primitives provide keyboard navigation and focus trapping for dropdowns, dialogs, and menus
 - **Semantic HTML:** Headings follow hierarchy (`h1` → `h6`), links are unstyled (`text-decoration: none`), form elements inherit `font-family`
 - **Color contrast:** Primary text `#f5f5f4` on `#090909` canvas exceeds WCAG AA (ratio ~16:1). Secondary text `#a8a29e` on `#090909` ~7:1.
-- **Selection color:** Cardamom-tinted `rgba(22,101,52,0.3)` provides visible but non-distracting selection
+- **Selection color:** brand-tinted `rgb(var(--brand-deep-rgb) / 0.3)` provides visible but non-distracting selection
 - **Safe area:** `pb-safe` respects `env(safe-area-inset-bottom)` for iPhone notch/home indicator
 
 ---

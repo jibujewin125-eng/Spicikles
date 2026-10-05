@@ -111,9 +111,9 @@ export default function LiveRateCard() {
                         <span className="text-xs text-amber-500/70">/{r.unit || "kg"}</span>
                       </div>
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-500">Save Deal</span>
-                        <span className="text-lg font-semibold text-emerald-500">₹{r.price_per_kg?.toFixed(0)}</span>
-                        <span className="text-xs text-emerald-500/70">/{r.unit || "kg"}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-brand-text">Save Deal</span>
+                        <span className="text-lg font-semibold text-brand-text">₹{r.price_per_kg?.toFixed(0)}</span>
+                        <span className="text-xs text-brand-text/70">/{r.unit || "kg"}</span>
                       </div>
                     </div>
                   ) : (

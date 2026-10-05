@@ -38,6 +38,32 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        /* The one green in the product: the green ramp anchored on #22c55e.
+           600 (#16a34a) is the fill step, so it carries every solid button in
+           both themes. Text must not use 400/500 on white (1.7-1.9:1) — use
+           `brand-text`, which resolves per theme. */
+        brand: {
+          50: "#f0fdf4",
+          100: "#dcfce7",
+          200: "#bbf7d0",
+          300: "#86efac",
+          400: "#4ade80",
+          500: "#22c55e",
+          600: "#16a34a",
+          700: "#15803d",
+          800: "#166534",
+          900: "#14532d",
+          DEFAULT: "#22c55e",
+        },
+        "brand-text": "hsl(var(--brand-text-hsl))",
+        success: {
+          DEFAULT: "hsl(var(--success-hsl))",
+          foreground: "hsl(var(--success-foreground))",
+        },
+        cardamom: {
+          DEFAULT: "#22c55e",
+          light: "#4ade80",
+        },
       },
       fontFamily: {
         display: ["var(--font-display)"],

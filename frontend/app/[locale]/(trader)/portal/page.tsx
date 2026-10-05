@@ -1,12 +1,12 @@
 "use client";
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useAuth } from "@/lib/auth";
 import { TraderDashboard } from "@/components/dashboard/TraderDashboard";
 
 export default function PortalPage() {
   const { user, loading } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
 
   useEffect(() => {
     if (loading) return;

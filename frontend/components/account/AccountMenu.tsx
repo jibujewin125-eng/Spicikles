@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { LogOut, Settings, UserRound } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/components/ui/utils";

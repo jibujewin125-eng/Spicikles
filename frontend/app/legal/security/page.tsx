@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 
 export const metadata: Metadata = {
   title: "Security & Responsible Disclosure | Spicikles",
@@ -143,9 +144,9 @@ export default function SecurityPage() {
             Deletion requests anonymize your account data — your email is
             replaced with <code>deleted@deleted.local</code> and your
             profile information is removed. See our{" "}
-            <a href="/legal/data-rights">
+            <Link href="/legal/data-rights">
               Data Rights
-            </a>{" "}
+            </Link>{" "}
             page for full details.
           </p>
         </section>

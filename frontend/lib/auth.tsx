@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from "react";
 import { api } from "./api";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 
 export type Role = "public" | "farmer" | "trader" | "admin";
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
-  const router = useRouter();
+  const router = useNavigationRouter();
 
   const fetchUser = useCallback(async () => {
     try {

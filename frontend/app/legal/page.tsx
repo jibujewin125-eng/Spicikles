@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Shield, FileText, Scale, Users, ShoppingBag, CreditCard, Cookie, Lock, AlertTriangle, MessageSquare, Star, Ban, Accessibility, HelpCircle } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { LegalHeader } from "@/components/legal/LegalProse";
 
 export const metadata: Metadata = {

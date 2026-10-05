@@ -85,9 +85,9 @@ export function MarketOverview({ loading }: { loading?: boolean }) {
                       <span className="text-xs text-amber-500/70">/kg</span>
                     </div>
                     <div className="flex items-baseline gap-1">
-                      <span className="text-xs font-bold text-emerald-500">Save</span>
-                      <span className="text-sm font-semibold text-emerald-500">₹{r.price_per_kg?.toFixed(0)}</span>
-                      <span className="text-xs text-emerald-500/70">/kg</span>
+                      <span className="text-xs font-bold text-brand-text">Save</span>
+                      <span className="text-sm font-semibold text-brand-text">₹{r.price_per_kg?.toFixed(0)}</span>
+                      <span className="text-xs text-brand-text/70">/kg</span>
                     </div>
                   </div>
                 ) : (

@@ -1,8 +1,9 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useState, FormEvent, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ type LoginStep = "credentials" | "2fa" | "forgot" | "recovery";
 export default function LoginPage() {
   const t = useTranslations("auth");
   const { login } = useAuth();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const searchParams = useSearchParams();
   const locale = useLocale();
   const [email, setEmail] = useState("");

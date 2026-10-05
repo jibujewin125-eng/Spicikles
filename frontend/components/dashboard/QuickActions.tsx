@@ -1,5 +1,5 @@
 'use client';
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { Plus, ShoppingBag, BarChart3, ListOrdered, Map } from "lucide-react";
@@ -20,15 +20,15 @@ export function QuickActions() {
     <Card className="p-4 border-border bg-card">
       <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide">
         {actions.map((action) => (
-          <Link
-            key={action.label}
-            href={action.href}
-            className={cn(
-              "group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium px-4 py-2.5 h-10 flex-shrink-0 transition-all duration-200 active:scale-95",
-              action.variant === "default"
-                ? "bg-primary text-primary-foreground shadow-sm hover:shadow-md hover:bg-primary/90"
-                : "border border-input bg-background hover:bg-accent hover:text-accent-foreground"
-            )}
+<Link
+              key={action.label}
+              href={action.href}
+              className={cn(
+                "group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium px-4 py-2.5 h-10 flex-shrink-0 transition-all duration-200 active:scale-95",
+                action.variant === "default"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-brand-700"
+                  : "border border-input bg-background hover:bg-accent hover:text-accent-foreground"
+              )}
           >
             {action.icon}
             {action.label}

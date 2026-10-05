@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
@@ -11,7 +12,7 @@ import type { ConversationData } from "@/lib/chat";
 
 export default function ConversationPage() {
   const params = useParams();
-  const router = useRouter();
+  const router = useNavigationRouter();
   const locale = useLocale();
   const { user } = useAuth();
   const expressionId = params?.expressionId as string;

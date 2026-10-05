@@ -3,13 +3,13 @@ import ErrorBoundary from "@/components/ui/errorboundary";
 import { NotificationProvider } from "@/lib/NotificationContext";
 import { Toaster } from "@/components/ui/sonner";
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useLocale } from "next-intl";
 import React from "react";
 import { useAuth } from "@/lib/auth";
 
 function SessionExpiredListener() {
-  const router = useRouter();
+  const router = useNavigationRouter();
   const locale = useLocale();
   const { logout } = useAuth();
   useEffect(() => {

@@ -1,22 +1,7 @@
 import { getLocale } from "next-intl/server";
-import Link from "next/link";
-import dynamic from "next/dynamic";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Bot, MapPin, ShieldCheck, ArrowRight, TrendingUp, Leaf, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
-
-const LiveRateCard = dynamic(() => import("@/components/rates/LiveRateCard"), {
-  loading: () => (
-    <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-      {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="space-y-3 p-4">
-          <div className="skeleton h-4 w-2/5" />
-          <div className="skeleton h-8 w-3/5" />
-          <div className="skeleton h-4 w-1/3" />
-        </div>
-      ))}
-    </div>
-  ),
-});
 
 const FEATURES_DATA = [
   {
@@ -72,20 +57,6 @@ export default async function LandingPage() {
               >
                 <TrendingUp className="w-5 h-5" /> I am a Trader <ArrowRight className="w-4 h-4" />
               </Link>
-            </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      <section className="relative -mt-10 sm:-mt-24 px-4 sm:px-6 pb-14 sm:pb-24">
-        <div className="max-w-7xl mx-auto">
-          <ScrollReveal>
-            <div className="surface rounded-2xl p-6 sm:p-8 shadow-xl">
-              <div className="text-center mb-8">
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-2">Live Market Rates</h2>
-                <p className="text-muted-foreground">Real-time prices for cardamom, pepper, nutmeg, and turmeric, scraped daily at 6 AM IST.</p>
-              </div>
-              <LiveRateCard />
             </div>
           </ScrollReveal>
         </div>

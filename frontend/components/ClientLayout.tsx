@@ -1,6 +1,7 @@
 'use client';
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ReactNode } from "react";
+import { NavigationTransitionProvider } from "@/components/navigation/NavigationTransitionProvider";
 
 function LayoutContent({ children }: { children: ReactNode }) {
   const { loading } = useAuth();
@@ -27,8 +28,10 @@ function LayoutContent({ children }: { children: ReactNode }) {
 
 export function ClientLayout({ children }: { children: ReactNode }) {
   return (
-    <AuthProvider>
-      <LayoutContent>{children}</LayoutContent>
-    </AuthProvider>
+    <NavigationTransitionProvider>
+      <AuthProvider>
+        <LayoutContent>{children}</LayoutContent>
+      </AuthProvider>
+    </NavigationTransitionProvider>
   );
 }

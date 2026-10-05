@@ -1,5 +1,5 @@
 'use client';
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
@@ -222,7 +222,7 @@ export function Sidebar({ locale, open, onClose, collapsed }: SidebarProps) {
                   <Link
                     href={`/${locale}/register`}
                     onClick={onClose}
-                    className="block w-full text-center py-2.5 text-sm font-semibold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-all shadow-sm"
+                    className="block w-full text-center py-2.5 text-sm font-semibold bg-primary text-primary-foreground rounded-lg hover:bg-brand-700 transition-all shadow-sm"
                   >
                     Get Started
                   </Link>

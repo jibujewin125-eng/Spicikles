@@ -28,7 +28,7 @@ const LABELS: Record<string, string> = {
 };
 
 const COLORS: Record<string, string> = {
-  cardamom: "#16a34a",
+  cardamom: "#22c55e",
   black_pepper: "#94a3b8",
   nutmeg: "#d97706",
   turmeric: "#eab308",
@@ -78,7 +78,7 @@ export function PriceInsightModal({ commodity, open, onClose }: Props) {
   if (!open) return null;
 
   const label = LABELS[commodity] || commodity;
-  const color = COLORS[commodity] || "hsl(var(--primary))";
+  const color = COLORS[commodity] || "#22c55e";
 
   const formatDate = (d: string) => {
     const date = new Date(d);
@@ -91,7 +91,7 @@ export function PriceInsightModal({ commodity, open, onClose }: Props) {
   }));
 
   const TrendIcon = insight?.trend === "up" ? TrendingUp : insight?.trend === "down" ? TrendingDown : Minus;
-  const trendColor = insight?.trend === "up" ? "text-emerald-500" : insight?.trend === "down" ? "text-red-500" : "text-muted-foreground";
+  const trendColor = insight?.trend === "up" ? "text-brand-text" : insight?.trend === "down" ? "text-red-500" : "text-muted-foreground";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>

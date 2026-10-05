@@ -57,7 +57,7 @@ export function VerifiedTraders({ traders }: VerifiedTradersProps) {
             </div>
             <div className="flex items-center gap-2 shrink-0 ml-3">
               {trader.verified ? (
-                <Badge variant="outline" className="text-[10px] gap-1 text-emerald-400 border-emerald-500/20">
+                <Badge variant="outline" className="text-[10px] gap-1 text-brand-text border-brand-500/20">
                   <ShieldCheck className="w-3 h-3" /> Verified
                 </Badge>
               ) : (

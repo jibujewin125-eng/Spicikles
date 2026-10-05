@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalHeader, LegalProse } from "@/components/legal/LegalProse";
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Spicikles",
@@ -205,7 +206,7 @@ export default function PrivacyPolicyPage() {
           <p>
             We do <strong>not</strong> use analytics scripts, advertising
             pixels, or marketing cookies. For full details see our{" "}
-            <a href="/legal/cookies">Cookie Policy</a>.
+            <Link href="/legal/cookies">Cookie Policy</Link>.
           </p>
         </section>
 
@@ -440,7 +441,7 @@ export default function PrivacyPolicyPage() {
           </p>
           <p>
             For more details see our{" "}
-            <a href="/legal/data-rights">Data Rights</a> page.
+            <Link href="/legal/data-rights">Data Rights</Link> page.
           </p>
         </section>
 
@@ -451,7 +452,7 @@ export default function PrivacyPolicyPage() {
             Spicikles is not intended for users under the age of 18. We do not
             knowingly collect data from children. If we learn that a child has
             provided us with personal data, we will delete it promptly. See
-            our <a href="/legal/age-policy">Age &amp; Safety</a> policy for
+            our <Link href="/legal/age-policy">Age &amp; Safety</Link> policy for
             more information.
           </p>
         </section>
