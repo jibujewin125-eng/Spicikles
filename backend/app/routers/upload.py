@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, UploadFile, File, Depends, HTTPException, status
+from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, status
 from PIL import Image
 
 from app.core.config import settings
@@ -86,7 +86,12 @@ async def _delete_from_supabase(bucket: str, path: str):
 @router.post("/image")
 async def upload_image(
     file: UploadFile = File(...),
-    bucket: str = "listings",
+    # Declared as Form because the client sends it as a multipart field. A plain
+    # scalar default would be interpreted by FastAPI as a *query* parameter, so
+    # the submitted value would be silently discarded and every upload would fall
+    # back to "listings" - storing avatars in the wrong bucket, under the wrong
+    # prefix, and past the smaller avatar dimension limit.
+    bucket: str = Form("listings"),
     current_user: User = Depends(get_current_user),
 ):
     from app.core.rate_limiter import check_rate_limit
