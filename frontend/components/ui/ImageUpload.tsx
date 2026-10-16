@@ -129,6 +129,7 @@ export function ImageUpload({
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
           >
             {displayImage ? (
+              // eslint-disable-next-line @next/next/no-img-element -- displayImage is either an ephemeral FileReader data: URL or an arbitrary stored URL not guaranteed to be in images.remotePatterns; next/image would hard-throw on the latter
               <img src={displayImage} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full bg-muted flex items-center justify-center">
@@ -161,6 +162,7 @@ export function ImageUpload({
         >
           {displayImage ? (
             <div className="relative aspect-video">
+              {/* eslint-disable-next-line @next/next/no-img-element -- same reasoning as the avatar preview above */}
               <img src={displayImage} alt="Upload" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                 <button
@@ -206,7 +208,7 @@ export function ImageUpload({
           <button
             onClick={handleUpload}
             disabled={uploading}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-bold hover:bg-brand-700 transition-colors disabled:opacity-50"
           >
             {uploading ? (
               <>

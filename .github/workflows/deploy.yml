@@ -39,9 +39,11 @@ jobs:
         with:
           context: ./backend
           push: true
+          # F-16: immutable sha tag; :latest kept only as a convenience alias,
+          # never as the deploy reference.
           tags: |
-            ghcr.io/${{ github.repository }}/backend:latest
             ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/backend:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -51,8 +53,8 @@ jobs:
           context: ./frontend
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/frontend:latest
             ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/frontend:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -65,7 +67,10 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             cd /opt/spicikles
-            git pull origin main
-            docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml pull
-            docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml up -d --build
+            git fetch origin main
+            git checkout ${{ github.sha }}
+            # F-16: pin the reviewed commit — never `git pull main` or mutable
+            # :latest at deploy time.
+            BACKEND_IMAGE=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} FRONTEND_IMAGE=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml pull
+            BACKEND_IMAGE=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} FRONTEND_IMAGE=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml up -d
             docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml exec backend alembic upgrade head

@@ -12,6 +12,7 @@ from app.core.auth import hash_password, verify_password, create_access_token, c
 from app.core.deps import get_current_user
 from app.core.rate_limiter import check_rate_limit, check_cooldown
 from app.models import User, Trader, TotpBackupCode, RecoveryRequest
+from app.services import runtime_config
 from pydantic import BaseModel
 
 from app.schemas import (
@@ -27,12 +28,51 @@ class RoleUpdateRequest(BaseModel):
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _assert_account_usable(user: User) -> None:
+    """Refuse sign-in for a deactivated, deleted or suspended account.
+
+    A suspension that has an expiry in the past is treated as elapsed, so a
+    timed suspension lifts on its own rather than needing an administrator.
+    Both states are reversible; neither deletes anything.
+    """
+    if user.deleted_at is not None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "detail": "This account has been deactivated.",
+                "code": "ACCOUNT_DISABLED",
+            },
+        )
+
+    if user.suspended_at is not None:
+        until = user.suspension_expires_at
+        if until is not None and until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        if until is None or until > datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "detail": "This account is suspended.",
+                    "code": "ACCOUNT_SUSPENDED",
+                    "reason": user.suspension_reason,
+                    "suspended_until": until.isoformat() if until else None,
+                },
+            )
+
+
 def set_auth_cookies(response: Response, access_token: str, refresh_token: str):
-    """Set auth cookies. Note: Next.js rewrites don't forward Set-Cookie headers,
-    so the frontend also sets these via document.cookie for middleware to read."""
+    """Set HttpOnly auth cookies (F-03/F-24).
+
+    The browser must apply these directly. Frontend JavaScript MUST NOT
+    rewrite ``access_token``/``refresh_token`` via ``document.cookie`` —
+    doing so replaces the HttpOnly record with a script-readable one.
+    ``Secure`` is always on: browsers treat ``http://localhost`` as a
+    trustworthy origin, so local dev keeps working while any non-local
+    plaintext deployment cannot leak the refresh cookie (F-24).
+    """
     cookie_options = {
         "httponly": True,
-        "secure": not settings.debug,
+        "secure": True,
         "samesite": "lax",
         "max_age": settings.access_token_expire_minutes * 60,
         "path": "/",
@@ -80,7 +120,17 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
     await db.flush()
 
     if body.role == "trader":
-        trader = Trader(user_id=user.id, store_name=body.name or "", verified=False)
+        # Whether a new trader starts verified is a platform setting. It is off
+        # by default, so the normal path is a review queue; switching it on is
+        # intended for demonstrations and test environments.
+        auto_approve = await runtime_config.verification_auto_approve()
+        trader = Trader(
+            user_id=user.id,
+            store_name=body.name or "",
+            verified=auto_approve,
+            verification_status="approved" if auto_approve else "pending",
+            verified_at=datetime.now(timezone.utc) if auto_approve else None,
+        )
         db.add(trader)
 
     await db.commit()
@@ -94,35 +144,73 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
 
 @router.post("/login", response_model=TokenResponse)
 async def login(body: LoginRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
+    from app.services.session_service import create_session
+
     client_ip = request.client.host if request.client else "unknown"
     check_rate_limit(f"login:{body.email}:{client_ip}", max_attempts=5, window_seconds=18000)
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
 
+    # F-30: always run a bcrypt comparison so unknown-email logins take the
+    # same time as wrong-password logins (no timing oracle for enumeration).
+    _DUMMY_HASH = "$2b$12$R9h/J9qjQ8Q8Q8Q8Q8Q8Qu2v2v2v2v2v2v2v2v2v2v2v2v2v2v2"
     try:
-        password_valid = verify_password(body.password, user.password_hash) if user else False
+        if user:
+            password_valid = verify_password(body.password, user.password_hash)
+        else:
+            try:
+                verify_password("dummy-password-for-timing", _DUMMY_HASH)
+            except Exception:
+                pass
+            password_valid = False
     except (ValueError, _bcrypt.exceptions.InvalidHashError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
         )
 
-    if not password_valid:
+    if not password_valid or user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
         )
 
+    # Account status is checked before any token is issued. Previously nothing
+    # consulted is_active or suspension at sign-in, so a deactivated or
+    # suspended account could obtain a fresh token simply by logging in again,
+    # and an administrator's suspension would not have held.
+    _assert_account_usable(user)
+
     if user.two_factor_enabled:
+        # F-01: pending token carries type=2fa_pending (preserved by
+        # create_access_token) and ver so it can never be used as a session.
         temp_token = create_access_token(
-            {"sub": str(user.id), "type": "2fa_pending"},
+            {"sub": str(user.id), "type": "2fa_pending", "ver": user.token_version or 0},
             expires_delta=timedelta(minutes=5),
         )
         return {"access_token": temp_token, "refresh_token": "", "requires_2fa": True}
 
-    token_data = {"sub": str(user.id), "role": user.role}
-    access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token({"sub": str(user.id)})
+    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    # Lifetime comes from platform settings so an administrator can tighten it
+    # without a deploy. Falls back to the configured default.
+    lifetime_minutes = await runtime_config.access_token_lifetime_minutes()
+    access_token = create_access_token(
+        token_data, expires_delta=timedelta(minutes=lifetime_minutes)
+    )
+    refresh_payload_jti = __import__("uuid").uuid4().hex
+    refresh_token = create_refresh_token(
+        {"sub": str(user.id), "ver": user.token_version or 0, "jti": refresh_payload_jti}
+    )
+    await create_session(
+        db,
+        user_id=user.id,
+        jti=refresh_payload_jti,
+        refresh_token=refresh_token,
+        ip=client_ip,
+        device_info=request.headers.get("user-agent", "")[:200],
+        user_agent=request.headers.get("user-agent"),
+    )
+    await db.commit()
 
     set_auth_cookies(response, access_token, refresh_token)
 
@@ -130,7 +218,9 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
 
 
 @router.post("/login/2fa")
-async def login_2fa(body: TwoFactorLoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def login_2fa(body: TwoFactorLoginRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
+    from app.services.session_service import create_session
+
     payload = decode_token(body.temp_token)
     if not payload or payload.get("type") != "2fa_pending":
         raise HTTPException(status_code=401, detail={"detail": "Invalid or expired 2FA session", "code": "INVALID_2FA_SESSION"})
@@ -145,6 +235,10 @@ async def login_2fa(body: TwoFactorLoginRequest, response: Response, db: AsyncSe
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=401, detail={"detail": "User not found", "code": "USER_NOT_FOUND"})
+
+    # The second factor must not become a way around a suspension: this path
+    # issues a full session, so it checks account status exactly as /login does.
+    _assert_account_usable(user)
 
     if not user.two_factor_enabled or not user.two_factor_secret:
         raise HTTPException(status_code=400, detail={"detail": "2FA is not enabled for this account", "code": "2FA_NOT_ENABLED"})
@@ -172,9 +266,26 @@ async def login_2fa(body: TwoFactorLoginRequest, response: Response, db: AsyncSe
     if not code_valid:
         raise HTTPException(status_code=400, detail={"detail": "Invalid 2FA code", "code": "INVALID_2FA_CODE"})
 
-    token_data = {"sub": str(user.id), "role": user.role}
-    access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token({"sub": str(user.id)})
+    _assert_account_usable(user)
+
+    # F-02: 2FA completion mints versioned tokens and a bound session.
+    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    access_token = create_access_token(
+        token_data,
+        expires_delta=timedelta(minutes=await runtime_config.access_token_lifetime_minutes()),
+    )
+    _jti = __import__("uuid").uuid4().hex
+    refresh_token = create_refresh_token({"sub": str(user.id), "ver": user.token_version or 0, "jti": _jti})
+    await create_session(
+        db,
+        user_id=user.id,
+        jti=_jti,
+        refresh_token=refresh_token,
+        ip=request.client.host if request.client else "unknown",
+        device_info=request.headers.get("user-agent", "")[:200],
+        user_agent=request.headers.get("user-agent"),
+    )
+    await db.commit()
 
     set_auth_cookies(response, access_token, refresh_token)
 
@@ -200,7 +311,8 @@ async def request_recovery(body: RecoveryRequestSchema, db: AsyncSession = Depen
 
 
 @router.post("/2fa/recovery-verify")
-async def verify_recovery(body: RecoveryVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def verify_recovery(body: RecoveryVerifyRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
+    from app.services.session_service import bump_token_version, create_session
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
     if not user:
@@ -214,20 +326,49 @@ async def verify_recovery(body: RecoveryVerifyRequest, response: Response, db: A
         )
     )
     recovery = recovery_result.scalar_one_or_none()
-    if not recovery or recovery.recovery_code != body.code.strip():
+    if not recovery:
         raise HTTPException(status_code=400, detail={"detail": "Invalid or expired recovery code", "code": "INVALID_RECOVERY"})
+    # Recovery codes are stored hashed; accept legacy plaintext rows once.
+    import hashlib
+    import secrets as _secrets
+
+    presented = body.code.strip()
+    expected = hashlib.sha256(presented.encode()).hexdigest()
+    if not _secrets.compare_digest(recovery.recovery_code, expected):
+        if not _secrets.compare_digest(recovery.recovery_code, presented):
+            raise HTTPException(status_code=400, detail={"detail": "Invalid or expired recovery code", "code": "INVALID_RECOVERY"})
 
     recovery.used = True
     user.two_factor_enabled = False
     user.two_factor_secret = None
+    # Recovery replaces the second factor: invalidate all prior sessions.
+    bump_token_version(user)
     await db.execute(
         delete(TotpBackupCode).where(TotpBackupCode.user_id == user.id)
     )
+
+    # Status is re-checked here too: recovering the second factor must not
+    # restore access to an account an administrator has suspended.
+    _assert_account_usable(user)
     await db.commit()
 
-    token_data = {"sub": str(user.id), "role": user.role}
-    access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token({"sub": str(user.id)})
+    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    access_token = create_access_token(
+        token_data,
+        expires_delta=timedelta(minutes=await runtime_config.access_token_lifetime_minutes()),
+    )
+    _jti = __import__("uuid").uuid4().hex
+    refresh_token = create_refresh_token({"sub": str(user.id), "ver": user.token_version or 0, "jti": _jti})
+    await create_session(
+        db,
+        user_id=user.id,
+        jti=_jti,
+        refresh_token=refresh_token,
+        ip=request.client.host if request.client else "unknown",
+        device_info=request.headers.get("user-agent", "")[:200],
+        user_agent=request.headers.get("user-agent"),
+    )
+    await db.commit()
 
     set_auth_cookies(response, access_token, refresh_token)
 
@@ -235,13 +376,34 @@ async def verify_recovery(body: RecoveryVerifyRequest, response: Response, db: A
 
 
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    from app.services.session_service import get_session_by_jti, revoke_session_by_jti
+
+    # F-02/F-07: revoke the presented refresh session server-side so replay
+    # after logout fails. Access tokens expire shortly and carry ver.
+    try:
+        rt = request.cookies.get("refresh_token")
+        if rt:
+            payload = decode_token(rt)
+            jti = payload.get("jti")
+            if jti:
+                await revoke_session_by_jti(db, jti)
+                await db.commit()
+    except Exception:
+        pass
     clear_auth_cookies(response)
     return {"detail": "Logged out successfully"}
 
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    from app.services.session_service import (
+        create_session,
+        get_session_by_jti,
+        hash_refresh_token,
+        revoke_session_by_jti,
+    )
+
     # Read refresh token from cookie
     refresh_token = request.cookies.get("refresh_token")
     if not refresh_token:
@@ -253,8 +415,10 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     payload = decode_token(refresh_token)
     user_id = payload.get("sub")
     token_type = payload.get("type")
+    token_ver = payload.get("ver", 0)
+    jti = payload.get("jti")
 
-    if not user_id or token_type != "refresh":
+    if not user_id or token_type != "refresh" or not jti:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
@@ -270,14 +434,76 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     if not user:
         raise HTTPException(status_code=401, detail={"detail": "User not found"})
 
-    # PAYMENT_GATE_REMOVED — token_version check and increment removed. To reinstate:
-    #   token_version = payload.get("version", 0)
-    #   if user.token_version != token_version: raise HTTPException(...)
-    #   user.token_version += 1
+    # Without this, refreshing would mint a fresh session for a suspended or
+    # deactivated account, so a suspension would lapse as soon as the client
+    # silently refreshed — which the frontend does automatically on any 401.
+    _assert_account_usable(user)
 
-    token_data = {"sub": str(user.id), "role": user.role}
-    access_token = create_access_token(token_data)
-    new_refresh = create_refresh_token({"sub": str(user.id)})
+    try:
+        token_ver = int(token_ver)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
+        )
+    if (user.token_version or 0) != token_ver:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"detail": "Session has been revoked. Please sign in again.", "code": "INVALID_REFRESH_TOKEN"},
+        )
+
+    # One-time refresh rotation (F-02): the presented session must exist,
+    # match the token hash, be unrevoked and unexpired. Reuse of an old
+    # token revokes the family by bumping the epoch (theft detection).
+    session_row = await get_session_by_jti(db, jti)
+    if not session_row or session_row.user_id != user.id or session_row.revoked:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
+        )
+    if session_row.expires_at is not None:
+        exp = session_row.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
+            )
+    if session_row.refresh_token_hash != hash_refresh_token(refresh_token):
+        # Possible theft: kill the whole family.
+        from app.services.session_service import bump_token_version, revoke_all_user_sessions
+
+        await revoke_all_user_sessions(db, user.id)
+        bump_token_version(user)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"detail": "Session has been revoked. Please sign in again.", "code": "INVALID_REFRESH_TOKEN"},
+        )
+
+    # Rotate: invalidate the presented refresh token, issue a new pair.
+    await revoke_session_by_jti(db, jti)
+
+    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    access_token = create_access_token(
+        token_data,
+        expires_delta=timedelta(minutes=await runtime_config.access_token_lifetime_minutes()),
+    )
+    new_jti = __import__("uuid").uuid4().hex
+    new_refresh = create_refresh_token(
+        {"sub": str(user.id), "ver": user.token_version or 0, "jti": new_jti}
+    )
+    await create_session(
+        db,
+        user_id=user.id,
+        jti=new_jti,
+        refresh_token=new_refresh,
+        ip=request.client.host if request.client else "unknown",
+        device_info=request.headers.get("user-agent", "")[:200],
+        user_agent=request.headers.get("user-agent"),
+    )
+    await db.commit()
 
     # Set new HttpOnly cookies
     set_auth_cookies(response, access_token, new_refresh)
@@ -286,9 +512,19 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 
 
 @router.get("/me")
-async def get_me(current_user: User = Depends(get_current_user)):
+async def get_me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     # PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from /auth/me response.
     # To reinstate: add "tier": current_user.tier, "tokens_remaining": current_user.tokens_remaining
+    #
+    # The administrative role and its permission list are included so the console
+    # can gate its own navigation. This is a convenience for rendering only: every
+    # administrative endpoint re-checks the permission server side, so a client
+    # that ignored this list would still be refused.
+    from app.core.deps import get_admin_role
+    from app.core.permissions import permissions_for_role
+
+    admin_role = await get_admin_role(db, current_user)
+
     return {
         "id": str(current_user.id),
         "name": current_user.name or current_user.email.split("@")[0],
@@ -296,6 +532,9 @@ async def get_me(current_user: User = Depends(get_current_user)):
         "role": current_user.role,
         "avatar_url": current_user.avatar_url,
         "created_at": current_user.created_at.isoformat(),
+        "admin_role": admin_role,
+        "admin_permissions": sorted(permissions_for_role(admin_role)),
+        "two_factor_enabled": current_user.two_factor_enabled,
     }
 
 
@@ -305,6 +544,7 @@ async def change_password(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    from app.services.session_service import bump_token_version, revoke_all_user_sessions
     if body.new_password != body.confirm_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -332,6 +572,9 @@ async def change_password(
         )
     current_user.password_hash = hash_password(body.new_password)
     current_user.password_changed_at = datetime.now(timezone.utc)
+    # F-02: password change revokes all other sessions.
+    bump_token_version(current_user)
+    await revoke_all_user_sessions(db, current_user.id)
     await db.commit()
     return {"id": str(current_user.id), "updated": True}
 

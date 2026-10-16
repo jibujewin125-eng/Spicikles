@@ -1,7 +1,7 @@
 "use client";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,26 +41,19 @@ export default function TraderBidsPage() {
   const [expressionsByBid, setExpressionsByBid] = useState<Record<string, Expression[]>>({});
   const [showCreate, setShowCreate] = useState(false);
 
-  useEffect(() => {
-    if (loading) return;
-    if (!user || user.role !== "trader") {
-      router.replace("/");
-      return;
-    }
-    fetchBids();
-    fetchExpressions();
-  }, [loading, user, router]);
-
-  const fetchBids = () => {
+  // Declared before the effect that calls them: the old ordering left the
+  // effect closing over these consts before their declaration, which the
+  // hooks linter flags as a time-of-death hazard.
+  const fetchBids = useCallback(() => {
     fetch("/api/traders/bids/mine", {
       credentials: "include",
     })
       .then(r => r.json())
       .then(d => setBids(Array.isArray(d) ? d : []))
       .catch((err) => console.error("[TraderBidsPage] Failed to load bids:", err));
-  };
+  }, []);
 
-  const fetchExpressions = () => {
+  const fetchExpressions = useCallback(() => {
     fetch("/api/traders/bids/incoming", { credentials: "include" })
       .then(r => r.json())
       .then((list: any) => {
@@ -74,7 +67,17 @@ export default function TraderBidsPage() {
         setExpressionsByBid(grouped);
       })
       .catch((err) => console.error("[TraderBidsPage] Failed to load expressions:", err));
-  };
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user || user.role !== "trader") {
+      router.replace("/");
+      return;
+    }
+    fetchBids();
+    fetchExpressions();
+  }, [loading, user, router, fetchBids, fetchExpressions]);
 
   const openBidConversation = async (bidId: string) => {
     const res = await checkBidConversation(bidId);

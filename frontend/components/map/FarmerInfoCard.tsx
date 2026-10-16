@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { sanitize } from "@/lib/sanitize";
@@ -72,13 +73,14 @@ function CardContent({ farmer, onClose, onViewProfile }: FarmerInfoCardProps) {
 
       <div className="p-4 -mt-8 relative z-10">
         <div className="flex items-start gap-3">
-          <div className="w-14 h-14 rounded-full bg-card shadow-lg border-2 border-card flex items-center justify-center overflow-hidden flex-shrink-0">
-            {farmer.profileImage ? (
-              <img src={sanitize(farmer.profileImage)} alt={sanitize(farmer.name)} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-xl font-bold text-primary">{sanitize(farmer.name).charAt(0).toUpperCase()}</span>
+          <Avatar className="w-14 h-14 bg-card shadow-lg border-2 border-card flex-shrink-0">
+            {farmer.profileImage && (
+              <AvatarImage src={sanitize(farmer.profileImage)} alt={sanitize(farmer.name)} />
             )}
-          </div>
+            <AvatarFallback className="bg-card text-xl font-bold text-primary">
+              {sanitize(farmer.name).charAt(0).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
           <div className="flex-1 min-w-0">
             <h2 className="text-lg font-bold text-foreground truncate flex items-center gap-1.5">
               {sanitize(farmer.name)}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
+import Image from "next/image"
 import QRCode from "qrcode"
 import { api } from "@/lib/api"
 import { Label } from "@/components/ui/label"
@@ -268,7 +269,8 @@ export default function SecuritySettings() {
                 <p className="text-xs text-muted-foreground">Scan this QR code with your authenticator app:</p>
                 <div className="bg-white p-3 rounded-lg inline-block">
                   {qrDataUrl ? (
-                    <img src={qrDataUrl} alt="2FA QR Code" className="w-40 h-40" />
+                    /* Client-generated QR data: URL — next/image serves data: srcs as-is. */
+                    <Image src={qrDataUrl} alt="2FA QR Code" width={160} height={160} unoptimized className="w-40 h-40" />
                   ) : (
                     <div className="w-40 h-40 bg-muted animate-pulse rounded" />
                   )}

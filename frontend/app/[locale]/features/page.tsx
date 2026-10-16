@@ -44,7 +44,7 @@ export default async function FeaturesPage() {
       <ScrollReveal className="mt-16 text-center">
         <Link
           href={`/${locale}/register`}
-          className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-primary text-primary-foreground font-bold rounded-xl hover:shadow-xl hover:shadow-primary/30 transition-all"
+          className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-primary text-primary-foreground font-bold rounded-xl hover:bg-brand-700 transition-colors"
         >
           <Sparkles className="w-4 h-4" />
           {t("cta")}

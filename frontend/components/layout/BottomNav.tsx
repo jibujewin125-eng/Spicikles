@@ -10,14 +10,16 @@ interface BottomNavProps {
 
 export function BottomNav({ locale }: BottomNavProps) {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   const isActive = (href: string) => {
     if (!href) return pathname === `/${locale}` || pathname === `/${locale}/dashboard`;
     return pathname === `/${locale}${href}` || pathname.startsWith(`/${locale}${href}/`);
   };
 
-  const isTrader = user?.role === "trader";
+  const role = String(user?.role ?? "").trim().toLowerCase();
+  const isTrader = role === "trader";
+  const isFarmer = role === "farmer";
 
   const traderTabs = [
     { href: "/portal", icon: Home, label: "Home" },
@@ -30,13 +32,21 @@ export function BottomNav({ locale }: BottomNavProps) {
   const farmerTabs = [
     { href: "/dashboard", icon: Home, label: "Home" },
     { href: "/marketplace", icon: ShoppingBag, label: "Market" },
-    { href: "", icon: Calculator, label: "Analyse", center: true },
+    { href: "", icon: Calculator, label: "Profit Analyser", center: true },
     { href: "/calendar", icon: Calendar, label: "Calendar" },
     { href: "/profile", icon: User, label: "Profile" },
   ];
 
-  const tabs = isTrader ? traderTabs : farmerTabs;
+  const tabs = isTrader ? traderTabs : isFarmer ? farmerTabs : null;
   const centerHref = isTrader ? "/bids" : "/calculator";
+
+  if (loading || !tabs) {
+    return (
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.12)]">
+        <div className="h-[68px]" aria-hidden="true" />
+      </nav>
+    );
+  }
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.12)]">

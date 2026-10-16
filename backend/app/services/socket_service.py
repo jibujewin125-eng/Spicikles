@@ -41,6 +41,10 @@ _user_rooms: dict[str, set[str]] = {}
 
 @sio.event
 async def connect(sid, environ, auth):
+    from app.core.database import async_session_factory
+    from sqlalchemy import select
+    from app.models import User
+
     token = auth.get("token") if auth else None
 
     if not token:
@@ -65,8 +69,28 @@ async def connect(sid, environ, auth):
     user_id = payload.get("sub")
     role = payload.get("role")
 
-    if not user_id:
+    # F-35/F-01: only full access tokens open sockets — 2fa_pending,
+    # refresh or revoked-epoch tokens are refused like the REST layer does.
+    if not user_id or payload.get("type") != "access":
         raise socketio.exceptions.ConnectionRefusedError("Invalid token")
+
+    try:
+        async with async_session_factory() as session:
+            result = await session.execute(
+                select(User).where(User.id == uuid.UUID(user_id))
+            )
+            user = result.scalar_one_or_none()
+            if not user or not user.is_active or user.deleted_at is not None:
+                raise socketio.exceptions.ConnectionRefusedError("Account unavailable")
+            if (user.token_version or 0) != int(payload.get("ver", 0)):
+                raise socketio.exceptions.ConnectionRefusedError("Session revoked")
+            if user.suspended_at is not None:
+                raise socketio.exceptions.ConnectionRefusedError("Account suspended")
+    except socketio.exceptions.ConnectionRefusedError:
+        raise
+    except Exception as e:
+        logger.warning(f"Socket auth DB check failed: {sid} ({e})")
+        raise socketio.exceptions.ConnectionRefusedError("Authentication required")
 
     await sio.save_session(sid, {"user_id": user_id, "role": role})
     await sio.enter_room(sid, f"user:{user_id}")
@@ -99,38 +123,119 @@ async def ping(sid):
 
 @sio.event
 async def typing_start(sid, data):
+    # F-35: typing indicators go to the *other* participant, never back to
+    # the sender's own room. The sender must be a participant of the
+    # expression; the event is fanned out to both participant rooms.
     session = await sio.get_session(sid)
     user_id = session.get("user_id")
-    expression_id = data.get("expression_id")
-    if user_id and expression_id:
-        await sio.emit("user_typing", {
-            "user_id": user_id,
-            "expression_id": expression_id,
-        }, room=f"user:{user_id}", skip_sid=sid)
+    expression_id = data.get("expression_id") if isinstance(data, dict) else None
+    if not user_id or not expression_id:
+        return
+    try:
+        from app.core.database import async_session_factory
+
+        async with async_session_factory() as db_session:
+            from app.routers.chat import _check_participant
+
+            expression = await _check_participant(
+                uuid.UUID(str(expression_id)), uuid.UUID(str(user_id)), db_session
+            )
+            from sqlalchemy import select
+            from app.models import Trader
+
+            trader = (
+                await db_session.execute(
+                    select(Trader).where(Trader.id == expression.trader_bid.trader_id)
+                )
+            ).scalar_one_or_none()
+            recipients = {str(expression.farmer_id)}
+            if trader:
+                recipients.add(str(trader.user_id))
+            for recipient in recipients:
+                if recipient == str(user_id):
+                    continue
+                await sio.emit("user_typing", {
+                    "user_id": user_id,
+                    "expression_id": str(expression_id),
+                }, room=f"user:{recipient}")
+    except Exception:
+        return
 
 
 @sio.event
 async def typing_stop(sid, data):
     session = await sio.get_session(sid)
     user_id = session.get("user_id")
-    expression_id = data.get("expression_id")
-    if user_id and expression_id:
-        await sio.emit("user_typing_stop", {
-            "user_id": user_id,
-            "expression_id": expression_id,
-        }, room=f"user:{user_id}", skip_sid=sid)
+    expression_id = data.get("expression_id") if isinstance(data, dict) else None
+    if not user_id or not expression_id:
+        return
+    try:
+        from app.core.database import async_session_factory
+
+        async with async_session_factory() as db_session:
+            from app.routers.chat import _check_participant
+
+            expression = await _check_participant(
+                uuid.UUID(str(expression_id)), uuid.UUID(str(user_id)), db_session
+            )
+            from sqlalchemy import select
+            from app.models import Trader
+
+            trader = (
+                await db_session.execute(
+                    select(Trader).where(Trader.id == expression.trader_bid.trader_id)
+                )
+            ).scalar_one_or_none()
+            recipients = {str(expression.farmer_id)}
+            if trader:
+                recipients.add(str(trader.user_id))
+            for recipient in recipients:
+                if recipient == str(user_id):
+                    continue
+                await sio.emit("user_typing_stop", {
+                    "user_id": user_id,
+                    "expression_id": str(expression_id),
+                }, room=f"user:{recipient}")
+    except Exception:
+        return
 
 
 @sio.event
 async def mark_read(sid, data):
     session = await sio.get_session(sid)
     user_id = session.get("user_id")
-    expression_id = data.get("expression_id")
-    if user_id and expression_id:
-        await sio.emit("messages_read", {
-            "reader_id": user_id,
-            "expression_id": expression_id,
-        }, room=f"user:{user_id}", skip_sid=sid)
+    expression_id = data.get("expression_id") if isinstance(data, dict) else None
+    if not user_id or not expression_id:
+        return
+    try:
+        from app.core.database import async_session_factory
+
+        async with async_session_factory() as db_session:
+            from app.routers.chat import _check_participant
+
+            expression = await _check_participant(
+                uuid.UUID(str(expression_id)), uuid.UUID(str(user_id)), db_session
+            )
+            from sqlalchemy import select
+            from app.models import Trader
+
+            trader = (
+                await db_session.execute(
+                    select(Trader).where(Trader.id == expression.trader_bid.trader_id)
+                )
+            ).scalar_one_or_none()
+            recipients = {str(expression.farmer_id)}
+            if trader:
+                recipients.add(str(trader.user_id))
+            for recipient in recipients:
+                if recipient == str(user_id):
+                    continue
+                await sio.emit("messages_read", {
+                    "reader_id": user_id,
+                    "expression_id": str(expression_id),
+                }, room=f"user:{recipient}")
+    except Exception:
+        return
 
 
 # ── Helper functions for server-side emits ──────────────────────────────────
@@ -151,9 +256,18 @@ async def notify_trader_new_bid(trader_id: str, bid_data: dict):
     await sio.emit("new_bid", bid_data, room=f"trader:{trader_id}")
 
 
-async def notify_bid_status_update(expression_id: str, status: str):
-    """Emit bid_status_updated event (legacy helper, emits globally)."""
-    await sio.emit("bid_status_updated", {
-        "expression_id": expression_id,
-        "status": status,
-    })
+async def notify_bid_status_update(expression_id: str, status: str, user_ids: list | None = None):
+    """Emit bid_status_updated scoped to participants (F-35).
+
+    The legacy global broadcast leaked expression activity to every connected
+    client. Callers must pass the participant user ids; with none provided
+    nothing is emitted.
+    """
+    if not user_ids:
+        logger.warning("notify_bid_status_update called without participants; not broadcasting")
+        return
+    for uid in user_ids:
+        await sio.emit("bid_status_updated", {
+            "expression_id": expression_id,
+            "status": status,
+        }, room=f"user:{uid}")

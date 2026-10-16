@@ -39,6 +39,10 @@ export default function DangerZone() {
     try {
       await api.post("/settings/account/delete", { password: deletePw, confirmation: "DELETE" })
       toast.success("Account deleted")
+      // Deliberate hard navigation: deletion must purge every piece of
+      // in-memory client state (auth context, sockets), which a client-side
+      // transition would keep alive until the next reload.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/"
     } catch (err: any) {
       toast.error(err.message || "Failed to delete account")

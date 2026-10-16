@@ -32,7 +32,7 @@ export default function CalendarPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">Transaction Calendar</h1>
           <p className="text-muted-foreground mt-1 text-sm">Log sales, visualize revenue trends, and track your best-performing spices over time</p>
         </div>
-        <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground text-sm font-bold rounded-xl transition-all shadow-lg shadow-primary/30 hover:shadow-xl">
+        <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground text-sm font-bold rounded-xl hover:bg-brand-700 transition-colors">
           <Plus className="w-4 h-4" /> Add Sale
         </button>
       </div>

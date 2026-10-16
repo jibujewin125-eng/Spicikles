@@ -29,7 +29,13 @@ async def get_marketplace_listings(
             Trader.zone,
         )
         .join(Trader, TraderBid.trader_id == Trader.id)
-        .where(TraderBid.active_until.is_(None) | (TraderBid.active_until > datetime.now(timezone.utc)))
+        .join(User, Trader.user_id == User.id)
+        .where(
+            Trader.verified.is_(True),
+            User.deleted_at.is_(None),
+            User.is_active.is_(True),
+            TraderBid.active_until.is_(None) | (TraderBid.active_until > datetime.now(timezone.utc)),
+        )
         .order_by(desc(TraderBid.created_at))
     )
     if commodity:
@@ -95,8 +101,12 @@ async def get_marketplace_product(
             Trader.user_id,
         )
         .join(Trader, TraderBid.trader_id == Trader.id)
+        .join(User, Trader.user_id == User.id)
         .where(
             lookup,
+            Trader.verified.is_(True),
+            User.deleted_at.is_(None),
+            User.is_active.is_(True),
             (TraderBid.active_until.is_(None) | (TraderBid.active_until > datetime.now(timezone.utc)))
         )
     )

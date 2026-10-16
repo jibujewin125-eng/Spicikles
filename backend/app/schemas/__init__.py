@@ -279,9 +279,9 @@ class TraderBidUpdate(BaseModel):
 
 
 class TraderBidResponse(BaseModel):
-    id: str
+    # F-32: only the public reference leaves the server. The internal UUID
+    # ``id`` and the owner ``trader_id`` are never serialized.
     public_id: str
-    trader_id: str
     commodity: str
     bid_price_per_kg: float
     image_url: Optional[str] = None
@@ -295,10 +295,10 @@ class TraderBidResponse(BaseModel):
     def convert_uuids(cls, data):
         if hasattr(data, '__dict__'):
             data = {k: v for k, v in data.__dict__.items() if not k.startswith('_')}
-        if 'id' in data and not isinstance(data['id'], str):
-            data['id'] = str(data['id'])
-        if 'trader_id' in data and not isinstance(data['trader_id'], str):
-            data['trader_id'] = str(data['trader_id'])
+        # Strip internal identifiers even if present on the ORM object.
+        if isinstance(data, dict):
+            data.pop("id", None)
+            data.pop("trader_id", None)
         if 'bid_price_per_kg' in data and hasattr(data['bid_price_per_kg'], '__float__'):
             data['bid_price_per_kg'] = float(data['bid_price_per_kg'])
         return data

@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
+import { Card } from "@/components/ui/card"
 
 type ContactPerm = "relevant" | "interact" | "nobody"
 
@@ -67,20 +68,29 @@ export default function PrivacySettings() {
       <div className="space-y-3">
         <Label>Contact permissions</Label>
         {options.map((opt) => (
-          <label key={opt.value} className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${data.contact_permissions === opt.value ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}>
-            <input
-              type="radio"
-              name="contact_permissions"
-              value={opt.value}
-              checked={data.contact_permissions === opt.value}
-              onChange={() => setData((p) => ({ ...p, contact_permissions: opt.value }))}
-              className="mt-0.5 accent-primary"
-            />
-            <div>
-              <p className="text-sm font-medium text-foreground">{opt.label}</p>
-              <p className="text-xs text-muted-foreground">{opt.desc}</p>
-            </div>
-          </label>
+          <Card
+            key={opt.value}
+            className={`transition-colors ${
+              data.contact_permissions === opt.value
+                ? "border-primary bg-primary/5"
+                : "border-border hover:bg-muted/50"
+            }`}
+          >
+            <label className="flex items-start gap-3 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="contact_permissions"
+                value={opt.value}
+                checked={data.contact_permissions === opt.value}
+                onChange={() => setData((p) => ({ ...p, contact_permissions: opt.value }))}
+                className="mt-0.5 accent-primary"
+              />
+              <div>
+                <p className="text-sm font-medium text-foreground">{opt.label}</p>
+                <p className="text-xs text-muted-foreground">{opt.desc}</p>
+              </div>
+            </label>
+          </Card>
         ))}
       </div>
 

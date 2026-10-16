@@ -1,11 +1,11 @@
 "use client";
-
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Send, Loader2, Check, CheckCheck } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 import { fetchMessages, sendMessage } from "@/lib/chat";
 import type { MessageData } from "@/lib/chat";
 import { onSocketEvent, emitTypingStart, emitTypingStop, emitMarkRead } from "@/lib/socket";
+import { Card, CardContent } from "@/components/ui/card";
 
 function timeAgo(dateString: string): string {
   const now = new Date();
@@ -21,13 +21,15 @@ function timeAgo(dateString: string): string {
 function TypingIndicator() {
   return (
     <div className="flex justify-start">
-      <div className="bg-muted/40 border border-border rounded-2xl rounded-bl-md px-4 py-3">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "0ms" }} />
-          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "150ms" }} />
-          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "300ms" }} />
-        </div>
-      </div>
+      <Card className="bg-muted/40 border border-border rounded-2xl rounded-bl-md px-4 py-3">
+        <CardContent className="p-0">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "0ms" }} />
+            <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "150ms" }} />
+            <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "300ms" }} />
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

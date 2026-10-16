@@ -17,19 +17,27 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return _bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None, token_type: str = "access") -> str:
+    import uuid as _uuid
     to_encode = data.copy()
+    # Preserve caller-supplied type for 2FA pending tokens; never overwrite it.
+    # Default is "access" for normal sessions.
+    to_encode.setdefault("type", token_type)
+    to_encode.setdefault("jti", str(_uuid.uuid4()))
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
     )
-    to_encode.update({"exp": expire, "type": "access"})
+    to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
 def create_refresh_token(data: dict) -> str:
+    import uuid as _uuid
     to_encode = data.copy()
+    to_encode.setdefault("type", "refresh")
+    to_encode.setdefault("jti", str(_uuid.uuid4()))
     expire = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
-    to_encode.update({"exp": expire, "type": "refresh"})
+    to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 

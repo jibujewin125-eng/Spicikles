@@ -33,13 +33,8 @@ async function refreshAccessToken(): Promise<boolean> {
       credentials: "include",
     });
     if (res.ok) {
-      const data = await res.json();
-      if (data.access_token) {
-        document.cookie = `access_token=${data.access_token}; path=/; samesite=lax; max-age=${15 * 60}`;
-      }
-      if (data.refresh_token) {
-        document.cookie = `refresh_token=${data.refresh_token}; path=/; samesite=lax; max-age=${7 * 24 * 60 * 60}`;
-      }
+      // F-03: backend Set-Cookie (HttpOnly) is applied by the browser.
+      // Never mirror tokens into document.cookie here.
       authExpiredDispatched = false;
       return true;
     }
@@ -81,6 +76,11 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
       credentials: "include",
     });
   } catch (fetchErr) {
+    // An aborted request is the caller cancelling, not the backend going away.
+    // Marking it offline here would wrongly short-circuit later requests.
+    if (fetchErr instanceof DOMException && fetchErr.name === "AbortError") {
+      throw fetchErr;
+    }
     backendOnline = false;
     lastCheck = Date.now();
     throw new Error("BACKEND_OFFLINE");
@@ -154,8 +154,8 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
 }
 
 export const api = {
-  get: <T>(endpoint: string, token?: string) =>
-    apiFetch<T>(endpoint, { method: "GET", token }),
+  get: <T>(endpoint: string, token?: string, signal?: AbortSignal) =>
+    apiFetch<T>(endpoint, { method: "GET", token, signal }),
 
   post: <T>(endpoint: string, body?: unknown, token?: string) =>
     apiFetch<T>(endpoint, { method: "POST", body: body ? JSON.stringify(body) : undefined, token }),

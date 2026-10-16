@@ -225,7 +225,7 @@ export default function RegisterPage() {
                 type="submit"
                 loading={loading}
                 disabled={!!rateLimitRetry}
-                className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
+                  className="w-full py-3.5 rounded-xl"
                 size="lg"
               >
                 Create Account <ArrowRight className="w-4 h-4" />

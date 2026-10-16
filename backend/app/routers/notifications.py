@@ -19,7 +19,8 @@ from sqlalchemy import select, update, func, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_role
+from app.core.deps import AdminContext, get_current_user, require_permission, require_role
+from app.core.permissions import NOTIFICATIONS_MANAGE
 from app.models import User, Notification, NotificationPreference
 from app.schemas import NotificationPreferenceUpdate
 from app.services.notification_service import notification_to_dict
@@ -267,12 +268,33 @@ async def update_preferences(
 @router.post("/cleanup")
 async def cleanup_old_notifications(
     days: int = Query(90, ge=7, le=365),
+    confirm: bool = Query(False),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    ctx: AdminContext = Depends(require_permission(NOTIFICATIONS_MANAGE)),
 ):
     from datetime import timedelta, timezone
+    from app.services import audit as audit_service
+
+    # F-08: role-only guard replaced with assignment-backed permission, plus
+    # explicit confirmation and audit trail for an irreversible bulk delete.
+    if not confirm:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Pass confirm=true to delete old notifications.", "code": "CONFIRM_REQUIRED"},
+        )
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     stmt = delete(Notification).where(Notification.created_at < cutoff)
     result = await db.execute(stmt)
+    deleted = result.rowcount or 0
+    await audit_service.record_audit(
+        db,
+        actor=ctx.user,
+        admin_role=ctx.admin_role,
+        action="notifications.cleanup",
+        entity_type="notification",
+        entity_id=None,
+        reason=f"Cleanup notifications older than {days} days",
+        context={"days": days, "deleted": deleted},
+    )
     await db.commit()
-    return {"deleted": result.rowcount, "older_than_days": days}
+    return {"deleted": deleted, "older_than_days": days}

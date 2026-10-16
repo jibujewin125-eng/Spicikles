@@ -1,7 +1,9 @@
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from httpx import AsyncClient
+
+from app.core.rate_limiter import check_rate_limit
 
 router = APIRouter(prefix="/geo", tags=["geo"])
 
@@ -13,7 +15,13 @@ USER_AGENT = "Spicikles/1.0 (https://spicikles.com; contact@spicikles.com)"
 
 
 @router.get("/search")
-async def search_location(q: str = Query(..., min_length=2, max_length=200)):
+async def search_location(q: str = Query(..., min_length=2, max_length=200), request: Request = None):
+    from app.core.rate_limiter import check_rate_limit
+
+    # F-18: per-IP rate limit so the backend cannot be abused as a free
+    # geocode proxy (Nominatim usage policy requires rate discipline).
+    client_ip = request.client.host if request and request.client else "unknown"
+    check_rate_limit(f"geo:{client_ip}", max_attempts=30, window_seconds=60)
     if not q.strip():
         return {"results": []}
 

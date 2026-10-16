@@ -2,6 +2,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Clock } from "lucide-react";
 import { safeDateFormat } from "@/lib/utils";
+import { Card, CardContent } from "@/components/ui/card";
 
 interface Expression {
   id: string;
@@ -38,54 +39,58 @@ const statusColors: Record<string, string> = {
 export function ExpressionHistory({ expressions, role }: ExpressionHistoryProps) {
   if (expressions.length === 0) {
     return (
-      <div className="bg-card rounded-2xl border border-border p-6">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-          {role === "farmer" ? "Traders I Expressed Interest In" : "Farmers Who Expressed Interest"}
-        </h2>
-        <div className="text-center py-8">
-          <Clock className="w-8 h-8 text-muted-foreground/50 mx-auto mb-2" />
-          <p className="text-sm text-muted-foreground">No expressions yet</p>
-        </div>
-      </div>
+      <Card>
+        <CardContent className="p-6">
+          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
+            {role === "farmer" ? "Traders I Expressed Interest In" : "Farmers Who Expressed Interest"}
+          </h2>
+          <div className="text-center py-8">
+            <Clock className="w-8 h-8 text-muted-foreground/50 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">No expressions yet</p>
+          </div>
+        </CardContent>
+      </Card>
     );
   }
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-6">
-      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-        {role === "farmer" ? "Traders I Expressed Interest In" : "Farmers Who Expressed Interest"}
-      </h2>
-      <div className="space-y-3">
-        {expressions.map((expr, index) => (
-          <div
-            key={expr.id}
-            className="group p-3 rounded-xl bg-muted/30 border border-border/50 transition-all duration-200 ease-out hover:bg-muted/50 hover:border-border/80"
-            style={{
-              animationDelay: `${index * 50}ms`,
-            }}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-medium text-foreground">
-                {role === "farmer"
-                  ? expr.store_name || expr.trader_name || "Unknown Trader"
-                  : expr.farmer_name || expr.farmer_email || "Unknown Farmer"}
+    <Card>
+      <CardContent className="p-6">
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
+          {role === "farmer" ? "Traders I Expressed Interest In" : "Farmers Who Expressed Interest"}
+        </h2>
+        <div className="space-y-3">
+          {expressions.map((expr, index) => (
+            <div
+              key={expr.id}
+              className="group p-3 rounded-xl bg-muted/30 border border-border/50 transition-all duration-200 ease-out hover:bg-muted/50 hover:border-border/80"
+              style={{
+                animationDelay: `${index * 50}ms`,
+              }}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-sm font-medium text-foreground">
+                  {role === "farmer"
+                    ? expr.store_name || expr.trader_name || "Unknown Trader"
+                    : expr.farmer_name || expr.farmer_email || "Unknown Farmer"}
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] capitalize border ${statusColors[expr.status] || ""}`}
+                >
+                  {expr.status}
+                </Badge>
               </div>
-              <Badge
-                variant="outline"
-                className={`text-[10px] capitalize border ${statusColors[expr.status] || ""}`}
-              >
-                {expr.status}
-              </Badge>
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {commodityLabels[expr.commodity] || expr.commodity} · {expr.yield_qty_kg} kg · ₹{expr.bid_price_per_kg.toLocaleString()}/kg
+                </span>
+                <span>{safeDateFormat(expr.created_at, "en-IN", { month: "short", day: "numeric" })}</span>
+              </div>
             </div>
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>
-                {commodityLabels[expr.commodity] || expr.commodity} · {expr.yield_qty_kg} kg · ₹{expr.bid_price_per_kg.toLocaleString()}/kg
-              </span>
-              <span>{safeDateFormat(expr.created_at, "en-IN", { month: "short", day: "numeric" })}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

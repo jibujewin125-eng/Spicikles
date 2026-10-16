@@ -8,6 +8,7 @@ import { safeDateFormat } from "@/lib/utils";
 import { BadgeCheck, Navigation, Send, ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent } from "@/components/ui/card";
 
 const COMMODITY_LABELS: Record<string, string> = {
   cardamom: "Cardamom",
@@ -96,7 +97,8 @@ export default function TraderProfilePage() {
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
 
-      <div className="bg-card rounded-2xl border border-border p-6 mb-6">
+      <Card className="mb-6">
+        <CardContent className="p-6">
         <div className="flex items-start gap-4">
           <div className="w-14 h-14 rounded-full bg-primary/20 flex items-center justify-center text-primary font-black text-lg flex-shrink-0">
             {(sanitize(trader.store_name) || "T").charAt(0).toUpperCase()}
@@ -127,9 +129,11 @@ export default function TraderProfilePage() {
             </Button>
           )}
         </div>
-      </div>
+        </CardContent>
+      </Card>
 
-      <div className="bg-card rounded-2xl border border-border p-6">
+      <Card>
+        <CardContent className="p-6">
         <h2 className="text-lg font-bold text-foreground mb-4">Active Bids</h2>
         {trader.current_bids.length === 0 ? (
           <p className="text-sm text-muted-foreground">No active bids at the moment.</p>
@@ -166,7 +170,8 @@ export default function TraderProfilePage() {
             ))}
           </div>
         )}
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

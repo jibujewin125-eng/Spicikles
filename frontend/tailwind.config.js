@@ -64,6 +64,19 @@ module.exports = {
           DEFAULT: "#22c55e",
           light: "#4ade80",
         },
+        // Tokens consumed by the shadcn Sidebar. Mapped onto the project's
+        // existing surface and brand colours rather than shadcn's stock neutral
+        // scale, so the console sidebar matches the rest of Spicikles.
+        sidebar: {
+          DEFAULT: "hsl(var(--sidebar-background))",
+          foreground: "hsl(var(--sidebar-foreground))",
+          primary: "hsl(var(--sidebar-primary))",
+          "primary-foreground": "hsl(var(--sidebar-primary-foreground))",
+          accent: "hsl(var(--sidebar-accent))",
+          "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
+          border: "hsl(var(--sidebar-border))",
+          ring: "hsl(var(--sidebar-ring))",
+        },
       },
       fontFamily: {
         display: ["var(--font-display)"],

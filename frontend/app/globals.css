@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 :root {
+  /* Dark theme is the default; .light overrides these tokens. Declaring
+     color-scheme keeps native widgets (select popups, scrollbars, form
+     controls) from painting a light background behind light text. */
+  color-scheme: dark;
+
   /* ── Brand green scale ──
      One hue for the whole product: the green ramp, anchored on #22c55e (500).
      Roles are split by purpose, not by hue, so the colour reads as one green:
@@ -125,10 +130,23 @@
   --border: 30 4% 22%;
   --input: 25 6% 16%;
   --ring: 142 76% 36%;
+
+  /* shadcn Sidebar tokens. Dark-first, matching the app shell: a slightly
+     recessed surface for the rail, with the brand green marking the active
+     item. */
+  --sidebar-background: 25 8% 11%;
+  --sidebar-foreground: 30 8% 88%;
+  --sidebar-primary: 142 76% 36%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 25 6% 18%;
+  --sidebar-accent-foreground: 30 8% 96%;
+  --sidebar-border: 30 4% 22%;
+  --sidebar-ring: 142 76% 36%;
 }
 
 /* ── Light theme ── */
 .light {
+  color-scheme: light;
   --bg-canvas: #f8f7f4;
   --bg-surface: #ffffff;
   --bg-elevated: #f0efec;
@@ -166,6 +184,16 @@
   --border: 60 6% 90%;
   --input: 60 4% 96%;
   --ring: 142 76% 36%;
+
+  /* shadcn Sidebar tokens, light theme. */
+  --sidebar-background: 48 20% 98%;
+  --sidebar-foreground: 24 10% 16%;
+  --sidebar-primary: 142 76% 30%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 48 12% 92%;
+  --sidebar-accent-foreground: 24 10% 12%;
+  --sidebar-border: 60 6% 88%;
+  --sidebar-ring: 142 76% 36%;
 }
 
 .light body {
@@ -228,6 +256,22 @@
 
   input, textarea, select, button {
     font-family: inherit;
+  }
+
+  /* Native <select> popups are rendered by the OS, not by us, so they ignore
+     utility classes. Without this the option list paints on the UA default
+     background while inheriting near-white text — white boxes, white letters. */
+  select option,
+  select optgroup {
+    background-color: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+  }
+
+  select option:checked {
+    /* color-mix, not hsl(): --primary resolves to a hex, so hsl(var(--primary))
+       would be invalid and the whole declaration would be dropped. */
+    background-color: color-mix(in srgb, hsl(var(--popover)) 82%, var(--primary));
+    color: hsl(var(--popover-foreground));
   }
 
   @media (prefers-reduced-motion: reduce) {

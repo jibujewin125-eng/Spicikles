@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef } from "react";
+import Image from "next/image";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { X, ChevronDown, Upload, Image as ImageIcon } from "lucide-react";
@@ -171,7 +172,9 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
             />
             {preview ? (
               <div className="relative">
-                <img src={preview} alt="Preview" className="w-full h-32 object-cover rounded-xl border border-border" />
+                {/* Preview is a FileReader data: URL — next/image serves those
+                    as-is, unoptimized. */}
+                <Image src={preview} alt="Preview" width={640} height={128} unoptimized className="w-full h-32 object-cover rounded-xl border border-border" />
                 <button
                   type="button"
                   onClick={() => { setFile(null); setPreview(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}

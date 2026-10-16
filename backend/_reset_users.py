@@ -1,9 +1,11 @@
 """
 One-shot script: Wipe all users and seed 3 test accounts.
-Run:  python _reset_users.py
-Safe: uses existing models/config, no side effects beyond user data.
+Run:  python _reset_users.py --confirm
+DEV ONLY: refuses to run against non-local databases or without explicit flag.
 """
 import asyncio
+import os
+import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -15,28 +17,36 @@ from app.core.auth import hash_password
 from app.models import User, Trader
 
 
-# PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from seed users
-SEED_USERS = [
-    {
-        "email": "admin@spicikles.com",
-        "password": "admin123",
-        "role": "admin",
-    },
-    {
-        "email": "farmer@spicikles.com",
-        "password": "farmer123",
-        "role": "farmer",
-    },
-    {
-        "email": "trader@spicikles.com",
-        "password": "trader123",
-        "role": "trader",
-        "store_name": "Kerala Spice Exports",
-    },
-]
+def _seed_credentials():
+    # F-17: never hardcode passwords. Read from env, require explicit values.
+    return [
+        {"email": "admin@spicikles.com", "password": os.getenv("SEED_ADMIN_PASSWORD", ""), "role": "admin"},
+        {"email": "farmer@spicikles.com", "password": os.getenv("SEED_FARMER_PASSWORD", ""), "role": "farmer"},
+        {"email": "trader@spicikles.com", "password": os.getenv("SEED_TRADER_PASSWORD", ""), "role": "trader", "store_name": "Kerala Spice Exports"},
+    ]
 
 
 async def reset():
+    from app.core.config import settings
+
+    # F-17: guard against production use.
+    if "--confirm" not in sys.argv:
+        print("Refusing: pass --confirm to run this destructive dev-only script.")
+        sys.exit(1)
+    db_url = settings.database_url.lower()
+    if not any(h in db_url for h in ("localhost", "127.0.0.1", ":5432/spicikles")) or "prod" in db_url:
+        print("Refusing: database URL does not look like a local dev database.")
+        sys.exit(1)
+    if os.getenv("ENV", "dev").lower() not in ("dev", "development", "test", "local"):
+        print("Refusing: ENV is not a dev environment.")
+        sys.exit(1)
+
+    seeds = _seed_credentials()
+    missing = [s["email"] for s in seeds if not s["password"] or len(s["password"]) < 12]
+    if missing:
+        print(f"Refusing: set SEED_*_PASSWORD (>=12 chars) for: {', '.join(missing)}")
+        sys.exit(1)
+
     async with async_session_factory() as db:
         try:
             # ── Step 1: Delete all existing users ──
@@ -45,8 +55,7 @@ async def reset():
             print(f"  Deleted {deleted} user(s) and all cascaded data.")
 
             # ── Step 2: Seed fresh test accounts ──
-            for acct in SEED_USERS:
-                # PAYMENT_GATE_REMOVED — tier, tokens_remaining, token_version removed from User creation
+            for acct in seeds:
                 user = User(
                     id=uuid.uuid4(),
                     email=acct["email"],
@@ -66,14 +75,10 @@ async def reset():
                     )
                     db.add(trader)
 
-                print(f"  Created: {acct['email']}  /  {acct['password']}  ({acct['role']})")
+                print(f"  Created: {acct['email']}  ({acct['role']})")
 
             await db.commit()
             print("\nDone. Database reset complete.\n")
-            print("Test accounts:")
-            print("  admin@spicikles.com  / admin123   (admin)")
-            print("  farmer@spicikles.com / farmer123  (farmer)")
-            print("  trader@spicikles.com / trader123  (trader)")
 
         except Exception as e:
             await db.rollback()

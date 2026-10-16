@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.core.deps import get_current_user, require_role
+from app.core.deps import feature_gate, get_current_user, require_role
 from app.models import User, Trader, TraderBid, BidExpression
 from app.schemas import (
     TraderResponse, TraderDetailPremium, TraderBidCreate, TraderBidUpdate, TraderBidResponse,
@@ -16,6 +16,7 @@ from app.schemas import (
 )
 # PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
 from app.services.geo_service import find_nearby_traders, calculate_distance
+from app.services.admin_settings import FLAG_TRADER_DISCOVERY_MAP
 from app.services.bid_identity import require_bid
 from app.services.notification_service import NotificationService
 
@@ -30,6 +31,15 @@ async def get_nearby_traders(
     radius: float = Query(100),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    _feature=Depends(
+        feature_gate(
+            FLAG_TRADER_DISCOVERY_MAP,
+            message=(
+                "Trader discovery is temporarily unavailable. "
+                "It has been switched off by the platform."
+            ),
+        )
+    ),
 ):
     try:
         nearby = await find_nearby_traders(db, lat, lng, radius, commodity)
@@ -172,6 +182,21 @@ async def get_trader_detail(
             detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
         )
 
+    # F-06: deleted owners are invisible; unverified traders are only visible
+    # to themselves or admins.
+    owner_result = await db.execute(select(User).where(User.id == trader.user_id))
+    owner = owner_result.scalar_one_or_none()
+    if not owner or owner.deleted_at is not None or not owner.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
+        )
+    if not trader.verified and owner.id != current_user.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
+        )
+
     # PAYMENT_GATE_REMOVED — Previously checked user.tier == "premium" and deducted token for farmers.
     # To reinstate: restore the is_premium check and deduct_token() call above this line.
 
@@ -226,12 +251,50 @@ async def create_bid(
             detail={"detail": "Trader account not yet verified by admin", "code": "TRADER_NOT_VERIFIED"},
         )
 
+    # The bid's active window is bounded by platform configuration.
+    # ``marketplace.bid_max_active_days`` is an administrator-editable setting,
+    # so this is the point at which that setting has a real effect: a request for
+    # a longer window than the platform allows is rejected rather than silently
+    # truncated, so the trader is told why.
     from datetime import timedelta
+
+    from app.services import runtime_config
+
+    max_days = await runtime_config.bid_max_active_days()
+    default_days = await runtime_config.bid_default_active_days()
+
+    requested_until = body.active_until
+    if requested_until is not None and requested_until.tzinfo is None:
+        requested_until = requested_until.replace(tzinfo=timezone.utc)
+
+    now = datetime.now(timezone.utc)
+    if requested_until is None:
+        active_until = now + timedelta(days=default_days)
+    elif requested_until <= now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": "The active-until date must be in the future.",
+                "code": "INVALID_ACTIVE_UNTIL",
+            },
+        )
+    elif requested_until > now + timedelta(days=max_days):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": f"A listing may stay active for at most {max_days} days.",
+                "code": "ACTIVE_UNTIL_TOO_FAR",
+                "max_days": max_days,
+            },
+        )
+    else:
+        active_until = requested_until
+
     bid = TraderBid(
         trader_id=trader.id,
         commodity=body.commodity,
         bid_price_per_kg=body.bid_price_per_kg,
-        active_until=body.active_until or (datetime.now(timezone.utc) + timedelta(days=7)),
+        active_until=active_until,
     )
     db.add(bid)
     await db.commit()
@@ -246,6 +309,9 @@ async def upload_bid_photo(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
+    from app.core.rate_limiter import check_rate_limit
+
+    check_rate_limit(f"upload:{current_user.id}", max_attempts=20, window_seconds=3600)
     bid = await require_bid(bid_id, db)
 
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
@@ -257,10 +323,20 @@ async def upload_bid_photo(
     if file.content_type not in allowed_types:
         raise HTTPException(status_code=400, detail={"detail": "File must be JPEG, PNG, WebP, or GIF", "code": "INVALID_FILE_TYPE"})
 
+    # F-11: stream in chunks with a running cap — never buffer an unbounded
+    # body before the size check.
     max_size = 5 * 1024 * 1024
-    contents = await file.read()
-    if len(contents) > max_size:
-        raise HTTPException(status_code=400, detail={"detail": "File must be under 5MB", "code": "FILE_TOO_LARGE"})
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_size:
+            raise HTTPException(status_code=400, detail={"detail": "File must be under 5MB", "code": "FILE_TOO_LARGE"})
+        chunks.append(chunk)
+    contents = b"".join(chunks)
 
     ext_map = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
     ext = ext_map.get(file.content_type, "jpg")
@@ -286,6 +362,9 @@ async def update_bid(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
+    from datetime import timedelta
+    from app.services import runtime_config
+
     bid = await require_bid(bid_id, db)
 
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
@@ -293,10 +372,33 @@ async def update_bid(
     if not trader or bid.trader_id != trader.id:
         raise HTTPException(status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"})
 
+    # F-09/F-33: same gates as create_bid — verified trader, future
+    # active_until within max window, UTC-normalized.
+    if not trader.verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"detail": "Trader account not yet verified by admin", "code": "TRADER_NOT_VERIFIED"},
+        )
+
     if body.bid_price_per_kg is not None:
         bid.bid_price_per_kg = body.bid_price_per_kg
     if body.active_until is not None:
-        bid.active_until = body.active_until
+        requested = body.active_until
+        if requested.tzinfo is None:
+            requested = requested.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        max_days = await runtime_config.bid_max_active_days()
+        if requested <= now:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"detail": "The active-until date must be in the future.", "code": "INVALID_ACTIVE_UNTIL"},
+            )
+        if requested > now + timedelta(days=max_days):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"detail": f"A listing may stay active for at most {max_days} days.", "code": "ACTIVE_UNTIL_TOO_FAR", "max_days": max_days},
+            )
+        bid.active_until = requested
     if body.commodity is not None:
         bid.commodity = body.commodity
 
@@ -377,8 +479,38 @@ async def update_bid_status(
     if not bid or bid.trader_id != trader.id:
         raise HTTPException(status_code=403, detail={"detail": "Not your bid expression", "code": "NOT_OWNER"})
 
+    # F-10: moderation-terminal states are immutable from the trader path;
+    # idempotent no-ops skip notifications and audit noise.
+    TERMINAL_FROM_TRADER = {"declined"}
+    if expression.status in TERMINAL_FROM_TRADER:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"detail": "This expression has a final moderation outcome and cannot be changed.", "code": "EXPRESSION_TERMINAL"},
+        )
+    if expression.status == status:
+        return {"expression_id": expression_id, "status": status}
+
+    old_status = expression.status
     expression.status = status
     await db.commit()
+
+    # Audit every real transition (actor, from, to).
+    try:
+        from app.models import AuditLog
+        db.add(AuditLog(
+            actor_id=current_user.id,
+            actor_email=current_user.email,
+            actor_role=current_user.role,
+            action="bid_expression.status_changed",
+            entity_type="bid_expression",
+            entity_id=expression_id,
+            outcome="success",
+            before_state={"status": old_status},
+            after_state={"status": status},
+        ))
+        await db.commit()
+    except Exception:
+        pass
 
     # Send notifications based on status change
     try:
@@ -457,6 +589,10 @@ async def express_interest(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("farmer")),
 ):
+    from sqlalchemy.exc import IntegrityError
+    from app.core.rate_limiter import check_rate_limit
+
+    check_rate_limit(f"express:{current_user.id}", max_attempts=20, window_seconds=3600)
     bid = await require_bid(body.trader_bid_id, db)
 
     if bid.active_until and bid.active_until < datetime.now(timezone.utc):
@@ -481,7 +617,12 @@ async def express_interest(
         yield_qty_kg=body.yield_qty_kg,
     )
     db.add(expression)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # F-22: concurrent double-submit race — unique constraint wins.
+        await db.rollback()
+        raise HTTPException(status_code=409, detail={"detail": "You have already expressed interest in this bid", "code": "DUPLICATE_EXPRESSION"})
     await db.refresh(expression)
 
     # Notify the trader who owns this bid
@@ -610,14 +751,44 @@ async def get_map_farmers(
     minLng: float = Query(...),
     maxLat: float = Query(...),
     maxLng: float = Query(...),
-    query: str = Query(None),
-    spices: str = Query(None),
-    minRating: float = Query(None),
-    organic: bool = Query(None),
-    export_ready: bool = Query(None),
+    query: str | None = Query(None),
+    spices: str | None = Query(None),
+    minRating: float | None = Query(None),
+    organic: bool | None = Query(None),
+    export_ready: bool | None = Query(None),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _feature=Depends(
+        feature_gate(
+            FLAG_TRADER_DISCOVERY_MAP,
+            message=(
+                "Trader discovery is temporarily unavailable. "
+                "It has been switched off by the platform."
+            ),
+        )
+    ),
 ):
     from sqlalchemy import text as sa_text
+    from fastapi import status as _status
+
+    # F-04: authenticated, verified-only, bounded bbox. Anonymous enumeration
+    # of names + exact coordinates (incl. unverified) is closed.
+    # F-31: advertised filters are no longer silently ignored — unsupported
+    # filters are rejected so the contract is honest.
+    if spices is not None or minRating is not None or organic is not None or export_ready is not None:
+        raise HTTPException(
+            status_code=_status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": "Filters spices/minRating/organic/export_ready are not supported by this endpoint.",
+                "code": "UNSUPPORTED_FILTER",
+            },
+        )
+    # Bound bbox area to prevent world-scale tiling (max ~2x2 degrees).
+    if abs(maxLat - minLat) > 2 or abs(maxLng - minLng) > 2:
+        raise HTTPException(
+            status_code=_status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Bounding box too large. Zoom in to search.", "code": "BBOX_TOO_LARGE"},
+        )
 
     sql = """
         SELECT
@@ -631,11 +802,13 @@ async def get_map_farmers(
             ST_Y(t.location::geometry) AS latitude,
             ST_X(t.location::geometry) AS longitude,
             t.zone AS village,
-            t.address AS district,
+            NULL AS district,
             '[]'::jsonb AS inventory
         FROM traders t
         JOIN users u ON u.id = t.user_id
         WHERE t.location IS NOT NULL
+          AND t.verified IS TRUE
+          AND u.deleted_at IS NULL
           AND ST_Y(t.location::geometry) BETWEEN :min_lat AND :max_lat
           AND ST_X(t.location::geometry) BETWEEN :min_lng AND :max_lng
     """
@@ -645,13 +818,17 @@ async def get_map_farmers(
         sql += " AND u.name ILIKE :q"
         params["q"] = f"%{query}%"
 
-    sql += " ORDER BY u.name LIMIT 200"
+    sql += " ORDER BY u.name LIMIT 100"
 
     result = await db.execute(sa_text(sql), params)
     rows = result.fetchall()
 
     data = []
     for row in rows:
+        # Round coordinates to ~100m so exact farm-gate locations are not
+        # disclosed; street address is never returned (F-04).
+        lat = round(float(row[7]), 3) if row[7] else None
+        lng = round(float(row[8]), 3) if row[8] else None
         data.append({
             "id": str(row[0]),
             "name": row[1] or "Unknown",
@@ -661,8 +838,8 @@ async def get_map_farmers(
             "is_organic": row[4],
             "is_export_ready": row[5],
             "rating": row[6],
-            "latitude": float(row[7]) if row[7] else None,
-            "longitude": float(row[8]) if row[8] else None,
+            "latitude": lat,
+            "longitude": lng,
             "village": row[9],
             "district": row[10],
             "inventory": row[11] if row[11] else [],

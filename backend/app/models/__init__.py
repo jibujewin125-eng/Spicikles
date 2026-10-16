@@ -26,8 +26,210 @@ class User(Base):
     two_factor_enabled = Column(Boolean, nullable=False, default=False)
     two_factor_secret = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Revocation epoch: bumped on password change/reset, revoke-all, disable,
+    # 2FA changes and account deletion. Issued JWTs carry ``ver`` and are
+    # rejected when it no longer matches. Restores server-side revocation
+    # for otherwise-stateless tokens.
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
+    # Soft-delete / anonymisation marker. Read paths must exclude rows where
+    # this is set; admin restore is only allowed when this is NULL (F-20).
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Reversible suspension. Enforcement lives in deps.get_current_user, which
+    # rejects an access token whose subject is suspended. No rows are deleted
+    # and no trading history is touched.
+    suspended_at = Column(DateTime(timezone=True), nullable=True)
+    suspension_reason = Column(Text, nullable=True)
+    suspension_expires_at = Column(DateTime(timezone=True), nullable=True)
+    suspended_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     trader = relationship("Trader", back_populates="user", uselist=False)
+    admin_assignment = relationship(
+        "AdminAssignment", back_populates="user", uselist=False, foreign_keys="AdminAssignment.user_id"
+    )
+
+
+# Administrative roles. Kept in a separate table so ``users.role`` keeps its
+# existing farmer/trader/admin CHECK constraint and every existing
+# ``require_role()`` call site, registration path and nav filter is untouched.
+ADMIN_ROLES = (
+    "super_admin",
+    "admin",
+    "verification_officer",
+    "marketplace_ops",
+    "support_officer",
+    "analyst",
+)
+
+
+class AdminAssignment(Base):
+    """Grants one administrative role to an existing user.
+
+    ``super_admin`` is the only role permitted to grant or revoke access, and it
+    can never be self-assigned: the endpoint requires an existing super_admin
+    actor and rejects attempts to modify one's own assignment.
+    """
+
+    __tablename__ = "admin_assignments"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    admin_role = Column(String(40), nullable=False)
+    granted_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    granted_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    note = Column(Text, nullable=True)
+
+    user = relationship("User", back_populates="admin_assignment", foreign_keys=[user_id])
+
+
+class AuditLog(Base):
+    """Append-only administrative audit record.
+
+    A database trigger rejects UPDATE and DELETE on this table, so the
+    application cannot rewrite its own history even though it connects as the
+    table owner. There is intentionally no foreign key on ``actor_id``: the
+    record must survive deletion of the account it refers to, and an FK would
+    also emit an UPDATE that the trigger would reject.
+
+    Only accountability-relevant data is stored. Tokens, password hashes, TOTP
+    secrets and precise farmer coordinates are stripped before insert.
+    """
+
+    __tablename__ = "audit_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    actor_id = Column(UUID(as_uuid=True), nullable=True)
+    actor_email = Column(String(255), nullable=True)
+    actor_role = Column(String(40), nullable=True)
+    action = Column(String(80), nullable=False)
+    entity_type = Column(String(60), nullable=True)
+    entity_id = Column(String(120), nullable=True)
+    outcome = Column(String(20), nullable=False, default="success")
+    reason = Column(Text, nullable=True)
+    before_state = Column(JSONB, nullable=True)
+    after_state = Column(JSONB, nullable=True)
+    context = Column(JSONB, nullable=True)
+    request_id = Column(String(64), nullable=True)
+    ip_address = Column(String(45), nullable=True)
+    user_agent = Column(String(400), nullable=True)
+
+
+class PlatformSetting(Base):
+    """Versioned, runtime-editable platform configuration.
+
+    ``version`` increments on every write so concurrent edits are detectable and
+    a stale write can be rejected rather than silently overwriting newer data.
+    """
+
+    __tablename__ = "platform_settings"
+
+    key = Column(String(120), primary_key=True)
+    value = Column(JSONB, nullable=False)
+    value_type = Column(String(20), nullable=False)
+    category = Column(String(40), nullable=False)
+    description = Column(Text, nullable=False)
+    is_public = Column(Boolean, nullable=False, default=False)
+    version = Column(Integer, nullable=False, default=1)
+    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class FeatureFlag(Base):
+    """A switch that changes real application behaviour, never a cosmetic toggle.
+
+    Each flag is read at the point where the behaviour is enforced, so disabling
+    one has a demonstrable effect.
+    """
+
+    __tablename__ = "feature_flags"
+
+    key = Column(String(80), primary_key=True)
+    enabled = Column(Boolean, nullable=False, default=False)
+    name = Column(String(120), nullable=False)
+    description = Column(Text, nullable=False)
+    category = Column(String(40), nullable=False)
+    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class EmergencyControl(Base):
+    """Platform-wide restriction, enforced by middleware rather than by UI.
+
+    Setting ``active`` causes the middleware in app.main to reject affected
+    requests with 503, so the control has a genuine effect across the whole
+    application.
+    """
+
+    __tablename__ = "emergency_controls"
+
+    key = Column(String(60), primary_key=True)
+    active = Column(Boolean, nullable=False, default=False)
+    reason = Column(Text, nullable=True)
+    activated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    activated_at = Column(DateTime(timezone=True), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ContentReport(Base):
+    """Trust and safety report raised against a user, trader, bid or message."""
+
+    __tablename__ = "content_reports"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    reporter_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    category = Column(String(40), nullable=False)
+    subject_type = Column(String(40), nullable=False)
+    subject_id = Column(String(120), nullable=False)
+    description = Column(Text, nullable=False)
+    status = Column(String(20), nullable=False, default="open")
+    severity = Column(String(20), nullable=False, default="normal")
+    assigned_to = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    resolution = Column(Text, nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+    notes = relationship("ReportNote", back_populates="report", cascade="all, delete-orphan")
+
+
+class ReportNote(Base):
+    """Internal investigation note. Never exposed to ordinary users."""
+
+    __tablename__ = "report_notes"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id = Column(UUID(as_uuid=True), ForeignKey("content_reports.id", ondelete="CASCADE"), nullable=False)
+    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    body = Column(Text, nullable=False)
+    is_internal = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    report = relationship("ContentReport", back_populates="notes")
+
+
+class Announcement(Base):
+    """A platform broadcast.
+
+    The row records what was sent and to which audience. Delivery is performed by
+    inserting real ``notifications`` rows, so an announcement genuinely reaches
+    each recipient's notification list instead of only appearing on the
+    administrator's screen. ``recipient_count`` is the number of notifications
+    actually created, not an estimate.
+    """
+
+    __tablename__ = "announcements"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False)
+    audience = Column(String(30), nullable=False)
+    severity = Column(String(20), nullable=False, default="info")
+    published = Column(Boolean, nullable=False, default=False)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    recipient_count = Column(Integer, nullable=False, default=0)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
 class Trader(Base):
@@ -42,6 +244,15 @@ class Trader(Base):
     address = Column(Text)
     business_type = Column(String(20))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    # Verification workflow. ``verified`` stays the single enforcement flag —
+    # traders.py blocks bidding whenever it is false, and the existing RLS
+    # policies key off it — so it is set true only when this reaches 'approved'.
+    # The richer state allows rejection, requesting more information and review.
+    verification_status = Column(String(20), nullable=False, default="pending")
+    verification_note = Column(Text, nullable=True)
+    verified_at = Column(DateTime(timezone=True), nullable=True)
+    verified_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     user = relationship("User", back_populates="trader")
     bids = relationship("TraderBid", back_populates="trader")
@@ -107,6 +318,9 @@ class TraderBid(Base):
 
 class BidExpression(Base):
     __tablename__ = "bid_expressions"
+    __table_args__ = (
+        UniqueConstraint("farmer_id", "trader_bid_id", name="uq_bid_expression_farmer_bid"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     farmer_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -252,6 +466,14 @@ class ActiveSession(Base):
     ip_address = Column(String(45), nullable=False, default="")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     last_active = Column(DateTime(timezone=True), server_default=func.now())
+    # Binds a DB row to issued JWTs so revocation is enforceable (F-02/F-07).
+    # ``jti`` is the refresh-token ID; ``refresh_token_hash`` stores a
+    # SHA-256 hex of the refresh token (never the token itself).
+    jti = Column(String(64), nullable=True, unique=True, index=True)
+    refresh_token_hash = Column(String(64), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    revoked = Column(Boolean, nullable=False, default=False, server_default="false")
+    user_agent = Column(Text, nullable=True)
 
 
 class TotpBackupCode(Base):

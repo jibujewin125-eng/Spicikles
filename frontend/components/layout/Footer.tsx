@@ -1,13 +1,59 @@
 'use client';
+import { useEffect, useState } from "react";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { Mail, Phone, MapPin, Globe, ExternalLink, Share2, Hash } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 
+/**
+ * Platform name and support address, read from the administrators' settings.
+ *
+ * Both values are seeded to exactly what this component used to hardcode, and are
+ * used as the fallback here, so the footer renders identically until somebody
+ * deliberately changes one in the console - and keeps rendering correctly if the
+ * settings cannot be read at all.
+ */
+const FALLBACK_SUPPORT_EMAIL = "hello@spicikles.com";
+const FALLBACK_DISPLAY_NAME = "Spicikles";
+
+function usePublicSettings() {
+  const [settings, setSettings] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetch("/api/public/settings")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: { settings?: Record<string, unknown> } | null) => {
+        if (!cancelled && payload?.settings) setSettings(payload.settings);
+      })
+      .catch(() => {
+        // The footer's job is to render. A settings read that fails leaves the
+        // built-in values in place rather than blanking the contact details.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const displayName =
+    typeof settings?.["platform.display_name"] === "string"
+      ? (settings["platform.display_name"] as string)
+      : FALLBACK_DISPLAY_NAME;
+  const supportEmail =
+    typeof settings?.["platform.support_email"] === "string"
+      ? (settings["platform.support_email"] as string)
+      : FALLBACK_SUPPORT_EMAIL;
+
+  return { displayName, supportEmail };
+}
+
 export function Footer() {
   const year = new Date().getFullYear();
   const pathname = usePathname();
   const locale = pathname.split("/")[1] || "en";
+  const { displayName, supportEmail } = usePublicSettings();
 
   return (
     <footer className="relative mt-auto border-t border-border bg-card">
@@ -78,7 +124,10 @@ export function Footer() {
             <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-4">Connect</h4>
             <ul className="space-y-2.5">
               <li className="text-sm text-muted-foreground flex items-center gap-2">
-                <Mail size={14} className="text-primary" /> hello@spicikles.com
+                <Mail size={14} className="text-primary" />{" "}
+                <a href={`mailto:${supportEmail}`} className="hover:text-primary transition-colors">
+                  {supportEmail}
+                </a>
               </li>
               <li className="text-sm text-muted-foreground flex items-center gap-2">
                 <Phone size={14} className="text-primary" /> +91 999 555 4321
@@ -92,7 +141,7 @@ export function Footer() {
 
         <div className="mt-12 pt-8 border-t border-border text-center">
           <p className="text-sm text-muted-foreground">
-            &copy; {year} Spicikles. Built for Kerala&apos;s farmers &amp; traders.
+            &copy; {year} {displayName}. Built for Kerala&apos;s farmers &amp; traders.
           </p>
         </div>
       </div>

@@ -186,7 +186,7 @@ export default function ProductDetailPage() {
                 setExpressing(false);
               }}
               disabled={expressing}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-primary text-primary-foreground font-bold rounded-xl hover:shadow-xl hover:shadow-primary/30 transition-all disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-primary text-primary-foreground font-bold rounded-xl hover:bg-brand-700 transition-colors disabled:opacity-60"
             >
               <Send className="w-4 h-4" /> {expressing ? "Expressing..." : "Express Interest"}
             </button>

@@ -12,11 +12,21 @@ const i18nMiddleware = createMiddleware({
 const protectedPaths = ["/admin", "/farmer", "/trader", "/dashboard", "/calculator", "/map", "/calendar", "/analytics", "/bids", "/portal", "/profile", "/messages", "/settings"];
 
 function decodeRoleFromToken(token: string): string | null {
+  // F-28: UX-only hint for landing-page routing. The payload is base64-decoded
+  // WITHOUT signature or expiry verification, so it MUST NEVER gate data —
+  // every protected route re-validates the session server-side via /auth/me
+  // and get_current_user. Returns null on any malformed input.
   try {
-    const payload = token.split('.')[1];
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = parts[1];
     if (!payload) return null;
     const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return decoded.role || null;
+    if (typeof decoded !== "object" || decoded === null) return null;
+    // Expiry is checked opportunistically so an expired token does not cause
+    // a misleading role-based redirect; absence of exp means "unknown", not valid.
+    if (typeof decoded.exp === "number" && decoded.exp * 1000 < Date.now()) return null;
+    return typeof decoded.role === "string" ? decoded.role : null;
   } catch {
     return null;
   }

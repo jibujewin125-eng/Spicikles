@@ -2,6 +2,7 @@ import { getLocale } from "next-intl/server";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Bot, MapPin, ShieldCheck, ArrowRight, TrendingUp, Leaf, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
+import { Card, CardContent } from "@/components/ui/card";
 
 const FEATURES_DATA = [
   {
@@ -76,13 +77,15 @@ export default async function LandingPage() {
           <div className="grid md:grid-cols-3 gap-4 sm:gap-6">
             {FEATURES_DATA.map((f, i) => (
               <ScrollReveal key={i} delay={i as 1 | 2 | 3}>
-                <div className="surface rounded-2xl p-5 sm:p-8 h-full">
-                  <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
-                    <f.icon className="w-7 h-7 text-primary" />
-                  </div>
-                  <h3 className="text-xl font-bold text-foreground mb-3">{f.title}</h3>
-                  <p className="text-muted-foreground leading-relaxed">{f.desc}</p>
-                </div>
+                <Card className="h-full">
+                  <CardContent className="p-5 sm:p-8 h-full">
+                    <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
+                      <f.icon className="w-7 h-7 text-primary" />
+                    </div>
+                    <h3 className="text-xl font-bold text-foreground mb-3">{f.title}</h3>
+                    <p className="text-muted-foreground leading-relaxed">{f.desc}</p>
+                  </CardContent>
+                </Card>
               </ScrollReveal>
             ))}
           </div>

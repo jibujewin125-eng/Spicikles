@@ -36,6 +36,15 @@ function Countdown({ seconds }: { seconds: number }) {
   );
 }
 
+function safeRedirect(raw: string | null, fallback: string): string {
+  // F-21: authenticated open redirect — allow only same-origin relative paths.
+  if (!raw) return fallback;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || raw.includes(":")) {
+    return fallback;
+  }
+  return raw;
+}
+
 type LoginStep = "credentials" | "2fa" | "forgot" | "recovery";
 
 export default function LoginPage() {
@@ -75,14 +84,13 @@ export default function LoginPage() {
         return;
       }
 
+      // F-03: HttpOnly cookies are set by the backend and applied by the
+      // browser. Never mirror tokens into document.cookie.
       if (res.access_token && res.refresh_token) {
-        const secure = window.location.protocol === "https:";
-        document.cookie = `access_token=${res.access_token}; path=/; samesite=lax; secure=${secure}; max-age=${15 * 60}`;
-        document.cookie = `refresh_token=${res.refresh_token}; path=/; samesite=lax; secure=${secure}; max-age=${7 * 24 * 60 * 60}`;
         const u = await api.get<{ id: string; name?: string; email: string; role: string }>("/auth/me");
-        const redirect = searchParams.get("redirect") ||
+        const fallback =
           (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
-        router.push(redirect);
+        router.push(safeRedirect(searchParams.get("redirect"), fallback));
         return;
       }
 
@@ -101,17 +109,14 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await api.post<{ access_token: string; refresh_token: string }>(
+      await api.post<{ access_token: string; refresh_token: string }>(
         "/auth/login/2fa",
         { temp_token: tempToken, code }
       );
-      const secure = window.location.protocol === "https:";
-      document.cookie = `access_token=${res.access_token}; path=/; samesite=lax; secure=${secure}; max-age=${15 * 60}`;
-      document.cookie = `refresh_token=${res.refresh_token}; path=/; samesite=lax; secure=${secure}; max-age=${7 * 24 * 60 * 60}`;
       const u = await api.get<{ id: string; name?: string; email: string; role: string }>("/auth/me");
-      const redirect = searchParams.get("redirect") ||
+      const fallback =
         (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
-      router.push(redirect);
+      router.push(safeRedirect(searchParams.get("redirect"), fallback));
     } catch (err: any) {
       setError(err?.message || "Invalid code");
     } finally { setLoading(false); }
@@ -134,17 +139,14 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await api.post<{ access_token: string; refresh_token: string }>(
+      await api.post<{ access_token: string; refresh_token: string }>(
         "/auth/2fa/recovery-verify",
         { email: recoveryEmail, code: backupCode }
       );
-      const secure = window.location.protocol === "https:";
-      document.cookie = `access_token=${res.access_token}; path=/; samesite=lax; secure=${secure}; max-age=${15 * 60}`;
-      document.cookie = `refresh_token=${res.refresh_token}; path=/; samesite=lax; secure=${secure}; max-age=${7 * 24 * 60 * 60}`;
       const u = await api.get<{ id: string; name?: string; email: string; role: string }>("/auth/me");
-      const redirect = searchParams.get("redirect") ||
+      const fallback =
         (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
-      router.push(redirect);
+      router.push(safeRedirect(searchParams.get("redirect"), fallback));
     } catch (err: any) {
       setError(err?.message || "Invalid recovery code");
     } finally { setLoading(false); }
@@ -223,7 +225,7 @@ export default function LoginPage() {
                   type="submit"
                   loading={loading}
                   disabled={!!rateLimitRetry}
-                  className="w-full py-3.5 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50"
+                  className="w-full py-3.5 rounded-xl"
                   size="lg"
                 >
                   Sign In <ArrowRight className="w-4 h-4" />

@@ -10,6 +10,7 @@ import socketio
 
 from app.core.config import settings
 from app.core.redis import close_redis
+from app.middleware.emergency_gate import EmergencyGateMiddleware
 # PAYMENT_GATE_REMOVED — payments router import removed
 from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload, scraper_health
 from app.services.socket_service import sio
@@ -56,6 +57,17 @@ _fastapi_app = FastAPI(
     lifespan=lifespan,
 )
 
+# Emergency controls are enforced here, application-wide, before any route
+# handler runs.
+#
+# Registration order is deliberate. Starlette's add_middleware inserts at the
+# front of the stack, so the middleware added *last* ends up outermost. Adding
+# the gate first and CORS second therefore puts CORS on the outside, which means
+# a 503 produced by the gate still carries the headers a browser needs in order
+# to read it. Reversing these two lines would make gate responses unreadable
+# from cross-origin clients.
+_fastapi_app.add_middleware(EmergencyGateMiddleware)
+
 _fastapi_app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -63,6 +75,63 @@ _fastapi_app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@_fastapi_app.middleware("http")
+async def rls_context_middleware(request: Request, call_next):
+    # F-05: extract the subject without DB access and bind it for FORCE RLS.
+    # Full validation happens later in get_current_user; here we only carry
+    # the claimed subject so row policies see the right principal.
+    from app.core import rls as _rls
+    from app.core.auth import decode_token
+
+    token = request.cookies.get("access_token")
+    if not token:
+        authz = request.headers.get("authorization", "")
+        if authz.lower().startswith("bearer "):
+            token = authz[7:].strip()
+    user_id: str | None = None
+    if token:
+        try:
+            payload = decode_token(token)
+            if payload.get("type") == "access" and payload.get("sub"):
+                user_id = str(payload["sub"])
+        except Exception:
+            user_id = None
+    token_ctx = _rls.set_current_user_id(user_id)
+    try:
+        return await call_next(request)
+    finally:
+        _rls.reset_current_user_id(token_ctx)
+
+
+@_fastapi_app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    # F-34: nosniff (and minimal hardening headers) on every backend
+    # response, including /uploads static files.
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
+
+@_fastapi_app.middleware("http")
+async def body_limit_middleware(request: Request, call_next):
+    # F-11: global multipart guard so a single huge body cannot force disk
+    # spooling + full in-memory copies before route-level checks run.
+    # 6 MB headroom above the 5 MB image limit.
+    if request.method in ("POST", "PUT", "PATCH"):
+        cl = request.headers.get("content-length")
+        try:
+            if cl is not None and int(cl) > 6 * 1024 * 1024:
+                return JSONResponse(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    content={"detail": "Request body too large", "code": "BODY_TOO_LARGE"},
+                )
+        except ValueError:
+            pass
+    return await call_next(request)
 
 
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
@@ -121,6 +190,47 @@ _fastapi_app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name=
 @_fastapi_app.get("/health")
 async def health():
     return {"status": "healthy", "version": "1.0.0"}
+
+
+@_fastapi_app.get("/emergency-status")
+async def emergency_status():
+    """Public, unauthenticated status of the emergency controls.
+
+    Deliberately reachable during maintenance mode: the frontend reads it to
+    explain to a user why the platform is unavailable, instead of showing a bare
+    network error. It exposes only whether a control is engaged and the
+    operator-supplied reason — never who engaged it or any internal detail.
+    """
+    from app.core.database import async_session_factory
+    from app.services import emergency as emergency_service
+
+    async with async_session_factory() as session:
+        states = await emergency_service.get_cached_states(session)
+
+    return {
+        "maintenance_mode": states[emergency_service.MAINTENANCE_MODE].is_effective,
+        "new_listings_paused": states[emergency_service.NEW_LISTINGS_PAUSED].is_effective,
+        "bidding_paused": states[emergency_service.BIDDING_PAUSED].is_effective,
+        "reason": states[emergency_service.MAINTENANCE_MODE].reason,
+    }
+
+
+@_fastapi_app.get("/public/settings")
+async def public_settings():
+    """Settings that are safe to show an unauthenticated client.
+
+    Only rows explicitly marked ``is_public`` are returned, so an administrator
+    adding a public setting makes it visible without a code change, and a setting
+    that is not marked public can never leak through this route.
+
+    Reads never raise: if the table cannot be reached the documented defaults are
+    returned, because a footer that cannot render its support address is worse than
+    a footer showing the address it was built with.
+    """
+    from app.services import runtime_config
+
+    values = await runtime_config.public_settings()
+    return {"settings": values}
 
 
 # Wrap FastAPI with Socket.IO so both HTTP and WebSocket work

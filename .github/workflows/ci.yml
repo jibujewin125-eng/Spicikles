@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# F-13: least privilege for all jobs; fork PRs must never receive real secrets.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint
@@ -47,6 +51,8 @@ jobs:
   backend-tests:
     name: Backend Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     services:
       postgres:
         image: timescale/timescaledb:2-pg15
@@ -87,11 +93,19 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-asyncio faker
 
+      - name: Generate ephemeral test secrets (no repo secrets to forks)
+        run: |
+          echo "CI_JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >> $GITHUB_ENV
+          echo "CI_DB_PASS=$(python3 -c 'import secrets; print(secrets.token_hex(16))')" >> $GITHUB_ENV
+
       - name: Run tests
         env:
+          # F-13: CI-only throwaway values. The postgres service is ephemeral
+          # (destroyed after the run) and these values MUST NOT be reused in
+          # any real environment. No repo secrets are exposed to fork PR jobs.
           DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles
           REDIS_URL: redis://localhost:6379/0
-          JWT_SECRET_KEY: test-secret-key-for-ci-only
+          JWT_SECRET_KEY: ${{ env.CI_JWT_SECRET }}
           DEBUG: "true"
           TEST_MODE: "1"
         run: cd backend && python -m pytest tests/ -v --tb=short -x

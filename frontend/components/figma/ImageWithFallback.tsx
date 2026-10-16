@@ -35,6 +35,7 @@ export function ImageWithFallback({ src, alt, style, className, fallbackSrc, ...
         style={style}
       >
         <div className="flex items-center justify-center w-full h-full">
+          {/* eslint-disable-next-line @next/next/no-img-element -- error placeholder data: URL; next/image has nothing to optimize here */}
           <img src={fallbackSrc || ERROR_IMG_SRC} alt="Image unavailable" {...rest} />
         </div>
       </div>
@@ -42,6 +43,7 @@ export function ImageWithFallback({ src, alt, style, className, fallbackSrc, ...
   }
 
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- this wrapper exists to render arbitrary, not-necessarily-whitelisted remote srcs and degrade gracefully via onError; next/image would hard-throw on unconfigured hosts
     <img
       ref={imgRef}
       src={src}

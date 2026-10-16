@@ -3,16 +3,18 @@ import { useEffect } from "react";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { useAuth } from "@/lib/auth";
 import dynamic from "next/dynamic";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const TraderFarmerMapView = dynamic(() => import("@/components/map/TraderFarmerMapView"), {
   ssr: false,
   loading: () => (
-    <div className="h-[70vh] flex items-center justify-center bg-card rounded-2xl border border-border">
-      <div className="text-center text-muted-foreground space-y-4">
-        <div className="w-12 h-12 rounded-full bg-muted/30 animate-pulse mx-auto" />
-        <div className="h-4 w-3/5 bg-muted/30 animate-pulse rounded mx-auto" />
-      </div>
-    </div>
+    <Card className="h-[70vh] flex items-center justify-center">
+      <CardContent className="text-center text-muted-foreground space-y-4">
+        <Skeleton className="w-12 h-12 rounded-full mx-auto" />
+        <Skeleton className="h-4 w-3/5 mx-auto" />
+      </CardContent>
+    </Card>
   ),
 });
 

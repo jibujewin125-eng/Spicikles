@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent } from "@/components/ui/card";
 import { Users, MapPin, Search, X, LocateFixed, Star, Clock, ShieldCheck, Phone } from "lucide-react";
 import { sanitize } from "@/lib/sanitize";
 import { useGeolocation } from "@/lib/useGeolocation";
@@ -145,7 +146,7 @@ function TraderBottomSheet({ trader, onClose }: { trader: Trader, onClose: () =>
           </div>
 
           <div className="mt-5 flex flex-col sm:flex-row gap-3">
-            <button className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold shadow-lg hover:opacity-90 transition-opacity">
+            <button className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold hover:bg-brand-700 transition-colors">
               <Phone className="w-4 h-4" />
               Contact Trader
             </button>
@@ -354,19 +355,19 @@ export default function TraderMapView() {
 
   if (loading && traders.length === 0) {
     return (
-      <div className="h-[70vh] md:h-[80vh] flex items-center justify-center bg-card rounded-2xl border border-border">
-        <div className="text-center text-muted-foreground space-y-4">
+      <Card className="h-[70vh] md:h-[80vh] flex items-center justify-center">
+        <CardContent className="text-center text-muted-foreground space-y-4">
           <Skeleton className="w-12 h-12 rounded-full mx-auto" />
           <Skeleton className="h-4 w-3/5 mx-auto" />
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     );
   }
 
   if (offline && traders.length === 0) {
     return (
-      <div className="h-[70vh] md:h-[80vh] flex items-center justify-center bg-card rounded-2xl border border-border">
-        <div className="text-center text-muted-foreground space-y-4 px-6">
+      <Card className="h-[70vh] md:h-[80vh] flex items-center justify-center">
+        <CardContent className="text-center text-muted-foreground space-y-4 px-6">
           <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto">
             <MapPin className="w-8 h-8 text-muted-foreground/50" />
           </div>
@@ -374,12 +375,12 @@ export default function TraderMapView() {
           <p className="text-sm max-w-xs">The market server is temporarily unavailable. Please try again in a moment.</p>
           <button
             onClick={() => fetchTraders(userCenter[0], userCenter[1])}
-            className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-bold text-sm hover:opacity-90 transition-opacity"
+            className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-bold text-sm hover:bg-brand-700 transition-colors"
           >
             Retry
           </button>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -460,7 +461,7 @@ export default function TraderMapView() {
               <div className="flex justify-center pointer-events-auto" style={{ animation: 'slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards' }}>
                 <button
                   onClick={handleSearchArea}
-                  className="px-6 py-3 bg-primary text-primary-foreground rounded-full font-bold shadow-xl hover:opacity-90 transition-opacity flex items-center gap-2"
+                  className="px-6 py-3 bg-primary text-primary-foreground rounded-full font-bold hover:bg-brand-700 transition-colors flex items-center gap-2"
                 >
                   <Search className="w-4 h-4" />
                   Search this area

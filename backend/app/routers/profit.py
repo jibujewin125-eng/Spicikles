@@ -6,7 +6,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import require_role
+from app.core.deps import feature_gate, require_role
 from app.models import ProfitAnalysis, User
 from app.schemas import (
     ProfitAnalyseRequest,
@@ -15,10 +15,29 @@ from app.schemas import (
     ProfitTrendsResponse,
 )
 from app.services import profit_analysis as engine
+from app.services.admin_settings import FLAG_FARMER_PROFIT_ANALYSER
 
 logger = logging.getLogger("spicikles.profit")
 
-router = APIRouter(prefix="/profit", tags=["profit"])
+# The whole tool is gated at router level, so every endpoint - analyse, history,
+# trends and the single-analysis read - honours the flag with one declaration.
+# Gating only the analysis endpoint would leave the saved history and its
+# quantities reachable while the feature was supposedly switched off.
+router = APIRouter(
+    prefix="/profit",
+    tags=["profit"],
+    dependencies=[
+        Depends(
+            feature_gate(
+                FLAG_FARMER_PROFIT_ANALYSER,
+                message=(
+                    "The profit analyser is temporarily unavailable. "
+                    "It has been switched off by the platform."
+                ),
+            )
+        )
+    ],
+)
 
 
 def _response_from_record(record: ProfitAnalysis, result: dict) -> ProfitAnalyseResponse:

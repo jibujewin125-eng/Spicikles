@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 interface Prefs {
   push_enabled: boolean
@@ -81,18 +82,22 @@ export default function NotificationSettings() {
       </div>
 
       {Object.entries(groups).map(([group, items]) => (
-        <div key={group} className="space-y-3">
-          <h4 className="text-sm font-semibold text-foreground">{group}</h4>
-          {items.map((item) => (
-            <div key={item.key} className="flex items-center justify-between">
-              <Label className="text-sm font-normal">{item.label}</Label>
-              <Switch
-                checked={prefs.per_type[item.key] ?? true}
-                onCheckedChange={(v) => updatePref(item.key, v)}
-              />
-            </div>
-          ))}
-        </div>
+        <Card key={group} className="border-border">
+          <CardHeader>
+            <CardTitle className="text-sm font-semibold text-foreground">{group}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 pt-0">
+            {items.map((item) => (
+              <div key={item.key} className="flex items-center justify-between">
+                <Label className="text-sm font-normal">{item.label}</Label>
+                <Switch
+                  checked={prefs.per_type[item.key] ?? true}
+                  onCheckedChange={(v) => updatePref(item.key, v)}
+                />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       ))}
     </div>
   )

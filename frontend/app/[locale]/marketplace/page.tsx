@@ -69,7 +69,7 @@ export default function MarketplacePage() {
             onClick={() => setActiveCategory(cat)}
             className={`inline-flex items-center px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${
               activeCategory === cat
-                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+                ? "bg-primary text-primary-foreground"
                 : "bg-muted/30 border border-border text-muted-foreground hover:border-primary hover:text-primary"
             }`}
           >

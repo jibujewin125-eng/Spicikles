@@ -123,13 +123,23 @@ async def list_sessions(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.core.auth import decode_token
+
     result = await db.execute(
         select(ActiveSession)
-        .where(ActiveSession.user_id == current_user.id)
+        .where(ActiveSession.user_id == current_user.id, ActiveSession.revoked == False)  # noqa: E712
         .order_by(ActiveSession.last_active.desc())
     )
     sessions = result.scalars().all()
-    current_ip = request.client.host if request.client else "unknown"
+    # F-07: identify the current session by its refresh-token jti, not by IP
+    # (which is wrong behind NAT/proxies).
+    current_jti: str | None = None
+    try:
+        rt = request.cookies.get("refresh_token")
+        if rt:
+            current_jti = decode_token(rt).get("jti")
+    except Exception:
+        current_jti = None
     return [
         {
             "id": str(s.id),
@@ -137,7 +147,7 @@ async def list_sessions(
             "ip_address": s.ip_address,
             "created_at": s.created_at.isoformat(),
             "last_active": s.last_active.isoformat(),
-            "is_current": s.ip_address == current_ip,
+            "is_current": bool(current_jti and s.jti == current_jti),
         }
         for s in sessions
     ]
@@ -172,15 +182,32 @@ async def revoke_all_sessions(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    current_ip = request.client.host if request.client else "unknown"
-    await db.execute(
-        delete(ActiveSession).where(
-            ActiveSession.user_id == current_user.id,
-            ActiveSession.ip_address != current_ip,
-        )
+    from app.core.auth import decode_token
+    from app.services.session_service import bump_token_version
+
+    # F-07: revoke every session except the one presenting this request
+    # (identified by jti), bump the token epoch so all other JWTs die, and
+    # return the real count.
+    keep_jti: str | None = None
+    try:
+        rt = request.cookies.get("refresh_token")
+        if rt:
+            keep_jti = decode_token(rt).get("jti")
+    except Exception:
+        keep_jti = None
+
+    q = select(ActiveSession).where(
+        ActiveSession.user_id == current_user.id,
+        ActiveSession.revoked == False,  # noqa: E712
     )
+    if keep_jti:
+        q = q.where(ActiveSession.jti != keep_jti)
+    rows = (await db.execute(q)).scalars().all()
+    for s in rows:
+        s.revoked = True
+    bump_token_version(current_user)
     await db.commit()
-    return {"revoked": True}
+    return {"revoked": len(rows)}
 
 
 # ── 2FA ────────────────────────────────────────────────────
@@ -243,6 +270,12 @@ async def verify_2fa(
         raise HTTPException(status_code=400, detail="Invalid 2FA code")
 
     user.two_factor_enabled = True
+    # Enabling a second factor changes the authentication contract:
+    # invalidate sessions minted before it existed.
+    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+
+    bump_token_version(user)
+    await revoke_all_user_sessions(db, user.id)
     await db.commit()
     return {"enabled": True}
 
@@ -253,6 +286,8 @@ async def disable_2fa(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+
     if not current_user.two_factor_enabled:
         raise HTTPException(status_code=400, detail="2FA is not enabled")
 
@@ -265,6 +300,9 @@ async def disable_2fa(
     current_user.two_factor_enabled = False
     current_user.two_factor_secret = None
     await db.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == current_user.id))
+    # F-02: 2FA changes invalidate prior sessions.
+    bump_token_version(current_user)
+    await revoke_all_user_sessions(db, current_user.id)
     await db.commit()
     return {"disabled": True}
 
@@ -277,10 +315,14 @@ async def deactivate_account(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+
     if not verify_password(body.password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Invalid password")
 
     current_user.is_active = False
+    bump_token_version(current_user)
+    await revoke_all_user_sessions(db, current_user.id)
     await db.commit()
     return {"deactivated": True}
 
@@ -291,14 +333,44 @@ async def delete_account(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.models import Trader, TraderBid
+    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+
     if body.confirmation != "DELETE":
         raise HTTPException(status_code=400, detail="Type DELETE to confirm")
     if not verify_password(body.password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Invalid password")
 
+    # F-06: full scrub + deletion marker. PII is nulled, precise location is
+    # cleared, live bids are expired, 2FA secrets and backup codes are purged,
+    # and the token epoch is bumped so every issued JWT dies immediately.
+    now = datetime.now(timezone.utc)
     current_user.is_active = False
+    current_user.deleted_at = now
     current_user.email = f"deleted_{current_user.id}@deleted.local"
     current_user.name = None
+    current_user.avatar_url = None
     current_user.password_hash = hash_code(str(current_user.id))
+    current_user.two_factor_enabled = False
+    current_user.two_factor_secret = None
+    bump_token_version(current_user)
+    await db.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == current_user.id))
+    await revoke_all_user_sessions(db, current_user.id)
+
+    trader_result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = trader_result.scalar_one_or_none()
+    if trader:
+        trader.store_name = "Deleted account"
+        trader.zone = None
+        trader.address = None
+        trader.location = None
+        trader.verified = False
+        trader.verification_status = "rejected"
+        # Expire all live bids so they disappear from every read path.
+        await db.execute(
+            TraderBid.__table__.update()
+            .where(TraderBid.trader_id == trader.id)
+            .values(active_until=now)
+        )
     await db.commit()
     return {"deleted": True}

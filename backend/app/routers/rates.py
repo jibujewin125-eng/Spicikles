@@ -126,12 +126,29 @@ class AIInsightResponse(BaseModel):
 @router.post("/ai-insight")
 async def get_ai_insight(
     body: AIInsightRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    from app.core.rate_limiter import check_rate_limit
+
+    # F-18: LLM calls cost money — per-user rate limit + Redis cache.
+    check_rate_limit(f"ai-insight:{current_user.id}", max_attempts=10, window_seconds=3600)
     valid = {"cardamom", "black_pepper", "nutmeg", "turmeric"}
     if body.commodity not in valid:
         raise HTTPException(status_code=400, detail={"detail": f"Invalid commodity: {body.commodity}"})
+
+    redis_conn = await get_redis()
+    cache_key = f"ai-insight:{body.commodity}"
+    if redis_conn:
+        try:
+            cached = await redis_conn.get(cache_key)
+            if cached:
+                import json as _json
+                data = _json.loads(cached)
+                return AIInsightResponse(**data)
+        except Exception:
+            pass
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=30)
     result = await db.execute(
@@ -167,7 +184,7 @@ async def get_ai_insight(
 
     overview = await get_commodity_insight(body.commodity, current_price, historical)
 
-    return AIInsightResponse(
+    resp = AIInsightResponse(
         overview=overview,
         change_percent=round(change_pct, 1),
         trend=trend,
@@ -175,3 +192,11 @@ async def get_ai_insight(
         high=round(high, 2),
         avg=round(avg, 2),
     )
+    if redis_conn:
+        try:
+            import json as _json
+
+            await redis_conn.setex(cache_key, 3600, _json.dumps(resp.model_dump()))
+        except Exception:
+            pass
+    return resp

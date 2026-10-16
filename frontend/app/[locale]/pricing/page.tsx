@@ -2,6 +2,7 @@ import { getTranslations, getLocale } from "next-intl/server";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Check, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
+import { Card, CardContent } from "@/components/ui/card";
 
 // TOKEN_SYSTEM_REMOVED — All paid plans removed. Everything is free and unlimited.
 const FEATURES = [
@@ -29,35 +30,37 @@ export default async function PricingPage() {
       </ScrollReveal>
 
       <ScrollReveal>
-        <div className="relative bg-card rounded-2xl p-8 border border-primary/40 shadow-xl shadow-primary/20 z-10">
-          <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-full shadow-lg whitespace-nowrap flex items-center gap-1">
-            <Sparkles className="w-3 h-3" /> Always Free
-          </div>
-          <div className="text-center mb-6">
-            <div className="text-3xl font-black text-foreground">₹0</div>
-            <div className="text-muted-foreground text-sm">/mo — unlimited access</div>
-          </div>
+        <Card className="relative z-10 border-primary/40">
+          <CardContent className="p-8">
+            <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-full whitespace-nowrap flex items-center gap-1">
+              <Sparkles className="w-3 h-3" /> Always Free
+            </div>
+            <div className="text-center mb-6">
+              <div className="text-3xl font-black text-foreground">₹0</div>
+              <div className="text-muted-foreground text-sm">/mo — unlimited access</div>
+            </div>
 
-          <div className="text-center text-sm text-muted-foreground mb-6">
-            No tokens. No subscriptions. All features unlocked.
-          </div>
+            <div className="text-center text-sm text-muted-foreground mb-6">
+              No tokens. No subscriptions. All features unlocked.
+            </div>
 
-          <ul className="space-y-3 mb-8 max-w-sm mx-auto">
-            {FEATURES.map((f, j) => (
-              <li key={j} className="flex items-start gap-3 text-sm text-muted-foreground">
-                <Check className="w-4 h-4 text-brand-text flex-shrink-0 mt-0.5" />
-                {f}
-              </li>
-            ))}
-          </ul>
+            <ul className="space-y-3 mb-8 max-w-sm mx-auto">
+              {FEATURES.map((f, j) => (
+                <li key={j} className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <Check className="w-4 h-4 text-brand-text flex-shrink-0 mt-0.5" />
+                  {f}
+                </li>
+              ))}
+            </ul>
 
-          <Link
-            href={`/${locale}/register`}
-            className="block w-full text-center py-3 rounded-xl font-bold text-sm bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg hover:shadow-primary/30 max-w-sm mx-auto"
-          >
-            {t("cta")}
-          </Link>
-        </div>
+            <Link
+              href={`/${locale}/register`}
+              className="block w-full text-center py-3 rounded-xl font-bold text-sm bg-primary text-primary-foreground hover:bg-brand-700 transition-colors max-w-sm mx-auto"
+            >
+              {t("cta")}
+            </Link>
+          </CardContent>
+        </Card>
       </ScrollReveal>
     </div>
   );

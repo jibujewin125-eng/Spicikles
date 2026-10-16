@@ -14,6 +14,17 @@ export interface User {
   role: Role;
   avatar_url?: string | null;
   created_at: string;
+  /**
+   * Administrative role and the permissions it carries.
+   *
+   * Present only for accounts holding an assignment. Used to gate navigation and
+   * controls in the admin console — presentation only. Every administrative
+   * endpoint re-checks the permission server side, so a client that ignored
+   * these fields would still be refused.
+   */
+  admin_role?: string | null;
+  admin_permissions?: string[];
+  two_factor_enabled?: boolean;
 }
 
 interface AuthContextType {
@@ -63,23 +74,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchUser();
   }, [fetchUser]);
 
-  const setCookie = (name: string, value: string, maxAge: number) => {
-    const secure = window.location.protocol === "https:";
-    document.cookie = `${name}=${value}; path=/; samesite=lax; secure=${secure}; max-age=${maxAge}`;
-  };
+  // F-03: auth cookies are HttpOnly and set by the backend. Frontend
+  // JavaScript MUST NOT rewrite access_token/refresh_token via
+  // document.cookie — doing so replaces the HttpOnly record with a
+  // script-readable one and defeats XSS protection.
 
   const clearAuthCookies = () => {
-    document.cookie = "access_token=; path=/; max-age=0";
-    document.cookie = "refresh_token=; path=/; max-age=0";
+    // HttpOnly cookies cannot be cleared from JS; ask the server to clear.
+    // Kept as a no-op fallback for any legacy non-HttpOnly record.
+    try {
+      document.cookie = "access_token=; path=/; max-age=0";
+      document.cookie = "refresh_token=; path=/; max-age=0";
+    } catch {}
   };
 
   const login = async (email: string, password: string) => {
-    const res = await api.post<{ access_token: string; refresh_token: string }>(
+    const res = await api.post<{ access_token?: string; refresh_token?: string; requires_2fa?: boolean }>(
       "/auth/login",
       { email, password }
     );
-    setCookie("access_token", res.access_token, 15 * 60);
-    setCookie("refresh_token", res.refresh_token, 7 * 24 * 60 * 60);
+    // F-27: honor the 2FA handshake — never store a pending token as a session.
+    if ((res as any).requires_2fa) {
+      const err: any = new Error("Two-factor authentication required");
+      err.code = "REQUIRES_2FA";
+      err.tempToken = (res as any).access_token;
+      throw err;
+    }
     const u = await api.get<User>("/auth/me");
     setUser(u);
     setAuthStatus("authenticated");
@@ -87,12 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login2FA = async (tempToken: string, code: string) => {
-    const res = await api.post<{ access_token: string; refresh_token: string }>(
+    await api.post<{ access_token: string; refresh_token: string }>(
       "/auth/login/2fa",
       { temp_token: tempToken, code }
     );
-    setCookie("access_token", res.access_token, 15 * 60);
-    setCookie("refresh_token", res.refresh_token, 7 * 24 * 60 * 60);
     const u = await api.get<User>("/auth/me");
     setUser(u);
     setAuthStatus("authenticated");

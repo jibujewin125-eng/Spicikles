@@ -9,14 +9,21 @@ _attempts: dict[str, list[float]] = defaultdict(list)
 
 
 def check_rate_limit(key: str, max_attempts: int = 10, window_seconds: int = 60):
+    # F-18: TEST_MODE no longer disables limiting outright (which left every
+    # gated endpoint wide open in test). Tests get a generous budget instead.
     if os.environ.get("TEST_MODE") == "1":
-        return
+        max_attempts = max(max_attempts, 1000)
     now = time.time()
     window_start = now - window_seconds
-    _attempts[key] = [t for t in _attempts[key] if t > window_start]
+    bucket = [t for t in _attempts[key] if t > window_start]
+    # Evict empty/expired buckets so keys do not accumulate forever.
+    if not bucket and key in _attempts:
+        _attempts.pop(key, None)
+    else:
+        _attempts[key] = bucket
 
-    if len(_attempts[key]) >= max_attempts:
-        oldest = _attempts[key][0] if _attempts[key] else now
+    if len(bucket) >= max_attempts:
+        oldest = bucket[0] if bucket else now
         retry_after = int(window_seconds - (now - oldest)) + 1
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
