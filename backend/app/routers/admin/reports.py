@@ -15,6 +15,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -163,10 +164,16 @@ async def list_reports(
 ):
     page, page_size = pagination_params(page, page_size)
 
+    # A report references ``users`` twice - the reporter and the assignee - so
+    # the second join must be aliased. Joining the same table twice without an
+    # alias leaves SQLAlchemy unable to infer either join condition, and it
+    # raises when the statement is compiled for the row count.
+    assignee_user = aliased(User)
+
     query = (
-        select(ContentReport, User, User)
+        select(ContentReport, User, assignee_user)
         .outerjoin(User, ContentReport.reporter_id == User.id)
-        .outerjoin(User, ContentReport.assigned_to == User.id)
+        .outerjoin(assignee_user, ContentReport.assigned_to == assignee_user.id)
     )
     if status:
         query = query.where(ContentReport.status == status)

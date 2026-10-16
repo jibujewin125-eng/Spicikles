@@ -88,6 +88,9 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "features.read",
         "audit.read",
         "announcements.send",
+        # Added alongside the notification-management work; enforced by the
+        # notification routes and granted to administrators only.
+        "notifications.manage",
     },
     VERIFICATION_OFFICER: {
         "users.read",

@@ -43,7 +43,17 @@ class User(Base):
     suspension_expires_at = Column(DateTime(timezone=True), nullable=True)
     suspended_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
-    trader = relationship("Trader", back_populates="user", uselist=False)
+    # ``Trader`` has two foreign keys to ``users``: ``user_id`` (the account that
+    # owns the profile) and ``verified_by`` (the administrator who made the
+    # verification decision). SQLAlchemy cannot infer which this relationship
+    # uses, so it is named explicitly; without it the mapper fails to configure
+    # and every query touching User raises at runtime.
+    trader = relationship(
+        "Trader",
+        back_populates="user",
+        uselist=False,
+        foreign_keys="Trader.user_id",
+    )
     admin_assignment = relationship(
         "AdminAssignment", back_populates="user", uselist=False, foreign_keys="AdminAssignment.user_id"
     )
@@ -254,7 +264,7 @@ class Trader(Base):
     verified_at = Column(DateTime(timezone=True), nullable=True)
     verified_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
-    user = relationship("User", back_populates="trader")
+    user = relationship("User", back_populates="trader", foreign_keys="Trader.user_id")
     bids = relationship("TraderBid", back_populates="trader")
 
 

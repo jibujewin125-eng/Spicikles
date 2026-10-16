@@ -71,7 +71,10 @@ async def global_search(
                 "id": str(user.id),
                 "title": user.name or user.email,
                 "subtitle": user.email,
-                "badge": user.admin_role or user.role,
+                # ``admin_role`` is the joined ``AdminAssignment.admin_role`` from
+                # the query above, not a column on User. Reading ``user.admin_role``
+                # raises AttributeError because the model has no such attribute.
+                "badge": admin_role or user.role,
                 "status": "suspended" if user.suspended_at else ("active" if user.is_active else "deactivated"),
                 "href": f"/admin/users/{user.id}",
             }

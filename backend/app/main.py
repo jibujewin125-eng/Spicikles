@@ -1,6 +1,7 @@
+import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,9 +31,15 @@ async def lifespan(app: FastAPI):
     if settings.debug:
         try:
             import subprocess
+            import sys
+            # Invoke the interpreter's own alembic module rather than the bare
+            # `alembic` command. The console script is only on PATH when the
+            # virtual environment is activated, so running the server without
+            # activating it failed with WinError 2 and logged a warning that
+            # looked like a migration failure but was really "command not found".
             result = subprocess.run(
-                ["alembic", "upgrade", "head"],
-                capture_output=True, text=True, timeout=30,
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                capture_output=True, text=True, timeout=120,
                 cwd=os.path.join(os.path.dirname(os.path.dirname(__file__))),
             )
             if result.returncode != 0:
@@ -43,12 +50,36 @@ async def lifespan(app: FastAPI):
             logging.warning(f"Alembic auto-upgrade skipped: {e}")
 
     start_scheduler()
+
+    # The first scrape runs as a background task rather than being awaited here.
+    #
+    # Awaiting it made startup depend on several third-party price sites
+    # responding. Each scraper retries with backoff, so one slow host held the
+    # entire API from binding its port - the application was unavailable for
+    # minutes because one price source was slow. Serving a request does not
+    # require the first scrape to have finished, so it is deliberately kept off
+    # the startup path. The task is retained so it is not garbage collected
+    # mid-flight, and cancelled cleanly on shutdown.
+    _startup_scrape = asyncio.create_task(_safe_startup_scrape())
+    try:
+        yield
+    finally:
+        _startup_scrape.cancel()
+        with suppress(asyncio.CancelledError):
+            await _startup_scrape
+        await close_redis()
+
+
+async def _safe_startup_scrape() -> None:
+    """Run the first scrape, logging failure rather than propagating it."""
+    from app.scrapers.scheduler import daily_scrape
+
     try:
         await daily_scrape()
-    except Exception as e:
-        logging.warning(f"Startup scrape failed: {e}")
-    yield
-    await close_redis()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logging.warning("Startup scrape failed", exc_info=True)
 
 
 _fastapi_app = FastAPI(

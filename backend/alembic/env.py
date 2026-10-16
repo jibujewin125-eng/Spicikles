@@ -20,8 +20,15 @@ import app.models  # noqa: F401
 
 config = context.config
 
-# Set the database URL dynamically from app settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Set the database URL dynamically from app settings.
+#
+# The '%' characters are doubled because Alembic reads its ini file through
+# configparser, which uses '%' as its interpolation marker. A percent-encoded
+# password - which is exactly what a database password containing '@', ':' or '/'
+# requires - would otherwise raise "invalid interpolation syntax" before any
+# migration runs. configparser collapses the doubled form back to a single '%'
+# when the value is read.
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

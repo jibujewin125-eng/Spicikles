@@ -4,7 +4,7 @@ const withNextIntl = createNextIntlPlugin("./i18n.ts");
 
 const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const wsUrl = backendUrl.replace("http", "ws");
-const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://tosvyitvlewkwzbueuqs.supabase.co";
+const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://awnxuozplkeiwbcwstsc.supabase.co";
 const supabaseWs = supabaseHost.replace("https", "wss");
 
 const csp = [
@@ -28,7 +28,7 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "tosvyitvlewkwzbueuqs.supabase.co",
+        hostname: "awnxuozplkeiwbcwstsc.supabase.co",
       },
       {
         protocol: "https",
