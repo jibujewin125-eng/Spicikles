@@ -249,136 +249,134 @@ export default function SecuritySettings() {
 
       {/* 2FA Setup Dialog */}
       <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-12 text-left">
             <DialogTitle>Set Up Two-Factor Authentication</DialogTitle>
           </DialogHeader>
 
-          {setupStep === "verify" && setupData && (
-            <div className="space-y-4">
-              <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 space-y-2">
-                <p className="text-sm font-medium text-foreground">How it works</p>
-                <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
-                  <li>After enabling, you&apos;ll need to enter a 6-digit code from your authenticator app each time you log in.</li>
-                  <li>You&apos;ll receive <strong>2 backup codes</strong>. Save them somewhere safe — you can use each one once if you lose access to your authenticator.</li>
-                  <li>If you lose both your authenticator and backup codes, you&apos;ll need to request account recovery from admin, which may take up to 24 hours.</li>
-                </ul>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Scan this QR code with your authenticator app:</p>
-                <div className="bg-white p-3 rounded-lg inline-block">
-                  {qrDataUrl ? (
-                    /* Client-generated QR data: URL — next/image serves data: srcs as-is. */
-                    <Image src={qrDataUrl} alt="2FA QR Code" width={160} height={160} unoptimized className="w-40 h-40" />
-                  ) : (
-                    <div className="w-40 h-40 bg-muted animate-pulse rounded" />
-                  )}
+          {/* Body scrolls; header and footer stay visible so the actions are never clipped. */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            {setupStep === "verify" && setupData && (
+              <div className="space-y-4">
+                <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 space-y-2">
+                  <p className="text-sm font-medium text-foreground">How it works</p>
+                  <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+                    <li>After enabling, you&apos;ll need to enter a 6-digit code from your authenticator app each time you log in.</li>
+                    <li>You&apos;ll receive <strong>2 backup codes</strong>. Save them somewhere safe — you can use each one once if you lose access to your authenticator.</li>
+                    <li>If you lose both your authenticator and backup codes, you&apos;ll need to request account recovery from admin, which may take up to 24 hours.</li>
+                  </ul>
                 </div>
-              </div>
 
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">Or enter this secret manually:</p>
-                <code className="block text-sm font-mono bg-muted/50 p-2 rounded border border-border break-all">{setupData.secret}</code>
-              </div>
-
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">Backup codes (save these somewhere safe):</p>
-                <div className="grid grid-cols-2 gap-1">
-                  {setupData.backup_codes.map((c, i) => (
-                    <code key={i} className="text-xs font-mono bg-muted/50 p-1.5 rounded border border-border text-center">{c}</code>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="verify-code" className="text-sm">Enter 6-digit verification code</Label>
-                <Input id="verify-code" placeholder="000000" maxLength={6} value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))} />
-              </div>
-            </div>
-          )}
-
-          {setupStep === "forgot" && (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Enter one of your 8-character backup codes. Each backup code can only be used once.</p>
                 <div className="space-y-2">
-                  <Label htmlFor="backup-code" className="text-sm">Backup code</Label>
-                  <Input id="backup-code" placeholder="A1B2C3D4" maxLength={8} className="font-mono" value={backupCode} onChange={(e) => setBackupCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))} />
+                  <p className="text-xs text-muted-foreground">Scan this QR code with your authenticator app:</p>
+                  <div className="bg-white p-3 rounded-lg inline-block">
+                    {qrDataUrl ? (
+                      /* Client-generated QR data: URL — next/image serves data: srcs as-is. */
+                      <Image src={qrDataUrl} alt="2FA QR Code" width={160} height={160} unoptimized className="w-40 h-40" />
+                    ) : (
+                      <div className="w-40 h-40 bg-muted animate-pulse rounded" />
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">Or enter this secret manually:</p>
+                  <code className="block text-sm font-mono bg-muted/50 p-2 rounded border border-border break-all">{setupData.secret}</code>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">Backup codes (save these somewhere safe):</p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {setupData.backup_codes.map((c, i) => (
+                      <code key={i} className="text-xs font-mono bg-muted/50 p-1.5 rounded border border-border text-center">{c}</code>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="verify-code" className="text-sm">Enter 6-digit verification code</Label>
+                  <Input id="verify-code" placeholder="000000" maxLength={6} value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))} />
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {setupStep === "recovery" && (
-            <div className="space-y-4">
-              <div className="bg-muted/50 border border-border rounded-lg p-3 space-y-2">
-                <p className="text-sm font-medium text-foreground">Account Recovery</p>
-                <p className="text-xs text-muted-foreground">
-                  If you&apos;ve lost access to both your authenticator app and backup codes, we can send a recovery request to our admin team.
-                  They will review your request and send you a 6-digit recovery code within 24 hours.
-                </p>
+            {setupStep === "forgot" && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Enter one of your 8-character backup codes. Each backup code can only be used once.</p>
+                  <div className="space-y-2">
+                    <Label htmlFor="backup-code" className="text-sm">Backup code</Label>
+                    <Input id="backup-code" placeholder="A1B2C3D4" maxLength={8} className="font-mono" value={backupCode} onChange={(e) => setBackupCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))} />
+                  </div>
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="recovery-email" className="text-sm">Your email address</Label>
-                <Input id="recovery-email" type="email" placeholder="you@example.com" value={recoveryEmail} onChange={(e) => setRecoveryEmail(e.target.value)} />
-              </div>
-            </div>
-          )}
+            )}
 
-          <DialogFooter className="flex-col sm:flex-row gap-2">
+            {setupStep === "recovery" && (
+              <div className="space-y-4">
+                <div className="bg-muted/50 border border-border rounded-lg p-3 space-y-2">
+                  <p className="text-sm font-medium text-foreground">Account Recovery</p>
+                  <p className="text-xs text-muted-foreground">
+                    If you&apos;ve lost access to both your authenticator app and backup codes, we can send a recovery request to our admin team.
+                    They will review your request and send you a 6-digit recovery code within 24 hours.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="recovery-email" className="text-sm">Your email address</Label>
+                  <Input id="recovery-email" type="email" placeholder="you@example.com" value={recoveryEmail} onChange={(e) => setRecoveryEmail(e.target.value)} />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border px-6 py-4 sm:flex-col sm:justify-end sm:space-x-0">
             {setupStep === "verify" && (
-              <>
-                <div className="flex gap-2 flex-1">
-                  <Button variant="ghost" size="sm" onClick={() => setSetupStep("forgot")}>
-                    <KeyRound className="h-4 w-4" /> Forgot code?
-                  </Button>
-                </div>
+              <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setSetupStep("forgot")}>
+                  <KeyRound className="h-4 w-4" /> Forgot code?
+                </Button>
                 <div className="flex gap-2">
                   <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
                   <Button onClick={handleVerify2FA} disabled={verifying || verifyCode.length !== 6}>
                     <ShieldCheck className="h-4 w-4" /> {verifying ? "Verifying..." : "Enable 2FA"}
                   </Button>
                 </div>
-              </>
+              </div>
             )}
 
             {setupStep === "forgot" && (
               <>
-                <div className="flex gap-2 flex-1">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
                   <Button variant="ghost" size="sm" onClick={() => { setSetupStep("verify"); setBackupCode("") }}>
                     Back
                   </Button>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
+                    <Button onClick={handleVerifyBackupCode} disabled={verifying || backupCode.length !== 8}>
+                      <ShieldCheck className="h-4 w-4" /> {verifying ? "Verifying..." : "Use Backup Code"}
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
-                  <Button onClick={handleVerifyBackupCode} disabled={verifying || backupCode.length !== 8}>
-                    <ShieldCheck className="h-4 w-4" /> {verifying ? "Verifying..." : "Use Backup Code"}
-                  </Button>
-                </div>
+                {/* Always its own full-width row — previously `w-full mt-2` inside a
+                    sm:flex-row footer, which overflowed horizontally on desktop. */}
+                <Button variant="ghost" size="sm" className="w-full" onClick={() => { setSetupStep("recovery"); setBackupCode("") }}>
+                  No backup codes? Request account recovery
+                </Button>
               </>
             )}
 
             {setupStep === "recovery" && (
-              <>
-                <div className="flex gap-2 flex-1">
-                  <Button variant="ghost" size="sm" onClick={() => { setSetupStep("forgot"); setRecoveryEmail("") }}>
-                    Back
-                  </Button>
-                </div>
+              <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <Button variant="ghost" size="sm" onClick={() => { setSetupStep("forgot"); setRecoveryEmail("") }}>
+                  Back
+                </Button>
                 <div className="flex gap-2">
                   <Button variant="outline" onClick={resetSetupDialog}>Cancel</Button>
                   <Button onClick={handleRequestRecovery} disabled={verifying || !recoveryEmail}>
                     <Mail className="h-4 w-4" /> {verifying ? "Sending..." : "Send Recovery Request"}
                   </Button>
                 </div>
-              </>
-            )}
-
-            {setupStep === "forgot" && (
-              <Button variant="ghost" size="sm" className="w-full mt-2" onClick={() => { setSetupStep("recovery"); setBackupCode("") }}>
-                No backup codes? Request account recovery
-              </Button>
+              </div>
             )}
           </DialogFooter>
         </DialogContent>
