@@ -11,16 +11,19 @@ import { useAuth } from "@/lib/auth";
 function SessionExpiredListener() {
   const router = useNavigationRouter();
   const locale = useLocale();
-  const { logout } = useAuth();
+  const { authStatus, expireSession } = useAuth();
   useEffect(() => {
     const h = () => {
-      document.cookie = "access_token=; path=/; max-age=0";
-      document.cookie = "refresh_token=; path=/; max-age=0";
+      // Only a session that was actually live can expire. Without this guard an
+      // anonymous visitor — or someone who has just signed out — gets yanked to
+      // the login page from wherever they happened to be browsing.
+      if (authStatus !== "authenticated") return;
+      expireSession();
       router.push(`/${locale}/login`);
     };
     window.addEventListener("auth-expired", h);
     return () => window.removeEventListener("auth-expired", h);
-  }, [router, locale, logout]);
+  }, [router, locale, expireSession, authStatus]);
   return null;
 }
 

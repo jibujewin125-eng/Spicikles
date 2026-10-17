@@ -22,16 +22,70 @@ async function probeBackend(): Promise<boolean> {
   }
 }
 
-// --- Refresh deduplication ---
+// --- Refresh single-flight ---
 let refreshing: Promise<boolean> | null = null;
+let refreshAbort: AbortController | null = null;
 let authExpiredDispatched = false;
 
+/**
+ * True from the moment a sign-out begins until the next sign-in.
+ *
+ * A 401 that arrives just after a sign-out must never be answered with a
+ * refresh: the refresh hands back the session the user just discarded and
+ * quietly restores the previous account. This latch is the only thing that
+ * distinguishes "your session expired" from "you chose to leave".
+ */
+let signedOut = false;
+
+/** Called by the auth provider the moment a sign-out begins. */
+export function markSignedOut() {
+  signedOut = true;
+  // A deliberate sign-out is not an expired session, so the session-expired
+  // redirect must not fire for the requests still in flight behind it.
+  authExpiredDispatched = true;
+  refreshAbort?.abort();
+  refreshAbort = null;
+  refreshing = null;
+}
+
+/** Called by the auth provider once a new session is established. */
+export function markSignedIn() {
+  signedOut = false;
+  authExpiredDispatched = false;
+}
+
+/**
+ * Endpoints that establish or end a session.
+ *
+ * A 401 from one of these is the endpoint's own answer, not a stale access
+ * token, so the refresh-and-retry path must never run for them. `/auth/logout`
+ * is the one that matters most: refreshing there re-issues the session the user
+ * just ended and skips the server's cookie clearing entirely.
+ *
+ * `/auth/me` is deliberately absent — restoring a returning visitor from a
+ * still-valid refresh token is exactly what the refresh path is for.
+ */
+const SESSION_ENDPOINTS = new Set([
+  "/auth/register",
+  "/auth/login",
+  "/auth/login/2fa",
+  "/auth/2fa/recovery-request",
+  "/auth/2fa/recovery-verify",
+  "/auth/logout",
+  "/auth/refresh",
+]);
+
 async function refreshAccessToken(): Promise<boolean> {
+  const controller = new AbortController();
+  refreshAbort = controller;
   try {
     const res = await fetch(`${API_URL}/auth/refresh`, {
       method: "POST",
       credentials: "include",
+      signal: controller.signal,
     });
+    // A refresh that lands after a sign-out belongs to the session that ended.
+    if (signedOut) return false;
     if (res.ok) {
       // F-03: backend Set-Cookie (HttpOnly) is applied by the browser.
       // Never mirror tokens into document.cookie here.
@@ -41,7 +95,23 @@ async function refreshAccessToken(): Promise<boolean> {
     return false;
   } catch {
     return false;
+  } finally {
+    if (refreshAbort === controller) refreshAbort = null;
   }
+}
+
+/**
+ * Refresh at most once at a time.
+ *
+ * `/auth/refresh` rotates the refresh token and treats a second presentation of
+ * the same token as theft, revoking every session on the account. Callers must
+ * therefore share one in-flight attempt rather than each start their own.
+ */
+function startRefresh(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = refreshAccessToken().finally(() => { refreshing = null; });
+  }
+  return refreshing;
 }
 
 function dispatchAuthExpired() {
@@ -90,12 +160,12 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
     backendOnline = true;
   }
 
-  const isAuthEndpoint = endpoint === "/auth/login" || endpoint === "/auth/register";
-  if (res.status === 401 && !isAuthEndpoint) {
-    if (!refreshing) {
-      refreshing = refreshAccessToken().finally(() => { refreshing = null; });
-    }
-    const refreshed = await refreshing;
+  // A 401 from a session endpoint, or any 401 after an explicit sign-out, is
+  // final. Refreshing here would only re-issue a session we already know is
+  // over, so fall through to the normal error path and report what the
+  // endpoint actually said.
+  if (res.status === 401 && !signedOut && !SESSION_ENDPOINTS.has(endpoint)) {
+    const refreshed = await startRefresh();
     if (refreshed) {
       const retryRes = await fetch(`${API_URL}${endpoint}`, {
         ...fetchOpts,
@@ -104,28 +174,6 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
       });
       if (retryRes.ok) {
         return retryRes.json();
-      }
-    }
-
-    if (!refreshed) {
-      if (!refreshing) {
-        refreshing = new Promise<boolean>(async (resolve) => {
-          await new Promise(r => setTimeout(r, 500));
-          const result = await refreshAccessToken();
-          refreshing = null;
-          resolve(result);
-        });
-      }
-      const retryRefreshed = await refreshing;
-      if (retryRefreshed) {
-        const retryRes2 = await fetch(`${API_URL}${endpoint}`, {
-          ...fetchOpts,
-          headers,
-          credentials: "include",
-        });
-        if (retryRes2.ok) {
-          return retryRes2.json();
-        }
       }
     }
 

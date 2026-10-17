@@ -49,7 +49,7 @@ type LoginStep = "credentials" | "2fa" | "forgot" | "recovery";
 
 export default function LoginPage() {
   const t = useTranslations("auth");
-  const { login } = useAuth();
+  const { login, login2FA, loginRecovery } = useAuth();
   const router = useNavigationRouter();
   const searchParams = useSearchParams();
   const locale = useLocale();
@@ -66,36 +66,29 @@ export default function LoginPage() {
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [recoveryMessage, setRecoveryMessage] = useState("");
 
+  /** Where a freshly signed-in account belongs, by account type. */
+  const homePathFor = (role: string) =>
+    role === "trader" ? `/${locale}/portal` : role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`;
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
     setRateLimitRetry(null);
     setLoading(true);
     try {
-      const res = await api.post<{ access_token?: string; refresh_token?: string; requires_2fa?: boolean; detail?: string }>(
-        "/auth/login",
-        { email, password }
-      );
-
-      if (res.requires_2fa && res.access_token) {
-        setTempToken(res.access_token);
-        setStep("2fa");
-        setLoading(false);
-        return;
-      }
-
-      // F-03: HttpOnly cookies are set by the backend and applied by the
-      // browser. Never mirror tokens into document.cookie.
-      if (res.access_token && res.refresh_token) {
-        const u = await api.get<{ id: string; name?: string; email: string; role: string }>("/auth/me");
-        const fallback =
-          (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
-        router.push(safeRedirect(searchParams.get("redirect"), fallback));
-        return;
-      }
-
-      setError("Login failed");
+      // Through the provider, so the rest of the app learns who signed in.
+      // Calling the endpoint directly here left `useAuth()` on the previous
+      // session and the admin guard bounced the redirect straight back.
+      const u = await login(email, password);
+      router.push(safeRedirect(searchParams.get("redirect"), homePathFor(u.role)));
     } catch (err: any) {
+      // F-27: the provider reports the 2FA handshake as REQUIRES_2FA and keeps
+      // the pending token out of the session.
+      if (err?.code === "REQUIRES_2FA") {
+        setTempToken(err.tempToken || "");
+        setStep("2fa");
+        return;
+      }
       const msg = err?.message || "Login failed";
       setError(msg);
       const retry = parseRetryAfter(msg);
@@ -109,14 +102,8 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      await api.post<{ access_token: string; refresh_token: string }>(
-        "/auth/login/2fa",
-        { temp_token: tempToken, code }
-      );
-      const u = await api.get<{ id: string; name?: string; email: string; role: string }>("/auth/me");
-      const fallback =
-        (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
-      router.push(safeRedirect(searchParams.get("redirect"), fallback));
+      const u = await login2FA(tempToken, code);
+      router.push(safeRedirect(searchParams.get("redirect"), homePathFor(u.role)));
     } catch (err: any) {
       setError(err?.message || "Invalid code");
     } finally { setLoading(false); }
@@ -139,14 +126,8 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      await api.post<{ access_token: string; refresh_token: string }>(
-        "/auth/2fa/recovery-verify",
-        { email: recoveryEmail, code: backupCode }
-      );
-      const u = await api.get<{ id: string; name?: string; email: string; role: string }>("/auth/me");
-      const fallback =
-        (u.role === "trader" ? `/${locale}/portal` : u.role === "admin" ? `/${locale}/admin` : `/${locale}/dashboard`);
-      router.push(safeRedirect(searchParams.get("redirect"), fallback));
+      const u = await loginRecovery(recoveryEmail, backupCode);
+      router.push(safeRedirect(searchParams.get("redirect"), homePathFor(u.role)));
     } catch (err: any) {
       setError(err?.message || "Invalid recovery code");
     } finally { setLoading(false); }
