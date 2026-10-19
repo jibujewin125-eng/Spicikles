@@ -51,7 +51,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Charts:** Recharts
 - **Real-time:** Socket.IO client
 - **i18n:** next-intl (locale prefix `as-needed`, default `en`)
-- **Testing:** Vitest (unit, 105 tests), Playwright (e2e, ~40 tests)
+- **Testing:** Vitest (unit, 110 tests), Playwright (e2e, ~40 tests)
 - **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`, `components/admin/`, floating `components/HelpWidget.tsx`
 
 ### Backend (`:8000`)
@@ -192,7 +192,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 18. **Green text needs the theme-aware class.** `--brand-500` `#22c55e` is 8.7:1 on the dark canvas but 1.9:1 on white. Use `text-brand-text` (bound to `--brand-text-hsl`, which flips to green-700 in `.light`). `text-brand-400` and `text-brand-500` are not safe substitutes on light surfaces.
 
-19. **Alembic auto-upgrade fails on Windows.** The startup hook in `main.py` shells out to the `alembic` executable and logs `Alembic auto-upgrade skipped: [WinError 2]`. Run `python -m alembic upgrade head` from `backend/` manually after pulling migrations.
+19. **~~Alembic auto-upgrade fails on Windows~~ — fixed.** The startup hook used to shell out to the bare `alembic` command, which is only on PATH with a venv activated, so `WinError 2` logged a fake migration failure. `main.py` now runs `[sys.executable, "-m", "alembic", "upgrade", "head"]` with `cwd=backend`; verified 2026-10-19. Production still runs migrations explicitly.
 
 20. **Never traverse lazy ORM relationships in async handlers.** `list(...).replies` inside an endpoint raises `sqlalchemy.exc.MissingGreenlet` (500) because the relationship's lazy IO runs outside the async greenlet. Query child tables explicitly instead — the reports router (notes) and both help routers (replies) do this. Applies to any future 1:N relationship added to the models.
 

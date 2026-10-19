@@ -26,12 +26,8 @@ export const test = base.extend<AuthFixtures>({
       await page.waitForURL(/\/(dashboard|home)/, { timeout: 15000 }).catch(() => {});
     }
 
+    await use(context);
     await context.close();
-    const newContext = await browser.newContext({
-      storageState: undefined,
-    });
-    await use(newContext);
-    await newContext.close();
   },
 
   authedPage: async ({ authedContext }, use) => {

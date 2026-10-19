@@ -25,7 +25,7 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { locales } from "@/i18n";
+import { authRoutes, landingRoutes, stripLocale } from "@/lib/localePath";
 import {
   CheckCircle2,
   KeyRound,
@@ -117,25 +117,8 @@ function formatWhen(iso: string): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Visibility plumbing (mirrors AppShell's route parsing)              */
+/* Visibility plumbing (route parsing shared with AppShell)            */
 /* ------------------------------------------------------------------ */
-
-const landingRoutes = ["/", "/features", "/pricing", "/contact", "/about"];
-const authRoutes = ["/login", "/register"];
-
-function stripLocale(pathname: string): string {
-  // The middleware serves the default locale without a prefix ("as-needed"),
-  // so two-segment routes arrive as "/admin/support" — stripping any segment
-  // that happens to be 5 characters would unwrap them into "/support" and
-  // show the launcher inside the admin console. Only real locale segments
-  // count as a prefix.
-  const segments = pathname.split("/");
-  const isLocaleSegment = (locales as readonly string[]).includes(segments[1]);
-  if (segments.length > 2 && isLocaleSegment) {
-    return "/" + segments.slice(2).join("/");
-  }
-  return pathname;
-}
 
 function useWidgetVisibility(pathname: string | null): { hidden: boolean; aboveMobileNav: boolean } {
   return React.useMemo(() => {

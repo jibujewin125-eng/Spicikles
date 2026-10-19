@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Footer } from "./Footer";
+import { authRoutes, landingRoutes, stripLocale } from "@/lib/localePath";
 
 const Sidebar = dynamic(() => import("./Sidebar").then(m => m.Sidebar), { ssr: false });
 const Header = dynamic(() => import("./Header").then(m => m.Header), { ssr: false });
@@ -15,9 +16,6 @@ interface AppShellProps {
 function useLocaleFromPath(pathname: string): string {
   return "en";
 }
-
-const landingRoutes = ["/", "/features", "/pricing", "/contact", "/about"];
-const authRoutes = ["/login", "/register"];
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
@@ -32,9 +30,7 @@ export function AppShell({ children }: AppShellProps) {
     localStorage.setItem("sidebar-collapsed", String(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
-  const segments = pathname.split("/");
-  const hasLocalePrefix = segments.length > 2 && segments[1].length <= 5;
-  const pathWithoutLocale = hasLocalePrefix ? "/" + segments.slice(2).join("/") : pathname;
+  const pathWithoutLocale = stripLocale(pathname);
   const isLanding = landingRoutes.includes(pathWithoutLocale);
   const isAuth = authRoutes.includes(pathWithoutLocale);
   const isMessages = pathWithoutLocale.startsWith("/messages");

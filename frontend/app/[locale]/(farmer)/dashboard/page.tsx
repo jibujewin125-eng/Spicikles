@@ -32,6 +32,14 @@ interface ActivityItem {
   statusColor: string;
 }
 
+function logPollFailure(scope: string, err: unknown) {
+  if (err instanceof TypeError) {
+    console.debug(`[DashboardPage] ${scope} skipped (backend unreachable):`, err);
+  } else {
+    console.error(`[DashboardPage] Failed ${scope}:`, err);
+  }
+}
+
 export default function DashboardPage() {
   const { user, loading } = useAuth();
   const router = useNavigationRouter();
@@ -52,7 +60,7 @@ export default function DashboardPage() {
       const mapped: Record<string, any> = {};
       (data.rates || []).forEach((r: any) => { mapped[r.commodity] = r; });
       setRates(mapped);
-    } catch (err) { console.error("[DashboardPage] Failed to fetch live rates:", err); }
+    } catch (err) { logPollFailure("the live rates poll", err); }
   }, []);
 
   const fetchChanges = useCallback(async () => {
@@ -74,7 +82,7 @@ export default function DashboardPage() {
         }
       }
       setChanges(computed);
-    } catch (err) { console.error("[DashboardPage] Failed to fetch rate changes:", err); }
+    } catch (err) { logPollFailure("the rate changes poll", err); }
   }, []);
 
   useEffect(() => {
@@ -98,7 +106,7 @@ export default function DashboardPage() {
     })
       .then(r => r.json())
       .then(d => setTraders(Array.isArray(d) ? d : []))
-      .catch((err) => console.error("[DashboardPage] Failed to load nearby traders:", err))
+      .catch((err) => logPollFailure("loading nearby traders", err))
       .finally(() => setTradersLoading(false));
   }, [geo.lat, geo.lng]);
 

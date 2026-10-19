@@ -461,7 +461,7 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 ### 7.4 Code Quality
 - Backend test coverage: 195 tests collected (pytest, live :8000) — includes help desk suite
-- Frontend unit tests: 105 tests (vitest, incl. 15 for the help widget)
+- Frontend unit tests: 110 tests (vitest, incl. 15 for the help widget + 5 for the shared locale-strip util)
 - E2E tests: ~40 tests (Playwright) — auth, marketplace, chat, settings
 - CI/CD: GitHub Actions for lint, tests, Docker build, manual deploy
 - Zero critical security vulnerabilities
