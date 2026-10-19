@@ -205,13 +205,15 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 ### 4.10 Admin Panel
 
-**Endpoints:** `GET /admin/traders`, `PATCH /admin/traders/{id}/verify`, `PATCH /admin/traders/{id}`, `GET /admin/stats`, `GET /admin/health`
+**Endpoints:** `GET /admin/traders`, `PATCH /admin/traders/{id}/verify`, `PATCH /admin/traders/{id}`, `GET /admin/stats`, `GET /admin/health`, plus admin sub-router endpoints (`/admin/support/*`, `/admin/reports/*`, `/admin/users/*`, …)
 
 - Trader verification workflow (toggle `verified` flag)
 - Trader management: update store name, zone, address
 - Platform statistics: total users, active farmers, active traders, total trades
 - System health: database connectivity, last scrape timestamp, API status
 - Recent users list (last 10 signups)
+- **Support inbox** — widget tickets with reply/status workflow, gated on `support.read` / `support.manage` (see 4.16)
+- Sidebar navigation and `Ctrl+K` command palette entries are permission-filtered per admin
 
 ### 4.11 Authentication & Security
 
@@ -272,6 +274,33 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - OpenStreetMap Nominatim integration
 - Returns: display name, lat/lng, city, state, country
 - Used for trader location search and store address lookup
+
+### 4.16 Help & Support (Help Desk)
+
+**Endpoints:** `POST /help/submit`, `POST /help/threads/unlock`, `GET /help/threads`, `GET /admin/support`, `GET /admin/support/summary`, `GET /admin/support/{id}`, `POST /admin/support/{id}/reply`, `PATCH /admin/support/{id}/status`
+
+**The widget (farmers and traders):**
+
+- Floating launcher on every page except `/admin/*` (bottom-right; sits above the mobile BottomNav and safe-area inset; hidden behind the admin console — operators help, they don't ask)
+- Submission form: four issue chips — "I can't sign in to my account", "I lost my app data", "My 2FA / recovery code isn't working", "Problem with a listing or trade" — plus a free-text concern and an **email input only** (no username field; TOTP is the only auth factor referenced, never "passkeys")
+- Submit: `POST /help/submit`, rate-limited 5/hour per IP **and** per contact email; anonymous tickets are linked to a real account when the address matches an existing user (admin-facing context only, never revealed)
+- Success copy is branched but never an oracle: "You'll receive a message in [email] soon" always, with the 2FA note ("If your account has two-factor authentication, you can also read the reply right here — verify with your 6-digit authenticator code") shown **unconditionally** so submitting cannot reveal whether an address has an account or 2FA
+
+**Reading replies in the widget:**
+
+- Signed-in users: their threads load with the session alone (`GET /help/threads`), email prefilled — no TOTP gate
+- Anonymous users: the unlock view takes the email + a live 6-digit authenticator code; `POST /help/threads/unlock` verifies TOTP against the account's secret and returns the threads (the code is verified, never consumed)
+- Unknown email, account without 2FA, and wrong code all answer the same generic `SUPPORT_UNLOCK_FAILED` (401) — no enumeration oracle; the refusal burns an equal-time dummy verify. Budget: 5 attempts/5h per IP+email
+- Signed-out users with 2FA always have the email fallback — a ticket is never trapped behind device loss
+
+**The admin inbox (Support console):**
+
+- List page with Open/Answered/Closed stat tiles, search by contact email, status filter; detail page with the message, the conversation (emails marked "stored only" vs "delivered"), reply composer and status control
+- Reply: stored, flips `open` → `answered` (a non-open ticket stays `answered` never regresses), optional SendGrid copy when delivery is configured — the UI and toasts are honest about which happened
+- Status flow: `open` → `answered` → `closed`, with `closed` reopenable; transitions are audited (`support.ticket_replied`, `support.ticket_status_changed`), reply bodies deliberately excluded from the audit trail
+- Permissions: `support.read` gates the inbox; `support.manage` gates reply/status changes. Both ship in `ALL_PERMISSIONS`, and the dedicated `support_officer` staff role grants exactly them
+
+**Storage:** `help_tickets` and `help_replies` (Alembic `e8f9b2c4a6d7`); both tables are server-only behind force RLS — no Supabase client can read a ticket.
 
 ---
 
@@ -364,7 +393,7 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 ### 6.3 Database
 
-17 tables managed via Alembic migrations (baseline: `8d0af3ac3a79`):
+29 tables managed via Alembic migrations (baseline: `8d0af3ac3a79`) — 27 active; `user_usage_logs` + `subscription_events` remain only as the removed-payment stubs:
 
 | Table | Purpose |
 |---|---|
@@ -384,6 +413,15 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 | `totp_backup_codes` | 2FA backup codes (hashed) |
 | `profit_analyses` | Saved profit analysis batches |
 | `scrape_error_logs` | Scraper failure audit trail |
+| `recovery_requests` | 2FA recovery codes (email, 24h expiry) |
+| `admin_assignments` | Admin console roles/assignments |
+| `audit_logs` | Admin action audit trail (reply bodies excluded) |
+| `platform_settings` / `feature_flags` | Console-controlled platform knobs |
+| `emergency_controls` | Platform emergency kill-switch state |
+| `content_reports` / `report_notes` | Abuse/dispute reports and investigation notes |
+| `announcements` | Admin broadcast announcements |
+| `help_tickets` | Widget support tickets (topic, message, status; server-only behind force RLS) |
+| `help_replies` | Admin replies to tickets (`email_sent` delivery flag) |
 
 ### 6.4 Infrastructure
 | Component | Details |
@@ -422,8 +460,8 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - Profit analyser usage rate
 
 ### 7.4 Code Quality
-- Backend test coverage: 127 tests (pytest) — 110 unit + 17 scraper resilience
-- Frontend unit tests: 50 tests (vitest)
+- Backend test coverage: 195 tests collected (pytest, live :8000) — includes help desk suite
+- Frontend unit tests: 105 tests (vitest, incl. 15 for the help widget)
 - E2E tests: ~40 tests (Playwright) — auth, marketplace, chat, settings
 - CI/CD: GitHub Actions for lint, tests, Docker build, manual deploy
 - Zero critical security vulnerabilities

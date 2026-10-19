@@ -21,6 +21,10 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | **Dark theme default** | Brand green `#22c55e` is the primary brand colour; solid fills use `#16a34a`. CSS custom properties in `globals.css` define the full dark/light palette. `.light` class for light mode. |
 | **One green, one hue** | Every green resolves to a step of the green ramp in `tailwind.config.js` → `brand`. The app previously had 11 distinct greens and none of the most-used ones was the brand colour. Green **text** must use `text-brand-text` (theme-aware); `text-brand-400`/`text-brand-500` are unreadable on white (1.7–1.9:1). |
 | **Logo mark is raster, wordmark is live text** | The mark is a shaded faceted leaf pair, so it stays a transparent PNG (`public/images/spicikles-symbol.png`, 512×512) — a flat SVG would lose the facets. The wordmark is live Fraunces with an amber `i` (`#FAA526`), *not* the artwork, because the only raster source is a JPEG with a baked-in black background that is invisible in light mode. Render both through `components/ui/BrandLogo.tsx` — never inline the logo in a page. |
+| **Help desk: 2FA-gated, email-first** | The floating widget files tickets and *reads replies* — email always works; in-widget reading needs either a session (signed-in users) or a live authenticator code (anonymous users). TOTP is verified but never consumed, and the unlock endpoint is deliberately not an oracle: unknown email, no-2FA account and wrong code all answer the same generic `SUPPORT_UNLOCK_FAILED` 401, with a `pyotp` verify against a stand-in secret (`"Q"*32` — length must stay a multiple of 8 in this venv) burning equal time. |
+| **Help desk tickets are server-only tables** | `help_tickets` / `help_replies` get `REVOKE`+`FORCE RLS` with **no** permissive policy (see `infrastructure/migrations/007_help_desk_rls.sql`, wired into `scripts/apply_rls.py`). No Supabase client can read a stranger's ticket; the backend reaches them with its own role. |
+| **Help desk permissions scale down** | `support.read` / `support.manage` are normal permissions in `ALL_PERMISSIONS`; the `support_officer` role grants exactly them, so a non-`super_admin` can staff the inbox. Reply bodies are deliberately NOT written to the audit log — the audit records that a reply happened, not what it said. |
+| **Widget hides in the console** | `HelpWidget` renders on every page except `/admin/*` — operators help, they don't ask. Path resolution strips only real locale segments (`en`), never "any ≤5-char first segment": at runtime next-intl's `as-needed` prefix policy serves locale-less URLs, and a length heuristic unwraps `/admin/support` into `/support` (shipped bug, fixed 2026-10-17). |
 | **Route transition loader** | One global Leaf Lottie overlay for route changes only. `lottie-react@3` ignores the `autoplay` prop when `prefers-reduced-motion: reduce` is set, so playback is started imperatively via `lottieRef` + the engine's `ready` subscription. |
 | **Bid public reference** | Bids have two ids: the internal UUID `id` (server only) and a 16-char `public_id`. Only `public_id` may appear in a URL, a rendered page, or a stored filename. `app/services/bid_identity.py` resolves either form. |
 | **JWT access (30 min) + refresh (7 days)** | HttpOnly cookies + Bearer header fallback. Token type claim (`access`/`refresh`) enforced in `deps.py`. |
@@ -47,8 +51,8 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Charts:** Recharts
 - **Real-time:** Socket.IO client
 - **i18n:** next-intl (locale prefix `as-needed`, default `en`)
-- **Testing:** Vitest (unit, 50 tests), Playwright (e2e, ~40 tests)
-- **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`
+- **Testing:** Vitest (unit, 105 tests), Playwright (e2e, ~40 tests)
+- **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`, `components/admin/`, floating `components/HelpWidget.tsx`
 
 ### Backend (`:8000`)
 - **Framework:** FastAPI 0.141, Uvicorn
@@ -61,11 +65,11 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Real-time:** python-socketio (ASGI wrapped)
 - **2FA:** pyotp + qrcode
 - **Email:** SendGrid
-- **Testing:** pytest + httpx async client (127 tests)
+- **Testing:** pytest + httpx async client (195 tests collected)
 
 ### Database
 - PostgreSQL 15+ with PostGIS extension
-- 17 tables defined in `backend/app/models/__init__.py`, managed via Alembic
+- 29 tables defined in `backend/app/models/__init__.py` (27 active; `user_usage_logs` + `subscription_events` are the removed-payment stubs), managed via Alembic
 - Connection pool: `pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`
 
 ---
@@ -90,10 +94,12 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | `active_sessions` | Session tracking | `user_id`, `device_info`, `ip_address`, `last_active` |
 | `totp_backup_codes` | 2FA backup codes | `user_id`, `code_hash`, `used` |
 | `scrape_error_logs` | Scraper failure audit | `source_name`, `error_type`, `raw_message` |
+| `help_tickets` | Support tickets from the widget | `user_id` (FK, nullable — anonymous submits get one via address match, admin-facing only), `contact_email`, `topic` (`cannot_sign_in`, `lost_data`, `two_factor_problem`, `listing_or_trade_problem`, `other`), `message`, `status` (`open`/`answered`/`closed`) |
+| `help_replies` | Admin replies to a ticket | `ticket_id` (FK), `author_id` (FK admins), `body`, `email_sent` (honest delivery flag) |
 
 ---
 
-## API Endpoints (17 Routers)
+## API Endpoints (18 Routers)
 
 | Router | Prefix | Purpose |
 |---|---|---|
@@ -102,7 +108,8 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | `profit` | `/profit` | Analyse batch, history, trends, get/delete analysis |
 | `traders` | `/traders` | Trader directory, bids CRUD, expressions, location update |
 | `calendar` | `/calendar` | Transaction log CRUD, dashboard aggregations |
-| `admin` | `/admin` | Admin dashboard stats |
+| `admin` | `/admin` | Admin dashboard stats; sub-routers under `routers/admin/` (users, support, reports, listings, …) |
+| `help` | `/help` | Widget tickets: `POST /help/submit` (5/h per IP **and** per email), `POST /help/threads/unlock` (TOTP gate, generic refusal), `GET /help/threads` (session-bound) |
 | `contact` | `/contact` | Contact form submissions |
 | `marketplace` | `/marketplace` | Marketplace listings |
 | `activity` | `/activity` | Activity feed |
@@ -187,6 +194,14 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 19. **Alembic auto-upgrade fails on Windows.** The startup hook in `main.py` shells out to the `alembic` executable and logs `Alembic auto-upgrade skipped: [WinError 2]`. Run `python -m alembic upgrade head` from `backend/` manually after pulling migrations.
 
+20. **Never traverse lazy ORM relationships in async handlers.** `list(...).replies` inside an endpoint raises `sqlalchemy.exc.MissingGreenlet` (500) because the relationship's lazy IO runs outside the async greenlet. Query child tables explicitly instead — the reports router (notes) and both help routers (replies) do this. Applies to any future 1:N relationship added to the models.
+
+21. **`lib/api.ts` `SESSION_ENDPOINTS` is a contract.** Any 401 from an endpoint NOT in that set triggers token-refresh + a global `auth-expired` dispatch + `SESSION_EXPIRED`. Endpoints where 401 is a legitimate *answer* rather than a stale token (widget unlock is the first) must be listed there, or their error message gets swallowed by the auth machinery.
+
+22. **Runtime URLs are locale-less.** `proxy.ts` uses `localePrefix: "as-needed"` with only `en`, so `usePathname()` returns `/marketplace`, `/admin/support`, `/` — no `/en` prefix. Strip locale segments only when they are a real locale (`i18n.ts` `locales`); the old "first segment ≤ 5 chars" heuristic unwraps `/admin/support` → `/support` (`HelpWidget` shipped with this bug; `AppShell.tsx` still carries the same heuristic — latent, see TASKS Known Issues).
+
+23. **`uvicorn --reload` restarts are unreliable here.** The Windows watcher can print "Reloading..." and never restart the child, so edits don't take effect even though the log says they did. When iterating on backend code, run without `--reload` and restart manually; verify what's actually served via `openapi.json` path checks.
+
 ---
 
 ## Environment Variables
@@ -227,17 +242,19 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 i-spice/
 ├── backend/
 │   ├── app/
-│   │   ├── core/           # config, auth, database, deps, rate_limiter, redis
-│   │   ├── middleware/      # token_guard
-│   │   ├── models/          # SQLAlchemy models (all in __init__.py)
-│   │   ├── routers/         # 17 API routers (incl. scraper_health)
+│   │   ├── core/           # config, auth, database, deps, rate_limiter, redis, permissions
+│   │   ├── middleware/      # token_guard, emergency_gate, exceptions
+│   │   ├── models/          # SQLAlchemy models (all in __init__.py, incl. HelpTicket/HelpReply)
+│   │   ├── routers/         # 18 API routers (incl. scraper_health, help) + routers/admin/ sub-routers (incl. support.py)
 │   │   ├── schemas/         # Pydantic request/response models
 │   │   ├── scrapers/        # SpicesBoard, IPSTA, turmeric, nutmeg + scheduler
 │   │   ├── services/        # profit_analysis, ai_service, geo, notification, scraper, socket, totp, email
 │   │   └── main.py          # FastAPI app + Socket.IO wrapper
-│   ├── alembic/             # Alembic migrations (async env)
+│   ├── alembic/             # Alembic migrations (async env; help desk = e8f9b2c4a6d7)
 │   ├── alembic.ini          # Alembic config
-│   ├── tests/               # pytest tests (127 tests)
+│   ├── infrastructure/
+│   │   └── migrations/      # Raw SQL migrations (RLS etc.), applied via scripts/apply_rls.py
+│   ├── tests/               # pytest tests (195 collected; help desk in tests/test_help.py)
 │   ├── conftest.py          # Test fixtures (farmer_user, trader_user, client)
 │   ├── requirements.txt
 │   └── venv/                # backend\venv\Scripts\activate.ps1
@@ -249,15 +266,22 @@ i-spice/
 │   ├── components/
 │   │   ├── chat/            # ChatThread, ChatInbox, OnlineIndicator (typing, online, read receipts)
 │   │   ├── ui/              # Radix-based primitives
-│   │   └── layout/          # AppShell, Sidebar, etc.
+│   │   ├── admin/           # AdminSectionNav, CommandPalette, primitives, charts, dialogs, filters
+│   │   ├── HelpWidget.tsx   # Floating help FAB + panel (chips, branched success, 2FA unlock, threads)
+│   │   └── layout/          # AppShell, Sidebar, ClientLayout, etc.
+│   ├── app/
+│   │   ├── [locale]/        # i18n routes: (admin), (auth), (farmer), (trader), marketplace, admin/support/{list,detail}, etc.
+│   │   ├── globals.css      # Full theme: dark/light, CSS variables, component classes, help-widget-rise keyframes
+│   │   └── layout.tsx       # Root layout
 │   ├── lib/
-│   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection
+│   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection, SESSION_ENDPOINTS
+│   │   ├── admin.ts         # adminApi: typed admin endpoints incl. support inbox
 │   │   ├── auth.tsx         # AuthContext provider
 │   │   ├── profitAnalysis.ts # MUST sync with backend profit_analysis.py
 │   │   ├── socket.ts        # Socket.IO client (typing, online, read receipts)
 │   │   └── types.ts         # Shared TypeScript types
 │   ├── proxy.ts             # Next.js middleware (i18n + auth guard)
-│   ├── __tests__/           # Vitest unit tests (50 tests)
+│   ├── __tests__/           # Vitest unit tests (105 tests; widget in helpwidget.test.tsx)
 │   ├── e2e/                 # Playwright tests (~40 tests)
 │   │   ├── auth.spec.ts
 │   │   ├── marketplace.spec.ts
@@ -341,6 +365,7 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 - No secrets in code: JWT_SECRET_KEY validated at startup, warns in debug mode
 - `PAYMENT_GATE_REMOVED`: All payment-related code has been stripped (Razorpay keys, webhook secrets, token system)
 - Scraper resilience: Circuit breaker prevents cascading failures
+- Help desk: anti-enumeration unlock (generic `SUPPORT_UNLOCK_FAILED` for unknown email / no-2FA / wrong code, timing-equalised), submit 5/h per IP **and** per email, unlock 5/5h per IP+email, reply bodies excluded from audit logs, `help_tickets`/`help_replies` behind force-RLS as server-only tables
 - Docker: Non-root user, resource limits, healthchecks
 - CI/CD: Automated lint, test, build on PR/push
 
@@ -352,7 +377,7 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 |---------|---------|-------|---------------|----------|
 | **Supabase** | PostgreSQL database | Free tier (500MB) | Yes (`DATABASE_URL`) | N/A — required |
 | **Redis** | Caching layer | Self-hosted (free) | Optional | Disabled gracefully — app continues |
-| **SendGrid** | Email alerts (scrape failures, 2FA recovery) | Free tier (100/day) | Optional (`SENDGRID_API_KEY`) | Skipped if empty — logged |
+| **SendGrid** | Email alerts (scrape failures, 2FA recovery) and support reply copies | Free tier (100/day) | Optional (`SENDGRID_API_KEY`) | Skipped if empty — logged; help replies stay widget-only and are flagged `stored only` |
 | **OpenRouter** | AI commodity insights | Free model (`ling-3.0-flash:free`) | Optional (`OPENROUTER_API_KEY`) | Skipped if empty — no AI insights |
 | **Nominatim (OSM)** | Geocoding (trader location search) | Free (rate-limited) | No | 10s timeout, graceful failure |
 | **Spices Board India** | Scraper (cardamom prices) | Free (public website) | No | Circuit breaker, fallback to indicative |

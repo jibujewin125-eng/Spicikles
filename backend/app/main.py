@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.redis import close_redis
 from app.middleware.emergency_gate import EmergencyGateMiddleware
 # PAYMENT_GATE_REMOVED — payments router import removed
-from app.routers import auth, rates, profit, traders, calendar, admin, contact, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload, scraper_health
+from app.routers import auth, rates, profit, traders, calendar, admin, contact, help, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload, scraper_health
 from app.services.socket_service import sio
 
 logging.basicConfig(
@@ -202,6 +202,7 @@ _fastapi_app.include_router(calendar.router)
 # PAYMENT_GATE_REMOVED — payments.router was here
 _fastapi_app.include_router(admin.router)
 _fastapi_app.include_router(contact.router)
+_fastapi_app.include_router(help.router)
 _fastapi_app.include_router(marketplace.router)
 _fastapi_app.include_router(activity.router)
 _fastapi_app.include_router(analytics.router)

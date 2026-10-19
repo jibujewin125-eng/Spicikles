@@ -644,3 +644,45 @@
   60% { transform: scale(1.2); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
+/* -- Brand plate --
+   The Spicikles artwork (master: components/SpiciklesLogo.tsx) is authored
+   on a black canvas — the wordmark cream (#F8F6F0) and the golden leaf
+   (#F6B13E) are fixed artwork colors, not theme tokens. On the app's dark
+   surfaces it reads natively; in the light theme this plate restores its
+   own black canvas so the brand never loses contrast (the same call the
+   artwork's header design makes with a black bar). No change is visible in
+   the dark theme. */
+.spicikles-brand {
+  background-color: transparent;
+  transition: background-color var(--transition-base);
+}
+
+.light .spicikles-brand {
+  background-color: #000;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+/* -- Help widget --
+   The floating panel and its inner views rise from the launcher button. Kept
+   soft and short; disabled for reduced-motion users like the rest of the app. */
+@keyframes helpWidgetRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.help-widget-rise {
+  animation: helpWidgetRise 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-widget-rise {
+    animation: none;
+  }
+}

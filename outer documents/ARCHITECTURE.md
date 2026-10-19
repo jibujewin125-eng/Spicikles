@@ -27,8 +27,8 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 ┌─────────────────────────────────────────────────────────────────────┐
 │                    FASTAPI BACKEND (:8000)                           │
 │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐              │
-│  │  Auth    │ │  Rates   │ │ Marketplace│ │  Chat   │  ...16 more  │
-│  │  Router  │ │  Router  │ │  Router   │ │  Router  │              │
+│  │  Auth    │ │  Rates   │ │ Marketplace│ │  Chat   │    ...14      │
+│  │  Router  │ │  Router  │ │  Router   │ │  Router  │    more       │
 │  └────┬─────┘ └────┬─────┘ └────┬──────┘ └────┬─────┘              │
 │       │            │            │              │                    │
 │  ┌────┴────────────┴────────────┴──────────────┴─────┐              │
@@ -39,7 +39,7 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 │                         │                                           │
 │  ┌──────────────────────┴────────────────────────────┐              │
 │  │          SQLAlchemy 2.0 Async ORM                  │              │
-│  │     asyncpg · GeoAlchemy2 · 17+ models            │              │
+│  │     asyncpg · GeoAlchemy2 · 29 models             │              │
 │  └──────────────────────┬────────────────────────────┘              │
 │                         │                                           │
 │  ┌──────────────────────┴────────────────────────────┐              │
@@ -127,6 +127,7 @@ AuthProvider wraps the app and exposes:
 ### API Client (`lib/api.ts`)
 
 - Automatic 401 → token refresh → retry (deduplicated via shared `refreshing` promise)
+- **`SESSION_ENDPOINTS`** — endpoints whose 401 is their own answer (`/auth/login`, `/auth/register`, `/auth/refresh`, `/help/threads/unlock`, …). A 401 from one of these never triggers the refresh path or the global `auth-expired` dispatch; it is reported verbatim
 - Backend health probe (30s interval) with `BACKEND_OFFLINE` error propagation
 - Rate limit handling (`429` with `Retry-After` header)
 - Dispatches `auth-expired` window event on session expiry
@@ -173,7 +174,7 @@ Socket.IO wraps FastAPI as the ASGI entry point:
 app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.io")
 ```
 
-### Routers (17 active)
+### Routers (18 active)
 
 | Router | Prefix | Purpose |
 |---|---|---|
@@ -187,8 +188,9 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 | `analytics` | `/analytics` | Market analytics, charts data |
 | `calendar` | `/calendar` | Farming calendar events |
 | `contact` | `/contact` | Contact form submissions |
+| `help` | `/help` | Widget tickets: submit (anonymous or session-linked), 2FA-gated reply unlock, session threads |
 | `geo` | `/geo` | Geocoding, nearby traders, zone lookup |
-| `admin` | `/admin` | Admin dashboard stats, user management |
+| `admin` | `/admin` | Admin dashboard stats, user management; sub-routers under `routers/admin/` (users, support, reports, listings, verification, announcements, audit, …) |
 | `users` | `/users` | User profile, settings, privacy |
 | `settings` | `/settings` | User preferences (commodities, theme, currency) |
 | `upload` | `/upload` | File upload (avatars, images) |
@@ -206,13 +208,13 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 | `scraper_service` | BaseScraper class, retry logic, error logging |
 | `geo_service` | Geocoding, distance calculations |
 | `totp_service` | TOTP secret generation, backup codes |
-| `email_service` | SendGrid email sending (recovery codes, alerts) |
+| `email_service` | SendGrid email sending (recovery codes, alerts, support reply copies) |
 
 ---
 
 ## Database Schema
 
-Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 17 tables managed via Alembic migrations (baseline: `8d0af3ac3a79`).
+Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 29 tables defined via Alembic migrations (baseline: `8d0af3ac3a79`; help desk: `e8f9b2c4a6d7`) — 27 active, two removed-payment stubs.
 
 ### Core Tables
 
@@ -244,6 +246,13 @@ totp_backup_codes        # user_id, code_hash, used
 recovery_requests        # user_id, recovery_code, expires_at, used
 ```
 
+### Help Desk Tables (server-only — force RLS, no permissive policy)
+
+```
+help_tickets             # user_id→users (nullable), contact_email, topic, message, status(open/answered/closed)
+└── help_replies         # ticket_id→help_tickets, author_id→users, body, email_sent
+```
+
 ### Transaction & Analysis Tables
 
 ```
@@ -261,6 +270,7 @@ User ──1:N── Notification
 User ──1:1── UserSettings
 User ──1:1── PrivacySettings
 User ──1:1── NotificationPreference
+User ──0:N── HelpTicket ──1:N── HelpReply   # contact_email match can backfill user_id on anonymous tickets
 ```
 
 ### Spatial Data
@@ -311,6 +321,16 @@ GET    /traders/:id            Trader profile
 
 POST   /chat/send              Send message
 GET    /chat/:expressionId     Message thread
+
+POST   /help/submit            Widget ticket (5/h per IP and per email; anonymous or session-linked)
+POST   /help/threads/unlock    TOTP-gated reply reading (generic refusal, 5/5h per IP+email)
+GET    /help/threads           Signed-in user reads own threads with the session alone
+
+GET    /admin/support          Inbox list (support.read)
+GET    /admin/support/summary  Open/answered/closed counts (before /{id} route)
+GET    /admin/support/{id}     Ticket + replies
+POST   /admin/support/{id}/reply   Store reply, flip open→answered, optional SendGrid copy
+PATCH  /admin/support/{id}/status  open ↔ answered → closed, closed reopenable (audited)
 
 POST   /upload                 File upload (multipart)
 ```
@@ -649,11 +669,19 @@ form-action 'self'
 - No secrets in source code
 - Scraper error logs retained 90 days then cleaned
 - Supabase RLS (configured at database level)
+- Help desk tables are **server-only**: `infrastructure/migrations/007_help_desk_rls.sql` applies `REVOKE` + `FORCE ROW LEVEL SECURITY` on `help_tickets`/`help_replies` with no permissive policy, wired into `scripts/apply_rls.py`; only the backend's own DB role reaches them
 
 ### 8. Input Sanitization
 - Frontend: `lib/sanitize.ts` for XSS prevention
 - Backend: Pydantic validation on all request bodies
 - File uploads: restricted to `uploads/` directory, served as static files
+
+### 9. Anti-Enumeration (help desk)
+- Thread unlock answers the same generic `SUPPORT_UNLOCK_FAILED` (401) for an unknown email, an account without 2FA, or a wrong code — one shape, no oracle
+- The refusal path burns a `pyotp` verify against a stand-in secret (`"Q"*32`) so an unknown address costs the same wall time as a wrong code
+- The TOTP used is verified, never consumed; the 2FA note in the success copy is shown to everyone, so submitting can't reveal whether an address has an account or 2FA
+- Budgets: 5 submits/hour per IP **and** per email; 5 unlock attempts/5h per IP+email; reply bodies never enter the audit log
+- Anonymous tickets are linked to a real account only when the address matches (admin-facing context, never revealed to the sender)
 
 ---
 

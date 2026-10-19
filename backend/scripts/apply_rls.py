@@ -29,10 +29,12 @@ RLS_DIR = pathlib.Path(__file__).resolve().parents[1] / "infrastructure" / "migr
 
 # 003 hardens the original eleven tables. 005 extends the same posture to the
 # fourteen added since, including the audit trail, administrative role
-# assignments, recovery codes and active sessions.
+# assignments, recovery codes and active sessions. 007 covers the support-desk
+# tables behind the help widget.
 RLS_FILES = [
     RLS_DIR / "003_rls_hardening.sql",
     RLS_DIR / "005_rls_admin_and_new_tables.sql",
+    RLS_DIR / "007_help_desk_rls.sql",
 ]
 
 

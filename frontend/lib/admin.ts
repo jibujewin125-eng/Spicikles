@@ -346,6 +346,65 @@ export interface AdminReportDetail extends AdminReport {
 }
 
 /* ------------------------------------------------------------------ */
+/* Support (help-widget inbox)                                         */
+/* ------------------------------------------------------------------ */
+
+export type SupportStatus = "open" | "answered" | "closed";
+
+export type SupportTopic =
+  | "cannot_sign_in"
+  | "lost_data"
+  | "two_factor_problem"
+  | "listing_or_trade_problem"
+  | "other";
+
+export const SUPPORT_TOPIC_LABELS: Record<SupportTopic, string> = {
+  cannot_sign_in: "I can't sign in to my account",
+  lost_data: "I lost my app data",
+  two_factor_problem: "My 2FA / recovery code isn't working",
+  listing_or_trade_problem: "Problem with a listing or trade",
+  other: "Something else",
+};
+
+export interface SupportReply {
+  id: string;
+  body: string;
+  email_sent: boolean;
+  created_at: string;
+  author_id: string | null;
+}
+
+export interface SupportTicketSummary {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  contact_email: string;
+  topic: SupportTopic;
+  message: string;
+  status: SupportStatus;
+  /** True when the contact address resolved to a real account. */
+  linked: boolean;
+  replies_count: number;
+}
+
+export interface SupportAccountSummary {
+  id: string;
+  email: string;
+  name: string | null;
+  role: string;
+  two_factor_enabled: boolean;
+  suspended: boolean;
+  deleted: boolean;
+  href: string | null;
+}
+
+export interface SupportTicketDetail extends SupportTicketSummary {
+  replies: SupportReply[];
+  allowed_status_transitions: SupportStatus[];
+  account: SupportAccountSummary | null;
+}
+
+/* ------------------------------------------------------------------ */
 /* Configuration                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -639,6 +698,28 @@ export const adminApi = {
     api.post<{ id: string; assigned_to: string | null }>(`/admin/reports/${id}/assign`, body),
   addReportNote: (id: string, body: { body: string }) =>
     api.post<{ id: string; report_id: string; created_at: string }>(`/admin/reports/${id}/notes`, body),
+
+  /* ---- support (help-widget inbox) ---- */
+  listSupportTickets: (
+    params: {
+      status?: SupportStatus;
+      search?: string;
+      page?: number;
+      page_size?: number;
+    } = {},
+  ) => api.get<Page<SupportTicketSummary>>(`/admin/support${query(params as Record<string, string | number | boolean>)}`),
+  supportSummary: () => api.get<{ by_status: Record<string, number> }>("/admin/support/summary"),
+  getSupportTicket: (id: string) => api.get<SupportTicketDetail>(`/admin/support/${id}`),
+  replySupportTicket: (
+    id: string,
+    body: { body: string; email_copy: boolean },
+  ) =>
+    api.post<{ id: string; ticket_id: string; status: SupportStatus; email_sent: boolean; created_at: string }>(
+      `/admin/support/${id}/reply`,
+      body,
+    ),
+  setSupportTicketStatus: (id: string, body: { status: SupportStatus; reason: string }) =>
+    api.post<{ id: string; status: SupportStatus }>(`/admin/support/${id}/status`, body),
 
   /* ---- settings & flags ---- */
   listSettings: () => api.get<{ items: PlatformSetting[] }>("/admin/settings"),

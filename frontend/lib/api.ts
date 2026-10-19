@@ -73,6 +73,12 @@ const SESSION_ENDPOINTS = new Set([
   "/auth/2fa/recovery-verify",
   "/auth/logout",
   "/auth/refresh",
+  // The help widget's thread unlock: anonymous, pre-session, and 401 is the
+  // standard "could not verify" answer for it (same for unknown email, no 2FA
+  // and a wrong code — the endpoint is deliberately not an oracle). A refresh
+  // here would also dispatch a global auth-expired for someone who may have
+  // no session at all.
+  "/help/threads/unlock",
 ]);
 
 async function refreshAccessToken(): Promise<boolean> {

@@ -153,7 +153,7 @@ export default function AnalyticsPage() {
               <Card className="p-6 bg-card border-border">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="text-lg font-bold text-foreground">14-Day Price Trends</h3>
+                    <h3 className="text-lg font-bold text-foreground">Price Trends</h3>
                     <p className="text-xs text-muted-foreground mt-0.5">Live market rates per kg</p>
                   </div>
                 </div>

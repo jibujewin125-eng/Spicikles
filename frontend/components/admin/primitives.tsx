@@ -115,6 +115,7 @@ const STATUS_STYLES: Record<string, string> = {
   connected: "bg-[var(--cardamom)]/15 text-[var(--cardamom)] border-[var(--cardamom)]/30",
   operational: "bg-[var(--cardamom)]/15 text-[var(--cardamom)] border-[var(--cardamom)]/30",
   fresh: "bg-[var(--cardamom)]/15 text-[var(--cardamom)] border-[var(--cardamom)]/30",
+  answered: "bg-[var(--cardamom)]/15 text-[var(--cardamom)] border-[var(--cardamom)]/30",
 
   // Awaiting attention
   pending: "bg-[var(--turmeric)]/15 text-[var(--turmeric)] border-[var(--turmeric)]/30",

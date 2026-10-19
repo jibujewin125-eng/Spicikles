@@ -59,6 +59,8 @@ ANNOUNCEMENTS_SEND = "announcements.send"
 HEALTH_READ = "health.read"
 SYSTEM_MAINTENANCE = "system.maintenance"
 NOTIFICATIONS_MANAGE = "notifications.manage"
+SUPPORT_READ = "support.read"
+SUPPORT_MANAGE = "support.manage"
 
 ALL_PERMISSIONS: FrozenSet[str] = frozenset(
     {
@@ -88,6 +90,8 @@ ALL_PERMISSIONS: FrozenSet[str] = frozenset(
         HEALTH_READ,
         SYSTEM_MAINTENANCE,
         NOTIFICATIONS_MANAGE,
+        SUPPORT_READ,
+        SUPPORT_MANAGE,
     }
 )
 
@@ -178,6 +182,8 @@ ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
             TRADERS_READ,
             REPORTS_READ,
             REPORTS_MANAGE,
+            SUPPORT_READ,
+            SUPPORT_MANAGE,
         }
     ),
     # Read-only auditor. Can read the audit trail and export reports, and can

@@ -48,7 +48,9 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const messages = await getMessages();
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    // data-scroll-behavior: globals.css sets scroll-behavior: smooth; this
+    // attribute lets Next.js disable it during route transitions.
+    <html lang="en" className="dark" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className={`${fraunces.variable} ${inter.variable} ${sourceSerif.variable} ${jetbrainsMono.variable}`}>
         <ThemeProvider>
           <NextIntlClientProvider messages={messages}>

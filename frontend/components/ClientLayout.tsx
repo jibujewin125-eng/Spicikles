@@ -2,6 +2,7 @@
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ReactNode } from "react";
 import { NavigationTransitionProvider } from "@/components/navigation/NavigationTransitionProvider";
+import { HelpWidget } from "@/components/HelpWidget";
 
 function LayoutContent({ children }: { children: ReactNode }) {
   const { loading } = useAuth();
@@ -22,6 +23,10 @@ function LayoutContent({ children }: { children: ReactNode }) {
       <main className="flex-1">
         {children}
       </main>
+      {/* The help widget is a first-class citizen of every page: state it is
+          rendered inside the layout rather than a route, because a page only
+          rendered the idle one never gets to file a ticket for itself. */}
+      <HelpWidget />
     </div>
   );
 }

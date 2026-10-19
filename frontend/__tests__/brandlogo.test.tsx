@@ -1,114 +1,102 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 
-vi.mock("next/image", () => ({
-  // eslint-disable-next-line @next/next/no-img-element -- test stub only
-  default: ({ alt, ...props }: any) => <img alt={alt} {...props} />,
-}));
-
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import SpiciklesLogo, {
+  CANVAS_BOX,
+  ICON_BOX,
+  LOCKUP_BOX,
+  WORDMARK_BOX,
+} from "@/components/SpiciklesLogo";
 
 /**
- * The painted "i" is a dotless U+0131 plus a positioned amber square, so the
- * raw textContent is "Spiciıkles". The name a screen reader announces is the
- * text with aria-hidden subtrees removed, which must be the real spelling.
+ * The `Spicikles` name a screen reader announces must come from the artwork
+ * svg itself (`role="img"` + `aria-label` + `<title>`), because the brand is
+ * a single vector object now — there is no live-text wordmark to read.
  */
-function accessibleName(container: HTMLElement): string {
-  const clone = container.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
-  return clone.textContent ?? "";
+function accessibleSvg(container: HTMLElement): SVGSVGElement {
+  const svg = container.querySelector("svg[aria-label='Spicikles']") as SVGSVGElement | null;
+  expect(svg, "brand svg with aria-label 'Spicikles'").toBeTruthy();
+  return svg as SVGSVGElement;
 }
 
-function dotEl(container: HTMLElement): HTMLElement {
-  return container.querySelector('[aria-hidden="true"] > span[style]') as HTMLElement;
-}
-
-/** Direct text nodes of an element, ignoring nested element children. */
-function ownText(el: Element): string {
-  return Array.from(el.childNodes)
-    .filter((n) => n.nodeType === 3)
-    .map((n) => n.textContent ?? "")
-    .join("");
-}
-
-describe("BrandLogo", () => {
-  it("reads as 'Spicikles' — no dropped letters", () => {
+describe("BrandLogo (brand master adapter)", () => {
+  it("renders the artwork svg with the accessible brand name", () => {
     const { container } = render(<BrandLogo />);
-    expect(accessibleName(container).replace(/\s+/g, "")).toBe("Spicikles");
+    const svg = accessibleSvg(container);
+    expect((svg.querySelector("title")?.textContent ?? "").trim()).toBe("Spicikles");
   });
 
-  it("keeps the 'c' before the accented i", () => {
+  it("carries no raster <img> — the brand is inline vector", () => {
+    // The old logo was a PNG + live text; the master embeds everything.
     const { container } = render(<BrandLogo />);
-    // The regression this guards: "Sp" + dotless i + "kles" spelled "Spikles".
-    expect(accessibleName(container)).toContain("Spic");
+    expect(container.querySelector("img")).toBeNull();
   });
 
-  it("paints a dotless stem and keeps the real 'i' for screen readers", () => {
-    const { container } = render(<BrandLogo />);
-    const wordmark = container.querySelector(".font-display")!;
-
-    // The only ASCII "i" in the tree must be the visually-hidden one.
-    expect(wordmark.querySelector(".sr-only")?.textContent).toBe("i");
-
-    // The painted stem is dotless U+0131, with the accent as a sibling element.
-    const painted = wordmark.querySelector('[aria-hidden="true"]')!;
-    expect(ownText(painted)).toBe("ı");
+  it("full variant uses the lockup crop", () => {
+    const { container } = render(<BrandLogo variant="full" />);
+    expect(accessibleSvg(container).getAttribute("viewBox")).toBe(LOCKUP_BOX);
   });
 
-  it("renders the accent as a square, not a circle", () => {
-    const { container } = render(<BrandLogo />);
-    const dot = container.querySelector('[aria-hidden="true"] > span[style]');
-    expect(dot).toBeTruthy();
-    expect(dot?.className).not.toContain("rounded-full");
-    // Square: width and height must match.
-    const width = (dot as HTMLElement).style.width;
-    const height = (dot as HTMLElement).style.height;
-    expect(width).toBe(height);
+  it("symbol variant uses the icon crop (square slots)", () => {
+    const { container } = render(<BrandLogo variant="symbol" />);
+    expect(accessibleSvg(container).getAttribute("viewBox")).toBe(ICON_BOX);
   });
 
-  it("scales the accent with the requested size", () => {
+  it("wordmark variant uses the wordmark crop", () => {
+    const { container } = render(<BrandLogo variant="wordmark" />);
+    expect(accessibleSvg(container).getAttribute("viewBox")).toBe(WORDMARK_BOX);
+  });
+
+  it("size drives the artwork height", () => {
     const small = render(<BrandLogo size={24} />).container;
     const large = render(<BrandLogo size={48} />).container;
-    const px = (c: HTMLElement) => parseFloat(dotEl(c).style.width);
-    expect(px(large)).toBeGreaterThan(px(small));
+    // jsdom has no SVGAnimatedLength — assert the attribute the master binds.
+    expect(accessibleSvg(small).getAttribute("height")).toBe("24");
+    expect(accessibleSvg(large).getAttribute("height")).toBe("48");
+    expect(small.querySelector("svg")?.getAttribute("width")).toBeNull();
   });
 
-  it("uses the dot colour sampled from the logo artwork", () => {
-    // spicikles_logo.json -> group "Dot Orange" fill [0.9595, 0.6953, 0.251]
+  it("keeps the className pass-through for call-site layout", () => {
+    const { container } = render(<BrandLogo className="hidden sm:flex" />);
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper.className).toContain("hidden");
+    expect(wrapper.className).toContain("sm:flex");
+  });
+
+  it("marks the wrapper with the theme plate hook", () => {
+    // globals.css keys the light-theme black plate on .spicikles-brand.
     const { container } = render(<BrandLogo />);
-    const dotEl = container.querySelector('[aria-hidden="true"] > span[style]') as HTMLElement;
-    // jsdom normalises hex to rgb(); compare the channels.
-    expect(dotEl.style.backgroundColor).toBe("rgb(245, 177, 64)");
+    expect((container.firstElementChild as HTMLElement).className).toContain("spicikles-brand");
+  });
+});
+
+describe("SpiciklesLogo master (asset-level)", () => {
+  it("cropping only changes the frame — the artwork element count is constant", () => {
+    // One master, three windows: same content, different viewBox.
+    const lockup = render(<SpiciklesLogo />).container;
+    const icon = render(<SpiciklesLogo crop="icon" />).container;
+    const wordmark = render(<SpiciklesLogo crop="wordmark" />).container;
+    const count = (c: HTMLElement) =>
+      (c.querySelector("svg") as SVGSVGElement).querySelectorAll("path, image").length;
+    expect(count(lockup)).toBe(count(icon));
+    expect(count(icon)).toBe(count(wordmark));
   });
 
-  it("sizes the accent to ~0.16em, matching the artwork proportion", () => {
-    // Artwork: dot 30.4 tall vs a 94.9-unit "i" stem = 0.32 x x-height.
-    const { container } = render(<BrandLogo size={32} />);
-    const dotEl = container.querySelector('[aria-hidden="true"] > span[style]') as HTMLElement;
-    const fontSize = 32 * 0.95;
-    expect(parseFloat(dotEl.style.width) / fontSize).toBeCloseTo(0.16, 2);
+  it("withBackground renders the full black canvas", () => {
+    const { container } = render(<SpiciklesLogo withBackground />);
+    const svg = container.querySelector("svg") as SVGSVGElement;
+    expect(svg.getAttribute("viewBox")).toBe(CANVAS_BOX);
+    const rect = svg.querySelector("rect[fill='#000000']");
+    expect(rect).toBeTruthy();
   });
 
-  it("keeps the dot centred over the stem", () => {
-    const { container } = render(<BrandLogo />);
-    // Scope to the wordmark: the symbol <Image> is also aria-hidden.
-    const wordmark = container.querySelector(".font-display")!;
-    const stem = wordmark.querySelector('[aria-hidden="true"]') as HTMLElement;
-    const dotEl = stem.querySelector("span[style]") as HTMLElement;
-    expect(stem.className).toContain("relative");
-    expect(dotEl.className).toContain("left-1/2");
-    expect(dotEl.className).toContain("-translate-x-1/2");
-  });
-
-  it("wordmark variant omits the symbol image", () => {
-    const { container } = render(<BrandLogo variant="wordmark" />);
-    expect(container.querySelector("img")).toBeNull();
-    expect(accessibleName(container).replace(/\s+/g, "")).toBe("Spicikles");
-  });
-
-  it("symbol variant omits the wordmark", () => {
-    const { container } = render(<BrandLogo variant="symbol" />);
-    expect(container.querySelector("img")).toBeTruthy();
-    expect(container.querySelector(".font-display")).toBeNull();
+  it("keeps the brand palette exact", () => {
+    // Colors sampled by the brand QA pass from the master: cream wordmark,
+    // golden leaf. If this goes red, someone recolored the artwork.
+    const { container } = render(<SpiciklesLogo crop="wordmark" />);
+    const bg = container.innerHTML;
+    expect(bg).toContain("#F8F6F0");
+    expect(bg).toContain("#F6B13E");
   });
 });

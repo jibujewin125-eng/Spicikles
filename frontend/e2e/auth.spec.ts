@@ -61,7 +61,7 @@ test.describe("Navigation E2E", () => {
   });
 
   test("legal pages load", async ({ page }) => {
-    const legalRoutes = ["/legal/privacy", "/legal/terms", "/legal/cookies", "/legal/refund"];
+    const legalRoutes = ["/legal/privacy", "/legal/terms", "/legal/cookies", "/legal/refunds"];
     for (const route of legalRoutes) {
       const res = await page.goto(`${BASE_URL}${route}`);
       expect(res?.status()).toBe(200);

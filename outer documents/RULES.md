@@ -92,7 +92,9 @@ frontend/
 - In-memory sliding window per IP/endpoint.
 - `TEST_MODE=1` env var **bypasses all rate limits** — use in tests only.
 - Register: 5 attempts / 18000s window. Login: 5 attempts / 18000s window.
-- Returns HTTP 429 with `Retry-After` header.
+- Help submit: 5/hour per IP **and** per contact email. Help thread unlock: 5 attempts / 5 hours per IP+email.
+- Returns HTTP 429 with `Retry-After` header. The limiter resets on server restart — restarting the dev backend clears lockouts and budgets.
+- Invalid request bodies fail 422 **before** the limiter and never consume budget.
 
 ---
 
@@ -207,6 +209,8 @@ Additional security headers:
 - **Soft deletes**: Not used — all deletes are hard deletes with `ondelete="CASCADE"`.
 - **All models** defined in `backend/app/models/__init__.py` (single file).
 - **All schemas** defined in `backend/app/schemas/__init__.py` (single file).
+- **Never traverse a lazy ORM relationship inside an async handler** — it raises `sqlalchemy.exc.MissingGreenlet` (lazy IO runs outside the greenlet). Query child tables explicitly, the way `routers/admin/reports.py` (notes) and both help routers (replies) do.
+- **Server-only tables**: tables that must never be reached by a Supabase client (`help_tickets`, `help_replies`) get `REVOKE` + `FORCE ROW LEVEL SECURITY` with **no** permissive policy in `infrastructure/migrations/` (applied by `scripts/apply_rls.py`), so the ORM's service role is the only reader.
 
 ---
 
@@ -240,6 +244,16 @@ Additional security headers:
 - Use `Depends(require_role("farmer"))` for role-based access.
 - Use `Depends(require_role("farmer", "trader"))` for multi-role access.
 
+### Admin Permissions
+
+- Admin sub-routers gate on permissions (`support.read`, `support.manage`, …), not role strings — the `support_officer` role shows permission-scaled staffing is possible.
+- Frontend admin nav/command-palette entries are filtered by the same permissions.
+
+### 401-Native Endpoints (`SESSION_ENDPOINTS`)
+
+- The `lib/api.ts` client auto-refreshes on any 401 and dispatches a global `auth-expired` — **except** for endpoints listed in `SESSION_ENDPOINTS`.
+- If a public/pre-auth endpoint answers 401 as its **own verdict** (the help-widget unlock gates on a TOTP there), it must be added to that set, or its error message is replaced with `SESSION_EXPIRED` for users with no session at all.
+
 ### API Proxy
 
 - Frontend proxies `/api/*` to backend via Next.js rewrites (`next.config.js`).
@@ -272,7 +286,7 @@ Additional security headers:
 - `lib/api.ts` — wraps `fetch` with auto-refresh on 401, offline detection, rate limit handling.
 - Always use `api.get/post/put/patch/delete` — never raw `fetch` for API calls.
 - Credentials: `include` (sends cookies cross-origin).
-- 401 triggers automatic refresh token rotation, then retries.
+- 401 triggers automatic refresh token rotation, then retries — **except** for endpoints in `SESSION_ENDPOINTS`, where the 401 is the endpoint's own answer (see API Conventions).
 - Dispatches `CustomEvent("auth-expired")` on terminal auth failure.
 
 ### File Naming
@@ -290,6 +304,7 @@ Additional security headers:
 
 - Start: `cd backend; & .\venv\Scripts\activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`
 - Venv path: `backend\venv\Scripts\activate.ps1` (NOT `.venv`).
+- `--reload` caveat on Windows: the watcher can log "Reloading..." yet never restart the child, so edits don't take effect. When iterating on backend code, run **without** `--reload` and restart manually (this also clears the in-memory rate limiter).
 - Database tables auto-created on startup via Alembic migrations.
 - Redis is optional — degrades gracefully when unavailable.
 - Uploads stored in `uploads/` directory (static files served at `/uploads`).

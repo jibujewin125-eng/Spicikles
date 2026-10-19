@@ -25,6 +25,7 @@ export function DonutChart({
   const total = useMemo(() => data.reduce((sum, d) => sum + d.value, 0), [data]);
 
   const segments = useMemo(() => {
+    if (!data.length || total <= 0) return [];
     const offsets: number[] = [];
     let cumulative = 0;
     for (const d of data) {
@@ -38,6 +39,55 @@ export function DonutChart({
       percentage: Math.round((d.value / total) * 100),
     }));
   }, [data, total, circumference]);
+
+  // All-zero (or empty) data would divide by zero below and produce NaN
+  // dash lengths — render an empty ring with a fallback instead.
+  if (!data.length || total <= 0) {
+    return (
+      <div className={`relative ${className}`}>
+        {title && (
+          <div className="text-xs font-medium text-[var(--text-secondary)] mb-3">{title}</div>
+        )}
+        <div className="flex items-center gap-4">
+          <svg
+            width={size}
+            height={size}
+            viewBox={`0 0 ${size} ${size}`}
+            role="img"
+            aria-label={title || "Donut chart"}
+          >
+            <circle
+              cx={center}
+              cy={center}
+              r={radius}
+              fill="none"
+              stroke="var(--bg-elevated)"
+              strokeWidth={strokeWidth}
+            />
+            <text
+              x={center}
+              y={center - 6}
+              textAnchor="middle"
+              fill="#f5f5f4"
+              fontSize={18}
+              fontWeight={700}
+            >
+              0
+            </text>
+            <text
+              x={center}
+              y={center + 12}
+              textAnchor="middle"
+              fill="#78716c"
+              fontSize={10}
+            >
+              No data
+            </text>
+          </svg>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`relative ${className}`}>

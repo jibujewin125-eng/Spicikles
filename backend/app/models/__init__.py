@@ -544,4 +544,66 @@ class ProfitAnalysis(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class HelpTicket(Base):
+    """A message from the floating support widget.
+
+    One row per submission. The contact address is stored verbatim because the
+    sender is usually anonymous and may not even have an account; when the
+    address (or the signed-in session) matches a real account, ``user_id`` links
+    the ticket to it so support can see the account context — linking is a
+    convenience for the administrator, not a proof of identity.
+
+    ``topic`` is the chip the user picked (a bounded vocabulary), and ``message``
+    is the free text. Replies live in ``help_replies``; reading an anonymous
+    thread inside the widget requires a TOTP proof tied to the linked 2FA
+    account, which is why the link (not the address) is what gates retrieval.
+    """
+
+    __tablename__ = "help_tickets"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    # The account the ticket is about, when it can be resolved. No ON DELETE:
+    # keeping the row is deliberately impossible to reconcile silently — see
+    # TicketDeleted handling in the routers instead.
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # The reply-to address, always present: even when the ticket is linked to an
+    # account this may differ from the account's own address.
+    contact_email = Column(String(255), nullable=False, index=True)
+
+    topic = Column(String(60), nullable=False)
+    message = Column(Text, nullable=False)
+    status = Column(String(20), nullable=False, default="open")
+
+    replies = relationship(
+        "HelpReply",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="HelpReply.created_at",
+    )
+
+
+class HelpReply(Base):
+    """An administrator's answer on a help ticket.
+
+    ``email_sent`` records whether delivery was attempted and returned success,
+    so an operator can see which replies reached the user by mail versus which
+    can only be read through the widget. The body is stored as-is and rendered
+    as text by every client — never as HTML.
+    """
+
+    __tablename__ = "help_replies"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ticket_id = Column(UUID(as_uuid=True), ForeignKey("help_tickets.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    body = Column(Text, nullable=False)
+    email_sent = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    ticket = relationship("HelpTicket", back_populates="replies")
+
+
 

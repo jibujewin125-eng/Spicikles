@@ -309,6 +309,29 @@ Long-form reading surface using `font-serif` at `1.0625rem`, line-height `1.8`. 
 - **BottomNav** — mobile-only bottom tab bar with `pb-safe` for safe area insets
 - Scrollbar: `4px` width, `border-color` thumb, `scrollbar-thin` utility for panels
 
+### Floating Help Widget (`components/HelpWidget.tsx`)
+
+A global bottom-right support affordance, mounted by `ClientLayout` after the loading gate. Renders on **every** page except `/admin/*`.
+
+| Property | Value |
+|---|---|
+| Launcher | 48×48 `rounded-full`, `bg-card`, `border-border/60`, `text-primary` LifeBuoy 20px, layered shadow `0 8px 30px -6px rgba(0,0,0,0.35)`, `hover:scale-105` / `active:scale-95` |
+| Position | `fixed right-4 lg:right-6 z-[1800]`; bottom = `env(safe-area-inset-bottom)` + `1.25rem`, raised to **+5rem** wherever the mobile BottomNav shares the corner |
+| Panel | Width `min(22rem, 100vw − 2rem)`, max-height `min(80vh, 38rem)`, `rounded-2xl bg-card border border-border shadow-2xl`, anchored above the launcher and growing upward |
+| Z-order | `z-[1800]` — above page content and the BottomNav, below the map's bottom sheet and the Leaf route overlay (`z-[3000]`) |
+| Close | Header ✕, Escape key, and pointerdown outside — all return to the launcher |
+
+**Views.** The panel's inner content is keyed (`form` → `sent` → `unlock` → `threads`) so the rise animation replays on the transitions that matter:
+
+- *form* — 2×2 chip grid (icon + label, `aria-pressed` toggles), message textarea (2000-cap) and single email field; "Send message" stays disabled until both are valid
+- *sent* — success check, "Message forwarded successfully", "You'll receive a message in [email] soon", a muted 2FA note marked with `ShieldCheck` (shown to **everyone** — submitting must not reveal account facts), "Check for a reply" + "Done"
+- *unlock* — prefilled email + 6-digit authenticator code + "Back"; failures render a destructive alert whose text is the server's generic refusal (it must stay equally true for every failure cause)
+- *threads* — the user's tickets with admin replies; empty state promises "Admins usually answer within a day"
+
+**Motion.** Panel entrance and inner view changes use the `help-widget-rise` keyframes (`globals.css`): opacity 0→1 with a short upward drift, ~220ms ease-out. Reduced motion collapses it like every other keyframe. Inner views are keyed per transition so the motion reads as deliberate, not per keystroke.
+
+**Admin echo.** The console's ticket pages share the same status vocabulary: `StatusPill` in `components/admin/primitives.tsx` gained an `answered` tone (cardamom family) alongside `open`/`closed`.
+
 ---
 
 ## Component Library
@@ -539,6 +562,7 @@ Used on buttons, links, and interactive elements for hover/press states.
 | `shimmer` | `2s` / `1.5s` linear infinite | Background position sweep for skeleton loading |
 | `successPop` | `400ms ease-out` | Scale 0→1.2→1. Used via `.success-check` |
 | `ishice-pulse` | `2s ease-in-out infinite` | Opacity 1→0.4→1. Used via Tailwind `animate-live-pulse` for live indicators |
+| `help-widget-rise` | `~220ms ease-out` | Opacity 0→1 + upward drift. Help widget panel entrance and per-view transitions |
 
 ### Glow Effects
 

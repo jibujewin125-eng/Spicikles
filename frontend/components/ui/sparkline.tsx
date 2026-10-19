@@ -1,5 +1,7 @@
 'use client';
 
+import { useId } from "react";
+
 interface SparklineProps {
   data: number[];
   width?: number;
@@ -17,11 +19,21 @@ export function Sparkline({
   gradient = true,
   className = "",
 }: SparklineProps) {
+  const gradientId = useId().replace(/[^a-zA-Z0-9]/g, "");
   if (!data.length) return null;
 
   const min = Math.min(...data);
   const max = Math.max(...data);
   const range = max - min || 1;
+  // Single data point: no slope to draw — render a centered dot instead of
+  // dividing by (length - 1) === 0, which produced a NaN path and a blank chart.
+  if (data.length === 1) {
+    return (
+      <svg className={className} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" width="100%" height="100%">
+        <circle cx={width / 2} cy={height / 2} r="3" fill={color} stroke="white" strokeWidth="2" />
+      </svg>
+    );
+  }
   const stepX = width / (data.length - 1);
 
   const points = data.map((v, i) => ({
@@ -31,8 +43,6 @@ export function Sparkline({
 
   const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
   const areaPath = `${linePath} L ${points[points.length - 1].x} ${height} L ${points[0].x} ${height} Z`;
-
-  const gradientId = `sparkline-gradient-${Math.random().toString(36).slice(2, 8)}`;
 
   return (
     <svg className={className} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" width="100%" height="100%">

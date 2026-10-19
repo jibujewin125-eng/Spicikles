@@ -67,8 +67,11 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/chart")
-async def get_rate_chart(db: AsyncSession = Depends(get_db)):
-    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+async def get_rate_chart(
+    days: int = Query(30, ge=1, le=90),
+    db: AsyncSession = Depends(get_db),
+):
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     result = await db.execute(
         select(HistoricalRate)
         .where(HistoricalRate.date >= cutoff.date())

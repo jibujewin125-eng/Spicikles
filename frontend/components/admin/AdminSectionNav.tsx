@@ -23,6 +23,7 @@ import {
   ClipboardList,
   Cog,
   GaugeCircle,
+  Inbox,
   LifeBuoy,
   ScrollText,
   ShieldCheck,
@@ -64,6 +65,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "People",
     items: [
       { href: "/admin/users", label: "Users", icon: <Users className="h-4 w-4" />, permission: "users.read" },
+      { href: "/admin/support", label: "Support inbox", icon: <Inbox className="h-4 w-4" />, permission: "support.read" },
       { href: "/admin/verification", label: "Verification", icon: <ShieldCheck className="h-4 w-4" />, permission: "traders.read" },
       { href: "/admin/staff", label: "Staff & roles", icon: <UserCog className="h-4 w-4" />, permission: "admins.manage" },
     ],
