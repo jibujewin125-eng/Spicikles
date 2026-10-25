@@ -25,6 +25,11 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | **Help desk tickets are server-only tables** | `help_tickets` / `help_replies` get `REVOKE`+`FORCE RLS` with **no** permissive policy (see `infrastructure/migrations/007_help_desk_rls.sql`, wired into `scripts/apply_rls.py`). No Supabase client can read a stranger's ticket; the backend reaches them with its own role. |
 | **Help desk permissions scale down** | `support.read` / `support.manage` are normal permissions in `ALL_PERMISSIONS`; the `support_officer` role grants exactly them, so a non-`super_admin` can staff the inbox. Reply bodies are deliberately NOT written to the audit log — the audit records that a reply happened, not what it said. |
 | **Widget hides in the console** | `HelpWidget` renders on every page except `/admin/*` — operators help, they don't ask. Path resolution strips only real locale segments (`en`), never "any ≤5-char first segment": at runtime next-intl's `as-needed` prefix policy serves locale-less URLs, and a length heuristic unwraps `/admin/support` into `/support` (shipped bug, fixed 2026-10-17). |
+| **App reviews: one row per account, admin-only aggregate** | `app_reviews` has a unique `user_id` and the POST is an upsert (201 first time, 200 replace-on-revisit) — a rating is an impression, not a log. A user sees only `GET /reviews/me`; there is deliberately **no public wall**. Aggregates are gated on the `reviews.read` permission (granted to `admin`, `support_officer`, `analyst`). The table is server-only like the support desk (force RLS, no policy). |
+| **Trader city location: coarse BEFORE storage, text in — text out** | The manual "type your city" flow never accepts coordinates from the client: the server re-resolves the typed name through Nominatim (24 h cache) and rounds the centroid to ~1 km BEFORE anything hits the DB, permanently overwriting any precise pin. Public map rows carry `place_label` + `landmark_note` + `approximate`; pin-method rows are rounded to ~110 m; both privacy toggles are finally enforced — `show_approximate_location=false` strips coordinates from map rows entirely and `profile_discoverable=false` filters the SQL AND 404s `/traders/:id` for non-owners. The unenforced toggle was a dormant privacy bug; treat any future privacy_settings column as OUT of the box until a router actually reads it. |
+| **Map: honest numbers, draggable search dot, location is enough** | The trader sheet shows ZERO invented stats — the old hardcoded `4.8 (124)` / `< 15 min` / `250+` tiles are gone; there is **no per-trader rating** in the schema, so the header carries an honest `New` chip and only real fields (distance, zone, live-bid-until). The sheet is solid white with near-black text in both themes (explicit `bg-white`/`gray-*`, not `bg-card`, which is dark in dark mode). The orange user dot is a **search handle**: draggable, and wherever it drops becomes the centre of the next **20 km** fetch — results load automatically, no re-locate loop. Because of that, `TraderMapView` creates the Leaflet map ONCE per live container (a `setMapNode` state ref, not a `loading`-dependency effect) and moves the marker with `setLatLng` — re-introducing `userCenter` as a map-init dependency tears the map down on every drag. `useGeolocation.refresh()` re-asks the DEVICE while intentionally not touching hook state (this separates an automatic first fix from a manual re-fix); the sessionStorage fix can be stale or just wrong (a browser/OS/VPN can report Tamil Nadu for a Kerala user), so Locate-me is the re-fix. **Eligibility is a shared location, not a live bid:** the map shows a trader when they are verified, have a location, and left `profile_discoverable` on — requiring `active_until > NOW()` hid the only real located trader and no refresh could fix that. Bids are optional via `LEFT JOIN LATERAL` (active first, then latest), which also guarantees ONE marker per trader across multiple bids; `bid_active` drives an honest no-bid sheet ("Not buying now", no invented price, Contact hidden, View Profile primary). Never gate a discovery surface on a transactional state the user did not set; fake smoke/demo rows stay deleted, real location-sharing traders stay visible. **Map-drawing gotchas (found in browser QA):** paint already-fetched results when the marker layer is created — the nearby fetch can beat map initialization, and the redraw effect does not fire on map creation (symptom: "1 traders nearby" over a blank map); keep the open sheet bound to the latest row by id, not a snapshot, or it keeps showing 62 km after geolocation re-centres; a 0 km distance renders "< 1 km", not "—"; and guard overlapping nearby requests with a monotonically increasing id so a slow default-centre response cannot overwrite the geolocation-centred one. |
+| **Dev servers: hidden launchers, not agent shells** | Both servers die whenever an agent session restarts if they were started by that session — the durable pattern is the hidden runners in `%TEMP%\opencode` (`run-hidden.vbs` → `start-backend.bat` / `start-frontend.bat`, window style 0, spawned via WMI `Win32_Process.Create`). Visible consoles get closed by hand (`^C^C` in `frontend.log` proved it); hidden ones have nothing to close. Stop them with port-based `taskkill`, relaunch by spawning the bats again. |
+| **Turbopack cache keeps deleted files** | Removing/renameing referenced frontend files can leave a 500 with `ENOENT … stat` long after the file is gone, surviving dev-server restarts — the stale content-bucket mapping lives in Turbopack's **persistent** `.next` cache. Purge `.next` (stop server → delete dir → relaunch); a restart alone does not clear it. |
 | **Route transition loader** | One global Leaf Lottie overlay for route changes only. `lottie-react@3` ignores the `autoplay` prop when `prefers-reduced-motion: reduce` is set, so playback is started imperatively via `lottieRef` + the engine's `ready` subscription. |
 | **Bid public reference** | Bids have two ids: the internal UUID `id` (server only) and a 16-char `public_id`. Only `public_id` may appear in a URL, a rendered page, or a stored filename. `app/services/bid_identity.py` resolves either form. |
 | **JWT access (30 min) + refresh (7 days)** | HttpOnly cookies + Bearer header fallback. Token type claim (`access`/`refresh`) enforced in `deps.py`. |
@@ -51,7 +56,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Charts:** Recharts
 - **Real-time:** Socket.IO client
 - **i18n:** next-intl (locale prefix `as-needed`, default `en`)
-- **Testing:** Vitest (unit, 110 tests), Playwright (e2e, ~40 tests)
+- **Testing:** Vitest (unit, 116 tests), Playwright (e2e, ~40 tests)
 - **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`, `components/admin/`, floating `components/HelpWidget.tsx`
 
 ### Backend (`:8000`)
@@ -65,7 +70,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Real-time:** python-socketio (ASGI wrapped)
 - **2FA:** pyotp + qrcode
 - **Email:** SendGrid
-- **Testing:** pytest + httpx async client (195 tests collected)
+- **Testing:** pytest + httpx async client (202 tests collected)
 
 ### Database
 - PostgreSQL 15+ with PostGIS extension
@@ -244,17 +249,17 @@ i-spice/
 │   ├── app/
 │   │   ├── core/           # config, auth, database, deps, rate_limiter, redis, permissions
 │   │   ├── middleware/      # token_guard, emergency_gate, exceptions
-│   │   ├── models/          # SQLAlchemy models (all in __init__.py, incl. HelpTicket/HelpReply)
-│   │   ├── routers/         # 18 API routers (incl. scraper_health, help) + routers/admin/ sub-routers (incl. support.py)
+│   │   ├── models/          # SQLAlchemy models (all in __init__.py, incl. HelpTicket/HelpReply/AppReview)
+│   │   ├── routers/         # 19 API routers (incl. scraper_health, help, reviews) + routers/admin/ sub-routers (incl. support.py)
 │   │   ├── schemas/         # Pydantic request/response models
 │   │   ├── scrapers/        # SpicesBoard, IPSTA, turmeric, nutmeg + scheduler
 │   │   ├── services/        # profit_analysis, ai_service, geo, notification, scraper, socket, totp, email
 │   │   └── main.py          # FastAPI app + Socket.IO wrapper
-│   ├── alembic/             # Alembic migrations (async env; help desk = e8f9b2c4a6d7)
+│   ├── alembic/             # Alembic migrations (async env; help desk = e8f9b2c4a6d7, app reviews = b2c3d4e5f6a7)
 │   ├── alembic.ini          # Alembic config
 │   ├── infrastructure/
 │   │   └── migrations/      # Raw SQL migrations (RLS etc.), applied via scripts/apply_rls.py
-│   ├── tests/               # pytest tests (195 collected; help desk in tests/test_help.py)
+│   ├── tests/               # pytest tests (202 collected; help desk in tests/test_help.py, reviews in tests/test_reviews.py)
 │   ├── conftest.py          # Test fixtures (farmer_user, trader_user, client)
 │   ├── requirements.txt
 │   └── venv/                # backend\venv\Scripts\activate.ps1
@@ -275,13 +280,13 @@ i-spice/
 │   │   └── layout.tsx       # Root layout
 │   ├── lib/
 │   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection, SESSION_ENDPOINTS
-│   │   ├── admin.ts         # adminApi: typed admin endpoints incl. support inbox
+│   │   ├── admin.ts         # adminApi: typed admin endpoints incl. support inbox + app reviews summary
 │   │   ├── auth.tsx         # AuthContext provider
 │   │   ├── profitAnalysis.ts # MUST sync with backend profit_analysis.py
 │   │   ├── socket.ts        # Socket.IO client (typing, online, read receipts)
 │   │   └── types.ts         # Shared TypeScript types
 │   ├── proxy.ts             # Next.js middleware (i18n + auth guard)
-│   ├── __tests__/           # Vitest unit tests (105 tests; widget in helpwidget.test.tsx)
+│   ├── __tests__/           # Vitest unit tests (116 tests; widget in helpwidget.test.tsx, reviews page in reviews-page.test.tsx)
 │   ├── e2e/                 # Playwright tests (~40 tests)
 │   │   ├── auth.spec.ts
 │   │   ├── marketplace.spec.ts
@@ -366,6 +371,7 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 - `PAYMENT_GATE_REMOVED`: All payment-related code has been stripped (Razorpay keys, webhook secrets, token system)
 - Scraper resilience: Circuit breaker prevents cascading failures
 - Help desk: anti-enumeration unlock (generic `SUPPORT_UNLOCK_FAILED` for unknown email / no-2FA / wrong code, timing-equalised), submit 5/h per IP **and** per email, unlock 5/5h per IP+email, reply bodies excluded from audit logs, `help_tickets`/`help_replies` behind force-RLS as server-only tables
+- App reviews: bounded input (rating 1–5 CHECK, comment ≤1000), one row per account (unique `user_id`), writes rate-limited 5/h per user, `app_reviews` behind force-RLS as a server-only table, aggregate reads gated on the `reviews.read` permission
 - Docker: Non-root user, resource limits, healthchecks
 - CI/CD: Automated lint, test, build on PR/push
 

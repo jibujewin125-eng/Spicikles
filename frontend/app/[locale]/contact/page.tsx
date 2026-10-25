@@ -31,7 +31,7 @@ export default function ContactPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-16 sm:py-24">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
       <ScrollReveal className="text-center mb-10">
         <div className="flex items-center justify-center gap-2 mb-3">
           <span className="w-2 h-2 rounded-full bg-primary" />
@@ -46,7 +46,7 @@ export default function ContactPage() {
           <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
             {error && <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-xl text-sm font-semibold">{error}</div>}
 
-            <div className="grid sm:grid-cols-2 gap-4" style={{ animationDelay: "100ms" }}>
+            <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">First Name</label>
                 <input type="text" name="firstName" required placeholder="John" className="w-full px-4 py-3 rounded-xl bg-muted/30 border border-border text-foreground placeholder:text-muted-foreground transition-all duration-200 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
@@ -57,17 +57,17 @@ export default function ContactPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5" style={{ animationDelay: "200ms" }}>
+            <div className="space-y-1.5">
               <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">Email</label>
               <input type="email" name="email" required placeholder="john@example.com" className="w-full px-4 py-3 rounded-xl bg-muted/30 border border-border text-foreground placeholder:text-muted-foreground transition-all duration-200 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
             </div>
 
-            <div className="space-y-1.5" style={{ animationDelay: "300ms" }}>
+            <div className="space-y-1.5">
               <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">Message</label>
               <textarea name="message" rows={5} required placeholder="How can we help you?" className="w-full px-4 py-3 rounded-xl bg-muted/30 border border-border text-foreground placeholder:text-muted-foreground resize-none transition-all duration-200 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
             </div>
 
-            <div className="" style={{ animationDelay: "400ms" }}>
+            <div>
               <button
                 type="submit"
                 disabled={sending}

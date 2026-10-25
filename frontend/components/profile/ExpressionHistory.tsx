@@ -64,28 +64,23 @@ export function ExpressionHistory({ expressions, role }: ExpressionHistoryProps)
             <div
               key={expr.id}
               className="group p-3 rounded-xl bg-muted/30 border border-border/50 transition-all duration-200 ease-out hover:bg-muted/50 hover:border-border/80"
-              style={{
-                animationDelay: `${index * 50}ms`,
-              }}
             >
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-sm font-medium text-foreground">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="text-sm font-medium text-foreground min-w-0 truncate">
                   {role === "farmer"
                     ? expr.store_name || expr.trader_name || "Unknown Trader"
                     : expr.farmer_name || expr.farmer_email || "Unknown Farmer"}
                 </div>
                 <Badge
                   variant="outline"
-                  className={`text-[10px] capitalize border ${statusColors[expr.status] || ""}`}
+                  className={`shrink-0 text-[10px] capitalize border ${statusColors[expr.status] || ""}`}
                 >
                   {expr.status}
                 </Badge>
               </div>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  {commodityLabels[expr.commodity] || expr.commodity} · {expr.yield_qty_kg} kg · ₹{expr.bid_price_per_kg.toLocaleString()}/kg
-                </span>
-                <span>{safeDateFormat(expr.created_at, "en-IN", { month: "short", day: "numeric" })}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <span className="min-w-0">{commodityLabels[expr.commodity] || expr.commodity} · {expr.yield_qty_kg} kg · ₹{expr.bid_price_per_kg.toLocaleString()}/kg</span>
+                <span className="shrink-0">{safeDateFormat(expr.created_at, "en-IN", { month: "short", day: "numeric" })}</span>
               </div>
             </div>
           ))}

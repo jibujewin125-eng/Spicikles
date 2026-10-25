@@ -181,7 +181,7 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 | `auth` | `/auth` | Register, login, logout, refresh, 2FA, password/username change |
 | `rates` | `/rates` | Live rates, historical rates, AI insights |
 | `profit` | `/profit` | Save/list profit analyses, live computation |
-| `traders` | `/traders` | Trader directory, search, profile |
+| `traders` | `/traders` | Trader directory, search, profile, store location (pin + city-level manual upload) |
 | `marketplace` | `/marketplace` | Browse bids, place expressions of interest |
 | `chat` | `/chat` | Messaging between farmers and traders |
 | `notifications` | `/notifications` | CRUD notifications, preferences, mark-read |
@@ -206,7 +206,7 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 | `ai_service` | OpenRouter commodity insights (optional) |
 | `notification_service` | Create + push notifications via Socket.IO |
 | `scraper_service` | BaseScraper class, retry logic, error logging |
-| `geo_service` | Geocoding, distance calculations |
+| `geo_service` | Geocoding, distance calculations, server-side city resolution (24 h TTL cache, ~110 m / ~1 km publication rounding) |
 | `totp_service` | TOTP secret generation, backup codes |
 | `email_service` | SendGrid email sending (recovery codes, alerts, support reply copies) |
 
@@ -214,13 +214,15 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 
 ## Database Schema
 
-Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 29 tables defined via Alembic migrations (baseline: `8d0af3ac3a79`; help desk: `e8f9b2c4a6d7`) — 27 active, two removed-payment stubs.
+Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 30 tables defined via Alembic migrations (baseline: `8d0af3ac3a79`; help desk: `e8f9b2c4a6d7`; app reviews: `b2c3d4e5f6a7`; trader city location: `c4d5e6f7a8b9`) — 28 active, two removed-payment stubs.
 
 ### Core Tables
 
 ```
 users                    # id, email, name, password_hash, role, 2FA fields
-├── traders              # user_id→users, store_name, location(PostGIS), zone
+├── traders              # user_id→users, store_name, location(PostGIS), zone,
+│                        #   location_method('pin'|'city'), manual_city/state/
+│                        #   country/landmark_note, location_updated_at
 │   └── trader_bids      # trader_id→traders, commodity, bid_price_per_kg
 │       └── bid_expressions  # trader_bid_id→trader_bids, farmer_id→users
 │           └── messages     # sender_id→users, receiver_id→users
@@ -253,6 +255,12 @@ help_tickets             # user_id→users (nullable), contact_email, topic, mes
 └── help_replies         # ticket_id→help_tickets, author_id→users, body, email_sent
 ```
 
+### App Review Table (server-only — force RLS, no permissive policy)
+
+```
+app_reviews              # user_id→users UNIQUE (one review per account, editable), overall_rating 1–5 CHECK, comment, timestamps
+```
+
 ### Transaction & Analysis Tables
 
 ```
@@ -271,12 +279,14 @@ User ──1:1── UserSettings
 User ──1:1── PrivacySettings
 User ──1:1── NotificationPreference
 User ──0:N── HelpTicket ──1:N── HelpReply   # contact_email match can backfill user_id on anonymous tickets
+User ──1:1── AppReview                      # unique user_id; the submission replaces, never accumulates
 ```
 
 ### Spatial Data
 
 - `traders.location` — PostGIS `Geography(POINT, 4326)` for proximity queries
 - Supports "find nearby traders" via Haversine distance calculations
+- **Publication resolution (privacy contract):** city-method traders store a 2-decimal (~1 km) centroid instead of any precise pin; pin-method coordinates are rounded to ~110 m in the API response; `show_approximate_location=false` removes coordinates entirely; `profile_discoverable=false` removes the trader from map SQL and 404s the detail endpoint for non-owners
 
 ---
 
@@ -317,7 +327,10 @@ GET    /marketplace/bids       Active bids with filters
 POST   /marketplace/express    Place expression of interest
 
 GET    /traders                Directory with location search
-GET    /traders/:id            Trader profile
+GET    /traders/:id            Trader profile (404 when profile_discoverable=false, unless owner/admin)
+PATCH  /traders/location       Precise pin (legacy; ~110 m publication rounding)
+PATCH  /traders/location/city  City-level manual upload — server resolves via Nominatim, stores ~1 km centroid (5/h per trader)
+DELETE /traders/location       Remove all location data (trader's choice)
 
 POST   /chat/send              Send message
 GET    /chat/:expressionId     Message thread
@@ -325,6 +338,10 @@ GET    /chat/:expressionId     Message thread
 POST   /help/submit            Widget ticket (5/h per IP and per email; anonymous or session-linked)
 POST   /help/threads/unlock    TOTP-gated reply reading (generic refusal, 5/5h per IP+email)
 GET    /help/threads           Signed-in user reads own threads with the session alone
+
+POST   /reviews                Create/replace the caller's rating (201 first time, 200 on revisit; 5/h per user)
+GET    /reviews/me             The caller's own review, or null before they rate
+GET    /reviews/summary        Aggregate + recent comments (reviews.read)
 
 GET    /admin/support          Inbox list (support.read)
 GET    /admin/support/summary  Open/answered/closed counts (before /{id} route)
@@ -670,6 +687,7 @@ form-action 'self'
 - Scraper error logs retained 90 days then cleaned
 - Supabase RLS (configured at database level)
 - Help desk tables are **server-only**: `infrastructure/migrations/007_help_desk_rls.sql` applies `REVOKE` + `FORCE ROW LEVEL SECURITY` on `help_tickets`/`help_replies` with no permissive policy, wired into `scripts/apply_rls.py`; only the backend's own DB role reaches them
+- The `app_reviews` table follows the same server-only posture inside its Alembic migration (`b2c3d4e5f6a7`): `REVOKE` from `anon`/`authenticated`, `ENABLE` + `FORCE` RLS, no policy; aggregate reads additionally require the `reviews.read` permission in the router
 
 ### 8. Input Sanitization
 - Frontend: `lib/sanitize.ts` for XSS prevention

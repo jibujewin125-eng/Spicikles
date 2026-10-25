@@ -169,7 +169,47 @@ export default function TraderTermsPage() {
         </section>
 
         <section>
-          <h2>12. Contact</h2>
+          <h2>12. Location Information You Provide</h2>
+          <p>
+            You choose how your buying location appears on the trader map:
+            either a precise pin you place, or a city-level area you type in
+            (the city name plus, optionally, a short landmark note such as
+            &ldquo;about 4 km from Kottayam railway station&rdquo;).
+          </p>
+          <p>
+            If you type your city, Spicikles resolves the name on the server
+            and stores only the city-level area (about a square kilometre) and
+            the place names — never your precise coordinates. Any earlier
+            precise pin is replaced at the same time, so nothing finer is kept
+            once the city-level option is on. What other users see is your
+            city, state, your landmark note and an approximate area marker —
+            the map is available to signed-in users only.
+          </p>
+          <ul>
+            <li>
+              You must not enter a location that is not genuinely connected to
+              your trading activity, or another person&apos;s location
+            </li>
+            <li>
+              You can update your location at any time, or remove it entirely;
+              removal deletes all stored location data
+            </li>
+            <li>
+              The privacy switches in your settings (&ldquo;profile
+              discoverable&rdquo; and &ldquo;show approximate location&rdquo;)
+              also govern this data
+            </li>
+            <li>
+              See the <Link href="/legal/privacy">Privacy Policy</Link>
+              (section 2.7) for the full description of how this data is
+              handled, including how the typed city name is sent to the
+              OpenStreetMap geocoding service
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>13. Contact</h2>
           <p>
             Questions about these Terms? Reach us at{" "}
             <a href="mailto:support@spicikles.com">

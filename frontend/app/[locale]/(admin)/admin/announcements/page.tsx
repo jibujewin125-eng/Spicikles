@@ -25,6 +25,7 @@ import {
   EmptyState,
   ErrorState,
   Panel,
+  SEVERITY_STYLES,
   StatusPill,
   formatDateTime,
   formatRelative,
@@ -43,11 +44,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-const SEVERITY_STYLE: Record<string, string> = {
-  info: "border-border bg-background",
-  warning: "border-[var(--turmeric)]/40 bg-[var(--turmeric)]/10",
-  critical: "border-destructive/40 bg-destructive/10",
-};
+/* Tones come from the shared severity palette in primitives (the local
+   hand-copied map used to be one of two divergent copies). */
+const SEVERITY_STYLE = SEVERITY_STYLES;
 
 export default function AdminAnnouncementsPage() {
   const canSend = useHasPermission("announcements.send");

@@ -78,21 +78,19 @@ export function MarketOverview({ loading }: { loading?: boolean }) {
                   <span className="text-xs font-medium text-muted-foreground truncate">{meta.name}</span>
                 </div>
                 {hasBoth ? (
-                  <div className="space-y-0.5">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-xs font-bold text-amber-500">Best</span>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-baseline gap-1 whitespace-nowrap">
                       <span className="text-lg font-extrabold text-amber-500">₹{r.max_price_per_kg?.toFixed(0)}</span>
                       <span className="text-xs text-amber-500/70">/kg</span>
                     </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-xs font-bold text-brand-text">Save</span>
-                      <span className="text-sm font-semibold text-brand-text">₹{r.price_per_kg?.toFixed(0)}</span>
-                      <span className="text-xs text-brand-text/70">/kg</span>
+                    <div className="flex items-baseline gap-1 text-xs whitespace-nowrap">
+                      <span className="font-bold text-brand-text">Save</span>
+                      <span className="font-semibold text-brand-text">₹{r.price_per_kg?.toFixed(0)}</span>
+                      <span className="text-brand-text/70">/kg</span>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-xs font-bold text-amber-500">Best</span>
+                  <div className="flex items-baseline gap-1 whitespace-nowrap">
                     <span className="text-lg font-extrabold text-amber-500">
                       {r ? `₹${r.price_per_kg?.toFixed(0)}` : <Skeleton className="h-6 w-16 inline-block align-middle" />}
                     </span>

@@ -332,6 +332,26 @@ A global bottom-right support affordance, mounted by `ClientLayout` after the lo
 
 **Admin echo.** The console's ticket pages share the same status vocabulary: `StatusPill` in `components/admin/primitives.tsx` gained an `answered` tone (cardamom family) alongside `open`/`closed`.
 
+### Rate the app (`app/[locale]/reviews/page.tsx`)
+
+A centered single-card form (`max-w-2xl`) where the signed-in farmer/trader rates the Spicikles experience. One row per account — the button label flips between **Submit rating** (first submission, HTTP 201) and **Update review** (HTTP 200 replace), decided purely by whether the account already has a row.
+
+| Property | Value |
+|---|---|
+| Stars | 5 × lucide `Star` 34px buttons; hover/paint fill uses cardamom (`fill-[var(--cardamom)]`), idle stars `muted-foreground/60`; `active:scale-90` press, 150ms colour transition, `aria-pressed` per star, `aria-label="Rate N star(s)"` |
+| Live label | Under the row (`aria-live="polite"`): "Tap a star" → Poor / Fair / Good / Very good / Excellent by hovered-or-selected value |
+| Comment | Optional `Textarea` (4 rows), 1000-char cap with a right-aligned `n/1000` counter, stored trimmed (blank becomes NULL) |
+| States | Centered pulse skeleton while loading/auth; `role="alert"` destructive banner for API errors; `role="status"` cardamom tinted thanks row after save; muted footnote: one review per account, visible only to the Spicikles team |
+
+### App reviews (`app/[locale]/(admin)/admin/reviews/page.tsx`)
+
+Console page under the **Overview** nav group (gated on `reviews.read`). Reads the single summary endpoint so nothing is modelled client-side:
+
+- **Scorecard:** 3 `StatTile`s — average ("4.33 / 5"), total reviews, recommenders (4–5★ count + share of total); each shows "—" only before first load, and the empty case says "No ratings yet"
+- **Distribution bars:** one row per star (5→1), mini `Stars` glyph row to the left, cardamom fill on a `muted` track scaled to the peak star count, per-row `aria-label` count on the right
+- **Recent comments:** `divide-y` list of the 10 latest — author name else email, role `StatusPill`, "rated <relative time>", comment text or "No comment left."; empty state promises the section fills as written feedback arrives
+- Errors render through the console's shared `ErrorState` (403 reads differently from offline); refresh buttons throughout
+
 ---
 
 ## Component Library
@@ -478,6 +498,10 @@ The dark theme is the default. The `<html>` element has class `dark` applied at 
 - **Tile style:** Dark-compatible map tiles (CartoDB Dark Matter or similar)
 - **Interactions:** Click clusters to expand, click markers for spice listing details
 - **Design integration:** Map container uses `bg-canvas` background, marker popups use `.surface` or `.glass` panels
+- **City-level location (traders):** a trader-set place publishes as an area, not a point - the marker gets a ~4 km soft halo circle (`primary` at 6% fill) so the "about here, roughly" quality is visible at a glance. The bottom sheet of a city row shows `place_label · landmark_note` (e.g. "Kottayam, Kerala · 4 km from Kottayam railway station") with a small `City area` pill; pin rows keep "N km away". The trader-facing set location bar sits above the map card: current place summary + a `Set location by city` primary button opening `CityLocationInput` (autocomplete suggestions in a floating card, landmark note with a live `/120` counter, inline privacy copy linking to the Privacy Policy, Remove alongside Save). Nothing in the city flow asks for coordinates from the user.
+- **Trader bottom sheet is theme-locked white:** the portal card is explicit `bg-white` with a `gray-900`/`gray-600`/`gray-500` text ramp — NOT `bg-card`, which flips dark under the dark theme (the original dark-on-dark cards looked translucent over the map). Verified-badge border and hovers are pinned to white/`gray-100` the same way. Every number in the sheet is real: the hardcoded `★ 4.8 (124)` / "Response < 15 min" / "Trades 250+" tiles were removed (the schema has no per-trader rating) and replaced by an honest `New` chip in the header plus Distance / Zone tiles and the live bid's "active until" date. Buttons stay cardamom `primary` + `gray-100`.
+- **Map eligibility is a shared location, not a live bid:** a verified trader with a location (and `profile_discoverable` on) is on the map even when they are not buying. The bid card has a second, honest state: "No active bid right now — this trader has shared a buying location but has no live price posted"; the header pill says "Not buying now" (gray, no pulse) instead of "Buying Now"; the marker reads `Trader` / `No active bid` instead of an invented `Buy/kg`; Contact Trader disappears (there is no bid to express interest in) and View Profile becomes the primary action, wired to `/traders/{id}` (Contact, when a live bid exists, goes to the same profile where interest is expressed). A trader with several bids still gets ONE marker: the API picks active-first, then latest.
+- **The orange dot is a search handle, not a locked "you" pin:** turmeric dot with a 34 px grab target, `cursor: grab`, hover tooltip "Drag to search another area". Wherever it is dropped becomes the centre of the next **20 km** fetch — results for that region load automatically (no "Search this area" press), the open sheet closes, and the map pans to centre on the drop. Device re-fixing lives on the green Locate-me button (`useGeolocation.refresh()`, which bypasses the session cache); drags are never silently overridden by geolocation. The empty state is a floating white card: "No verified traders within 20 km — drag the orange dot to another spot…" — dismissible via a small ✕ (the card itself never intercepts map interaction; only the button is clickable). Dismissal persists across empty areas until a populated view is seen, then the hint re-arms for the next empty one.
 
 ---
 

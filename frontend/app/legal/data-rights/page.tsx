@@ -63,7 +63,10 @@ export default function DataRightsPage() {
             <li>Name and display name</li>
             <li>Email address</li>
             <li>Phone number</li>
-            <li>Location details</li>
+            <li>
+              Location details (traders: change or remove your city-level area
+              or map pin at any time from the trader map)
+            </li>
           </ul>
           <p>
             For changes that require verification (such as email address

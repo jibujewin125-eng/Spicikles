@@ -51,7 +51,7 @@ export default function DangerZone() {
     }
   }
 
-  const sectionClass = "rounded-lg border-2 border-destructive/40 p-4 space-y-3"
+  const sectionClass = "rounded-xl border-2 border-destructive/40 p-4 space-y-3"
   const inputClass = "bg-background border-border"
 
   return (

@@ -336,7 +336,7 @@ function ExpandedEntry({ entry, onClose }: { entry: AuditEntry | null; onClose: 
         </p>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-5 lg:grid-cols-2">
         <StateBlock title="Before" value={entry.before_state} />
         <StateBlock title="After" value={entry.after_state} />
       </div>

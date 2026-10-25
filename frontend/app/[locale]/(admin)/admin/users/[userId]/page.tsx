@@ -130,9 +130,9 @@ export default function AdminUserDetailPage() {
         />
         <Panel>
           <div className="space-y-3 p-4">
-            <Skeleton className="h-6 w-56" />
-            <Skeleton className="h-4 w-72" />
-            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-6 w-56 max-w-full" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+            <Skeleton className="h-4 w-40 max-w-full" />
           </div>
         </Panel>
       </>

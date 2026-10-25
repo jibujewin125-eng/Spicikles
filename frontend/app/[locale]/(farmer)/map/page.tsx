@@ -24,7 +24,7 @@ export default function MapPage() {
           <span className="w-2 h-2 rounded-full bg-primary" />
           <span className="text-xs font-semibold text-primary uppercase tracking-wider">Nearby Traders</span>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Trader Map</h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">Trader Map</h1>
         <p className="text-muted-foreground mt-1 text-sm">Find verified spice traders near you</p>
       </div>
       <TraderMapView />

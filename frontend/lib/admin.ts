@@ -580,6 +580,36 @@ export interface ScraperHealth {
 }
 
 /* ------------------------------------------------------------------ */
+/* App reviews & ratings                                               */
+/* ------------------------------------------------------------------ */
+
+export interface ReviewAuthor {
+  id: string;
+  name: string | null;
+  email: string;
+  role: UserRole;
+}
+
+/** One element of the recent list on the summary endpoint. */
+export interface ReviewComment {
+  id: string;
+  overall_rating: number;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+  user: ReviewAuthor;
+}
+
+export interface ReviewsSummary {
+  total: number;
+  /** Mean of all ratings, rounded to 2dp; null when nobody has rated yet. */
+  average: number | null;
+  distribution: { 1: number; 2: number; 3: number; 4: number; 5: number };
+  recent: ReviewComment[];
+  generated_at: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* Client                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -720,6 +750,9 @@ export const adminApi = {
     ),
   setSupportTicketStatus: (id: string, body: { status: SupportStatus; reason: string }) =>
     api.post<{ id: string; status: SupportStatus }>(`/admin/support/${id}/status`, body),
+
+  /* ---- app reviews & ratings ---- */
+  reviewsSummary: () => api.get<ReviewsSummary>("/reviews/summary"),
 
   /* ---- settings & flags ---- */
   listSettings: () => api.get<{ items: PlatformSetting[] }>("/admin/settings"),

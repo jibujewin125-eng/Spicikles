@@ -35,7 +35,7 @@ export function TraderDashboard() {
   const timeOfDay = new Date().getHours() < 12 ? "Morning" : new Date().getHours() < 17 ? "Afternoon" : "Evening";
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 sm:pt-20 pb-8 min-h-screen">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-8">
       <div className="flex items-center justify-between mb-8">
         <div>
           <div className="flex items-center gap-2 mb-1">
@@ -50,11 +50,10 @@ export function TraderDashboard() {
 
       <QuickActions />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6">
         <KpiCard
           label="Active Bids"
           value={loadingStats ? "—" : (stats?.active_bids ?? 0)}
-          change={0}
           icon={<Gavel className="w-5 h-5 text-primary" />}
           color="bg-primary/10"
           loading={loadingStats}
@@ -62,7 +61,6 @@ export function TraderDashboard() {
         <KpiCard
           label="Expressions"
           value={loadingStats ? "—" : (stats?.total_expressions ?? 0)}
-          change={0}
           icon={<Users className="w-5 h-5 text-amber-400" />}
           color="bg-amber-500/10"
           loading={loadingStats}
@@ -70,7 +68,6 @@ export function TraderDashboard() {
         <KpiCard
           label="Volume"
           value={loadingStats ? "—" : `${((stats?.total_volume_kg ?? 0) / 1000).toFixed(1)}t`}
-          change={0}
           icon={<TrendingUp className="w-5 h-5 text-blue-400" />}
           color="bg-blue-500/10"
           loading={loadingStats}
@@ -78,14 +75,13 @@ export function TraderDashboard() {
         <KpiCard
           label="Conversion"
           value={loadingStats ? "—" : `${stats?.conversion_rate ?? 0}%`}
-          change={0}
           icon={<BarChart3 className="w-5 h-5 text-green-400" />}
           color="bg-green-500/10"
           loading={loadingStats}
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-8">
+      <div className="mt-8">
         <MarketOverview />
       </div>
 

@@ -96,7 +96,7 @@ export function PriceInsightModal({ commodity, open, onClose }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
-        className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in"
+        className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 bg-card border-b border-border px-6 py-4 flex items-center justify-between z-10">
@@ -156,25 +156,32 @@ export function PriceInsightModal({ commodity, open, onClose }: Props) {
           )}
 
           {insight && (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-xl bg-muted/30 p-3 text-center">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-xl bg-muted/30 p-3 text-center min-w-0">
                 <div className="text-[10px] uppercase font-bold text-muted-foreground mb-1">Low</div>
-                <div className="text-sm font-bold text-foreground">₹{insight.low.toFixed(0)}</div>
+                <div className="text-xs sm:text-sm font-bold text-foreground tabular-nums">₹{insight.low.toFixed(0)}</div>
               </div>
-              <div className="rounded-xl bg-muted/30 p-3 text-center">
+              <div className="rounded-xl bg-muted/30 p-3 text-center min-w-0">
                 <div className="text-[10px] uppercase font-bold text-muted-foreground mb-1">Avg</div>
-                <div className="text-sm font-bold text-foreground">₹{insight.avg.toFixed(0)}</div>
+                <div className="text-xs sm:text-sm font-bold text-foreground tabular-nums">₹{insight.avg.toFixed(0)}</div>
               </div>
-              <div className="rounded-xl bg-muted/30 p-3 text-center">
+              <div className="rounded-xl bg-muted/30 p-3 text-center min-w-0">
                 <div className="text-[10px] uppercase font-bold text-muted-foreground mb-1">High</div>
-                <div className="text-sm font-bold text-foreground">₹{insight.high.toFixed(0)}</div>
+                <div className="text-xs sm:text-sm font-bold text-foreground tabular-nums">₹{insight.high.toFixed(0)}</div>
               </div>
             </div>
           )}
 
           {insight && (
             <div className="flex items-center gap-2">
-              <div className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold ${trendColor} bg-current/10`}>
+              {/* bg-current/10 is not a valid Tailwind v3 utility (currentColor
+                  cannot take an alpha modifier) — use token backgrounds that
+                  match the trend text instead. */}
+              <div className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold ${
+                insight.trend === "up" ? "text-brand-text bg-success/10"
+                : insight.trend === "down" ? "text-red-500 bg-red-500/10"
+                : "text-muted-foreground bg-muted/40"
+              }`}>
                 <TrendIcon size={14} className={trendColor} />
                 {Math.abs(insight.change_percent)}% {insight.trend}
               </div>

@@ -25,6 +25,7 @@ import { DataTable, type Column } from "@/components/admin/DataTable";
 import { FilterBar, SelectFilter } from "@/components/admin/filters";
 import {
   AdminPageHeader,
+  Note,
   StatTile,
   StatusPill,
   formatCurrency,
@@ -190,14 +191,13 @@ export default function AdminTradingPage() {
       </section>
 
       {canManage && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <Note icon={<Info className="h-4 w-4" />}>
           <span>
             Declining an expression is available from the record itself and requires a reason. The
             statuses <em>contacted</em> and <em>transacted</em> are set by the platform when the two
             parties act; they are not editable from here.
           </span>
-        </div>
+        </Note>
       )}
 
       <DataTable<AdminExpression>

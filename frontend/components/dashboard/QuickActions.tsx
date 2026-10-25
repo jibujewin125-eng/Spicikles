@@ -2,7 +2,7 @@
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { Card } from "@/components/ui/card";
-import { Plus, ShoppingBag, BarChart3, ListOrdered, Map } from "lucide-react";
+import { Plus, ShoppingBag, BarChart3, Map } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 
 export function QuickActions() {
@@ -13,7 +13,6 @@ export function QuickActions() {
     { label: "Marketplace", href: `/${locale}/marketplace`, icon: <ShoppingBag className="w-4 h-4" />, variant: "outline" as const },
     { label: "Map", href: `/${locale}/find-farmers`, icon: <Map className="w-4 h-4" />, variant: "outline" as const },
     { label: "Analytics", href: `/${locale}/analytics`, icon: <BarChart3 className="w-4 h-4" />, variant: "outline" as const },
-    { label: "All Bids", href: `/${locale}/bids`, icon: <ListOrdered className="w-4 h-4" />, variant: "outline" as const },
   ];
 
   return (

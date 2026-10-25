@@ -58,8 +58,10 @@ export function Footer() {
   return (
     <footer className="relative mt-auto border-t border-border bg-card">
       <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-primary/5 to-transparent opacity-30" />
-      <div className="relative max-w-7xl mx-auto px-6 py-16">
-        <div className="grid md:grid-cols-5 gap-10">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-16">
+        {/* 2 → 3 → 5 columns: at 768px the five-column grid squeezed links
+            ~2px past the viewport (measured doc scrollWidth 772). */}
+        <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-10">
           <div className="md:col-span-1">
             <div className="flex items-center mb-4">
               <BrandLogo variant="full" size={32} />

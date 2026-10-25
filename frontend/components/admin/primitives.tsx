@@ -167,8 +167,9 @@ export function StatusPill({
 
   return (
     <span
+      title={text}
       className={cn(
-        "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize",
+        "inline-flex min-w-0 items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize",
         style,
         className,
       )}
@@ -177,6 +178,55 @@ export function StatusPill({
     </span>
   );
 }
+
+/**
+ * Canonical inline note.
+ *
+ * Operator guidance that sits adjacent to the control it qualifies — the
+ * formerly hand-copied "flex gap-2 rounded-lg border bg-card px-4 py-3
+ * text-xs" bars, now one component so the framing stays consistent and the
+ * wording is the only thing a page writes.
+ */
+export function Note({
+  children,
+  icon,
+  tone = "card",
+  className,
+}: {
+  children: ReactNode;
+  icon?: ReactNode;
+  tone?: "card" | "attention";
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2 rounded-lg border px-4 py-3 text-xs",
+        tone === "attention"
+          ? "border-destructive/30 bg-destructive/10 text-foreground"
+          : "border-border bg-card text-muted-foreground",
+        className,
+      )}
+    >
+      {icon && <span className="mt-0.5 shrink-0" aria-hidden>{icon}</span>}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Severity tone classes for admin surfaces that colour by review severity
+ * rather than status. Shared by the attention queue and the announcements
+ * editor so their two formerly hand-copied maps stay one palette verbatim.
+ */
+export const SEVERITY_STYLES: Record<string, string> = {
+  critical: "border-destructive/40 bg-destructive/10",
+  high: "border-[var(--turmeric)]/40 bg-[var(--turmeric)]/10",
+  warning: "border-[var(--turmeric)]/40 bg-[var(--turmeric)]/10",
+  info: "border-border bg-background",
+  normal: "border-border bg-card",
+  low: "border-border bg-card",
+};
 
 /* ------------------------------------------------------------------ */
 /* Metric tile                                                         */
@@ -191,6 +241,8 @@ export function StatTile({
   trend,
   href,
   loading,
+  icon,
+  children,
 }: {
   label: string;
   value: ReactNode;
@@ -202,6 +254,10 @@ export function StatTile({
   trend?: "up-is-good" | "down-is-good";
   href?: string;
   loading?: boolean;
+  /** Optional small icon shown before the label (health-style KPI headers). */
+  icon?: ReactNode;
+  /** Optional extra content below the value (status pills, error notes). */
+  children?: ReactNode;
 }) {
   if (loading) {
     return (
@@ -217,7 +273,13 @@ export function StatTile({
 
   const body = (
     <>
-      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className={cn(
+        "text-xs font-medium uppercase tracking-wide text-muted-foreground",
+        icon && "flex items-center gap-2",
+      )}>
+        {icon}
+        {label}
+      </div>
       <div className="mt-2 flex items-baseline gap-2">
         <span className="font-display text-2xl font-semibold tabular-nums">{value}</span>
         {showDelta && (
@@ -244,6 +306,7 @@ export function StatTile({
       {(hint || deltaLabel) && (
         <div className="mt-1 text-xs text-muted-foreground">{hint ?? deltaLabel}</div>
       )}
+      {children && <div className="mt-1">{children}</div>}
     </>
   );
 

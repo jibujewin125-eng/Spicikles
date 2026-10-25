@@ -20,6 +20,7 @@ import {
   EmptyState,
   ErrorState,
   Panel,
+  SEVERITY_STYLES,
 } from "@/components/admin/primitives";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -31,12 +32,9 @@ const SEVERITY_LABEL: Record<string, string> = {
   low: "Low",
 };
 
-const SEVERITY_STYLE: Record<string, string> = {
-  critical: "border-destructive/40 bg-destructive/10",
-  high: "border-[var(--turmeric)]/40 bg-[var(--turmeric)]/10",
-  normal: "border-border bg-card",
-  low: "border-border bg-card",
-};
+/* Tones come from the shared severity palette in primitives (the local
+   hand-copied map used to be one of two divergent copies). */
+const SEVERITY_STYLE = SEVERITY_STYLES;
 
 export default function AdminAttentionPage() {
   const attention = useAdminResource((signal) => adminApi.getAttention(), []);
@@ -69,8 +67,8 @@ export default function AdminAttentionPage() {
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, index) => (
             <div key={index} className="rounded-xl border border-border bg-card p-4">
-              <Skeleton className="h-5 w-56" />
-              <Skeleton className="mt-2 h-3 w-80" />
+              <Skeleton className="h-5 w-56 max-w-full" />
+              <Skeleton className="mt-2 h-3 w-80 max-w-full" />
             </div>
           ))}
         </div>

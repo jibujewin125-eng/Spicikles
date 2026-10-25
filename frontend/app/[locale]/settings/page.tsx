@@ -164,27 +164,29 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground mt-1">Manage your account and preferences</p>
         </div>
 
-        {/* Mobile: dropdown nav */}
-        <div className="lg:hidden mb-6 space-y-4">
-          <ProfileCompleteness onNavigate={setActiveSection} />
-          <Select value={activeSection} onValueChange={(v) => setActiveSection(v as SettingsSection)}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Select section" />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(SECTION_TITLES).map(([key, label]) => (
-                <SelectItem key={key} value={key}>{label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
+        {/* Single ProfileCompleteness mount: it leads the mobile column and
+            the desktop sidebar without double-firing its API calls. */}
         <div className="flex flex-col lg:flex-row gap-8">
-          {/* Desktop: sidebar nav */}
-          <aside className="hidden lg:block lg:w-64 shrink-0">
-            <div className="sticky top-8 space-y-6">
+          <aside className="lg:w-64 shrink-0 space-y-4">
+            <div className="lg:sticky lg:top-8 space-y-4">
               <ProfileCompleteness onNavigate={setActiveSection} />
-              <SettingsNav active={activeSection} onSelect={setActiveSection} />
+              {/* Mobile: dropdown nav */}
+              <div className="lg:hidden">
+                <Select value={activeSection} onValueChange={(v) => setActiveSection(v as SettingsSection)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select section" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(SECTION_TITLES).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {/* Desktop nav */}
+              <div className="hidden lg:block">
+                <SettingsNav active={activeSection} onSelect={setActiveSection} />
+              </div>
             </div>
           </aside>
 

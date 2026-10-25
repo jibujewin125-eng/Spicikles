@@ -148,8 +148,8 @@ export default function AdminSupportTicketDetailPage() {
         />
         <Panel>
           <div className="space-y-3 p-4">
-            <Skeleton className="h-6 w-48" />
-            <Skeleton className="h-4 w-72" />
+            <Skeleton className="h-6 w-48 max-w-full" />
+            <Skeleton className="h-4 w-72 max-w-full" />
           </div>
         </Panel>
       </>
@@ -279,9 +279,9 @@ export default function AdminSupportTicketDetailPage() {
                   checked={emailCopy}
                   onCheckedChange={(checked) => setEmailCopy(checked === true)}
                 />
-                <span className="flex items-center gap-1">
-                  <Mail className="h-3.5 w-3.5" aria-hidden />
-                  Also send to {record.contact_email}
+                <span className="flex min-w-0 items-center gap-1">
+                  <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span className="min-w-0 truncate">Also send to {record.contact_email}</span>
                 </span>
               </label>
               <Button

@@ -43,19 +43,19 @@ export default function ConversationPage() {
 
   return (
     <div className="animate-in h-full flex flex-col">
-      <div className="sticky top-0 z-10 bg-[var(--bg-canvas)] border-b border-border px-4 sm:px-6 py-3 flex items-center gap-3">
+      <div className="bg-[var(--bg-canvas)] border-b border-border px-4 sm:px-6 py-3 flex items-center gap-3">
         <button
           onClick={() => router.push(`/${locale}/messages/inbox`)}
           className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-all"
         >
           <ArrowLeft size={18} />
         </button>
-        <div>
+        <div className="min-w-0 flex-1">
           {loading ? (
             <div className="h-4 w-24 bg-muted/30 rounded animate-pulse" />
           ) : (
             <>
-              <h1 className="text-sm font-bold text-foreground">
+              <h1 className="text-sm font-bold text-foreground truncate">
                 {conv?.other_user_name ?? "Conversation"}
               </h1>
               {conv && (

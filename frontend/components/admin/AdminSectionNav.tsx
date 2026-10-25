@@ -28,6 +28,7 @@ import {
   ScrollText,
   ShieldCheck,
   Siren,
+  Star,
   Store,
   ToggleLeft,
   UserCog,
@@ -59,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin", label: "Console", icon: <GaugeCircle className="h-4 w-4" />, exact: true },
       { href: "/admin/attention", label: "Action required", icon: <ClipboardList className="h-4 w-4" /> },
       { href: "/admin/analytics", label: "Analytics", icon: <BarChart3 className="h-4 w-4" />, permission: "analytics.read" },
+      { href: "/admin/reviews", label: "App reviews", icon: <Star className="h-4 w-4" />, permission: "reviews.read" },
     ],
   },
   {

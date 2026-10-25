@@ -85,12 +85,17 @@ const faqData: FAQCategory[] = [
       {
         question: "Does Spicikles track my exact location?",
         answer:
-          "No. We may request approximate location through your browser's geolocation API to assist with zone selection. This data is processed in-session and is not stored on our servers.",
+          "No. Farmers: approximate browser geolocation is used in-session for zone selection and is never stored on our servers. Traders: for map discovery we store only what the feature needs — either a pin rounded to roughly 100 metres, or a city-level area you type in (never your live GPS position).",
       },
       {
         question: "Can other users see my location?",
         answer:
-          "Traders: Your approximate zone or district may be visible on your profile to help with discovery. Farmers: Your location is not publicly displayed to other users.",
+          "Traders: other signed-in users can see your approximate area marker, your city and state, and the landmark note you wrote (e.g. \"about 4 km from Kottayam railway station\") — never a street-level position, and the map is not visible to anonymous visitors. Farmers: your location is not publicly displayed.",
+      },
+      {
+        question: "How does the city-level location for traders work?",
+        answer:
+          "A trader types the name of a city and optionally a landmark note. We resolve the name server-side through the free OpenStreetMap (Nominatim) geocoding service and store only the city-level area — about a square kilometre. The trader can update or remove it at any time, and it is deleted with the account.",
       },
       {
         question: "Can I control who sees my profile?",
@@ -105,7 +110,7 @@ const faqData: FAQCategory[] = [
       {
         question: "Which third-party services does Spicikles use?",
         answer:
-          "We use Supabase for database hosting and authentication, and OpenRouter for AI-powered market insights. OpenRouter does not receive any personally identifiable information.",
+          "We use Supabase for database hosting and authentication, the free OpenStreetMap (Nominatim) geocoding service to translate typed city names into areas, and OpenRouter for AI-powered market insights. None of these receives personally identifiable information with those requests.",
       },
       {
         question: "How long is my data retained?",

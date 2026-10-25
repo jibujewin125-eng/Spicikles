@@ -23,6 +23,7 @@ import { ConfirmDialog, ReasonDialog } from "@/components/admin/dialogs";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/admin/filters";
 import {
   AdminPageHeader,
+  Note,
   StatusPill,
   formatCurrency,
   formatDate,
@@ -281,10 +282,9 @@ export default function AdminMarketplacePage() {
       />
 
       {categories.data?.note && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <Store className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <Note icon={<Store className="h-4 w-4" />}>
           <span>{categories.data.note}</span>
-        </div>
+        </Note>
       )}
 
       <ReasonDialog

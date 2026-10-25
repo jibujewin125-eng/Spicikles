@@ -99,7 +99,7 @@ export default function ProductDetailPage() {
 
         <div className="space-y-6">
           <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-1">{sanitize(product.name)}</h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-1">{sanitize(product.name)}</h1>
           </div>
 
           <div className="flex items-center gap-3 bg-card rounded-xl p-4 border border-border">
@@ -129,9 +129,11 @@ export default function ProductDetailPage() {
             <p className="text-foreground/80 leading-relaxed">{sanitize(product.description)}</p>
           </div>
 
+          {/* Two tiles + the dedicated Location block beside Delivery — the
+              "Location" entry used to duplicate the block below in a 2-col
+              grid that orphaned the third tile. */}
           <div className="grid grid-cols-2 gap-3">
             {[
-              { label: "Location", value: sanitize(product.location)?.split(",")[0] },
               { label: "Moisture", value: sanitize(product.moisture) },
               { label: "Quality", value: sanitize(product.quality) },
             ].map((d, i) => (

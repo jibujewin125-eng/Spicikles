@@ -31,10 +31,10 @@ export function KpiCard({ label, value, change, icon, loading, color }: KpiCardP
         <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color || "bg-primary/10"}`}>
           {icon}
         </div>
-        <span className="text-2xl font-bold text-foreground tabular-nums">{value}</span>
+        <span className="text-xl sm:text-2xl font-bold text-foreground tabular-nums">{value}</span>
       </div>
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-muted-foreground">{label}</span>
+        <span className="text-sm font-medium text-muted-foreground min-w-0 truncate">{label}</span>
         {change !== undefined && (
           <span className={`inline-flex items-center gap-0.5 text-xs font-bold ${
             change > 0 ? "text-green-400" : change < 0 ? "text-red-400" : "text-muted-foreground"

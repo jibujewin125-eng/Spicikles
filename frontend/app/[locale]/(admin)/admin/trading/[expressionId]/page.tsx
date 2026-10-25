@@ -24,6 +24,7 @@ import {
   AdminPageHeader,
   ErrorState,
   KeyValue,
+  Note,
   Panel,
   StatusPill,
   formatCurrency,
@@ -86,8 +87,8 @@ export default function AdminExpressionDetailPage() {
         />
         <Panel>
           <div className="space-y-3 p-4">
-            <Skeleton className="h-6 w-52" />
-            <Skeleton className="h-4 w-72" />
+            <Skeleton className="h-6 w-52 max-w-full" />
+            <Skeleton className="h-4 w-72 max-w-full" />
           </div>
         </Panel>
       </>
@@ -183,20 +184,18 @@ export default function AdminExpressionDetailPage() {
       </div>
 
       {record.message_count_note && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <Note icon={<Info className="h-4 w-4" />}>
           <span>{record.message_count_note}</span>
-        </div>
+        </Note>
       )}
 
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-        <ArrowLeftRight className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <Note icon={<ArrowLeftRight className="h-4 w-4" />}>
         <span>
           Indicative value is quantity multiplied by the asking price at the time of this view. It is
           not a settled amount: this platform records no payment, so no completed value exists to
           report.
         </span>
-      </div>
+      </Note>
 
       <Panel title="Moderation history" description="Actions recorded against this expression.">
         {record.moderation_history.length === 0 ? (

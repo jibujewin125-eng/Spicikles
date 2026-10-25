@@ -87,8 +87,8 @@ export default function ProfileSettings() {
           }}
           variant="avatar"
         />
-        <div>
-          <p className="font-semibold text-foreground">{name || "Unnamed User"}</p>
+        <div className="min-w-0">
+          <p className="font-semibold text-foreground truncate">{name || "Unnamed User"}</p>
           <Badge variant="secondary" className="mt-1 capitalize">{user?.role || "farmer"}</Badge>
         </div>
       </div>

@@ -62,6 +62,10 @@ NOTIFICATIONS_MANAGE = "notifications.manage"
 SUPPORT_READ = "support.read"
 SUPPORT_MANAGE = "support.manage"
 
+# App review & rating (feedback on the application experience itself). Full
+# results are administrative; users only ever see their own submission.
+REVIEWS_READ = "reviews.read"
+
 ALL_PERMISSIONS: FrozenSet[str] = frozenset(
     {
         USERS_READ,
@@ -92,6 +96,7 @@ ALL_PERMISSIONS: FrozenSet[str] = frozenset(
         NOTIFICATIONS_MANAGE,
         SUPPORT_READ,
         SUPPORT_MANAGE,
+        REVIEWS_READ,
     }
 )
 
@@ -154,6 +159,7 @@ ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
             AUDIT_READ,
             ANNOUNCEMENTS_SEND,
             NOTIFICATIONS_MANAGE,
+            REVIEWS_READ,
         }
     ),
     # Reviews trader verification and investigates verification-related reports.
@@ -184,6 +190,7 @@ ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
             REPORTS_MANAGE,
             SUPPORT_READ,
             SUPPORT_MANAGE,
+            REVIEWS_READ,
         }
     ),
     # Read-only auditor. Can read the audit trail and export reports, and can
@@ -195,6 +202,7 @@ ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
             REPORTS_EXPORT,
             SETTINGS_READ,
             FEATURES_READ,
+            REVIEWS_READ,
         }
     ),
 }

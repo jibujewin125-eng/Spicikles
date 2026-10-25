@@ -116,10 +116,10 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 - PostGIS-powered geographic queries using `ST_DWithin`, `ST_Distance`
 - Trader location stored as `Geography(POINT, 4326)` column
-- Radius-based search (default 100 km) with commodity filter
+- Radius-based search (default 20 km; the trader map and farmer dashboard share `NEARBY_TRADER_RADIUS_KM`) with commodity filter
 - Leaflet + React-Leaflet frontend with Supercluster clustering
 - Nominatim/OpenStreetMap geocoding via `/geo/search`
-- Map view for farmers to discover traders and their active bids
+- Map view for farmers to discover verified traders who set a location — a live bid enriches the sheet when present, but is not a visibility requirement (task 63)
 - Map view for traders to discover nearby farmers (admin API)
 
 ### 4.4 Marketplace
@@ -302,6 +302,47 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 **Storage:** `help_tickets` and `help_replies` (Alembic `e8f9b2c4a6d7`); both tables are server-only behind force RLS — no Supabase client can read a ticket.
 
+### 4.17 App Review & Rating
+
+**Endpoints:** `POST /reviews`, `GET /reviews/me`, `GET /reviews/summary` (admin, `reviews.read` permission)
+
+**The page — "Rate the app" (`/reviews`, farmers and traders):**
+
+- Sidebar entry for farmer/trader roles; session-guarded like settings/profile
+- One overall 1–5 star rating (hover-fill with a live label: Poor → Excellent) plus an optional free-text comment (≤1000 chars, live counter)
+- **One review per account, editable:** the first submission is 201 ("Submit rating"), a revisit is 200 ("Update review") — the second submission REPLACES the first; `GET /reviews/me` pre-fills the form
+- Writes rate-limited 5/hour per user; a failed read never blocks the form (submit surfaces real errors); success/error states use honest copy, and the page states plainly that ratings are "visible only to the Spicikles team" — there is deliberately **no public wall of reviews**
+
+**The admin view ("App reviews" in the console):**
+
+- Scorecard StatTiles: average rating, total reviews, recommenders (4–5★ count + share)
+- Rating distribution bars (5→1, cardamom fill scaled to the peak star count)
+- The 10 most recent comments with author (name else email), role pill and relative time; error/empty states follow console primitives
+- Nav item and endpoint are gated on the new `reviews.read` permission — granted to `admin`, `support_officer` and `analyst` (super_admin via `ALL_PERMISSIONS`); ordinary accounts always get 403
+
+**Storage:** `app_reviews` (Alembic `b2c3d4e5f6a7`): `user_id` unique FK (CASCADE on account deletion), `overall_rating` CHECK 1–5, optional `comment`, timestamps; one row per user, editable in place; server-only behind force RLS like the help desk. Indexes on `created_at DESC` and `overall_rating`.
+
+### 4.18 Trader Location — City-Level Manual Upload
+
+Traders choose how their buying location appears on the trader map. The city-level option publishes an AREA, never a point: the trader types a city name (the browser never submits coordinates), optionally plus a ≤120-char plain-text landmark note ("4 km from Kottayam railway station").
+
+**Endpoints:** `PATCH /traders/location/city` (trader, 5/h per trader), `DELETE /traders/location` (removes all location data — trader's choice), `GET /traders/profile` → `location` block (method/city/state/country/landmark_note/has_location/updated_at — own data, no coords echoed).
+
+**Server-side resolution:** `geo_service.resolve_city()` queries OpenStreetMap Nominatim directly (platform UA per usage policy, 10 s timeout, private 24 h TTL cache of ~500 entries by lowercase query). The typed string is re-resolved on the server even when the client picked a structured suggestion. Garbage input → 422 `CITY_NOT_FOUND`; Nominatim unreachable → 503 `GEO_UNAVAILABLE`.
+
+**Storage (migration `c4d5e6f7a8b9`):** `traders` gains `location_method` ('pin' | 'city'), `manual_city`/`manual_state`/`manual_country` (canonical names from the server lookup — not the raw typed string), `manual_landmark_note`, `location_updated_at`. The city centroid is rounded to 2 decimals (~1.1 km) BEFORE anything is stored, and it OVERWRITES `location` — once a trader is on the city method, no fine coordinates exist anywhere on the server. Legacy `PATCH /traders/location` pins now set `location_method='pin'` and clear the manual fields.
+
+**Publication rules on `GET /traders/nearby`:**
+- eligibility → verified trader with a stored location whose `profile_discoverable` is left on, inside the radius. An **active bid is not required** (task 63): requiring one made traders who shared a location invisible whenever they were not buying. When bids exist, `LEFT JOIN LATERAL` picks the best one (active first, then latest) → **one row per trader** (a trader with several active bids used to duplicate their marker) and `bid_active` tells the UI whether a live price exists
+- city rows → the coarse centroid as-is (nothing finer exists to leak) plus `place_label` ("Kottayam, Kerala"), `landmark_note`, `approximate: true`, `location_updated_at`
+- legacy pin rows → coordinates rounded to ~110 m (parity with the farmer map endpoint)
+- `show_approximate_location=false` (privacy settings) → NO coordinates for that trader at all, text only — for either method
+- `profile_discoverable=false` → the trader is filtered out inside SQL (presence not even inferable) and `GET /traders/:id` 404s for everyone except the owner and admins — closes a long-standing unenforced-privacy-setting gap
+
+**UI:** `TraderMapView` gains a trader-only location bar (current place + "Set/Update location") opening `CityLocationInput` — debounced autocomplete through the existing `/geo/search` proxy, note with live 120-char counter, privacy framing ("city-level area — never your exact address; visible to signed-in users only"), Remove button. City-rendered traders draw a ~4 km halo circle and their bottom sheet shows "City, State · landmark note" with a "City area" pill; save/remove triggers an immediate map re-query. Welcome screen gains a legal footer (About Us, Privacy Policy, Terms, Contact) — additive only.
+
+**Legal:** privacy policy §2.7 discloses exactly what is stored/seen/controlled plus the Nominatim third-party hop; trader terms §12 adds accuracy/no-someone-else's-location duties; FAQ and data-rights updated to match. Draft-quality copy pending counsel review.
+
 ---
 
 ## 5. Non-Functional Requirements
@@ -460,8 +501,8 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - Profit analyser usage rate
 
 ### 7.4 Code Quality
-- Backend test coverage: 195 tests collected (pytest, live :8000) — includes help desk suite
-- Frontend unit tests: 110 tests (vitest, incl. 15 for the help widget + 5 for the shared locale-strip util)
+- Backend test coverage: 202 tests collected (pytest, live :8000) — includes help desk + review suites
+- Frontend unit tests: 116 tests (vitest, incl. 15 for the help widget, 6 for the reviews page + 5 for the shared locale-strip util)
 - E2E tests: ~40 tests (Playwright) — auth, marketplace, chat, settings
 - CI/CD: GitHub Actions for lint, tests, Docker build, manual deploy
 - Zero critical security vulnerabilities
@@ -613,4 +654,4 @@ GitHub Actions
 
 ---
 
-*Document generated from codebase analysis. Last updated: 2026-09-22.*
+*Document generated from codebase analysis. Last updated: 2026-10-22.*

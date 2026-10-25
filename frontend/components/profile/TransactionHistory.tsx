@@ -58,9 +58,6 @@ export function TransactionHistory({ transactions, role }: TransactionHistoryPro
             <div
               key={txn.id}
               className="group flex items-center justify-between p-3 rounded-xl bg-muted/30 border border-border/50 transition-all duration-200 ease-out hover:bg-muted/50 hover:border-border/80"
-              style={{
-                animationDelay: `${index * 50}ms`,
-              }}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 transition-transform duration-200 ease-out group-hover:scale-105">

@@ -11,6 +11,7 @@ import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
 import { useEffect, useState, lazy, Suspense, useCallback } from "react";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
+import { NEARBY_TRADER_RADIUS_KM } from "@/lib/nearby";
 import { TrendingUp, TrendingDown, Leaf, ArrowRight, Calculator, Clock, Sprout, MessageSquare } from "lucide-react";
 import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
 
@@ -100,7 +101,7 @@ export default function DashboardPage() {
   }, [loading, user, router, fetchRates, fetchChanges]);
 
   useEffect(() => {
-    const params = new URLSearchParams({ lat: geo.lat, lng: geo.lng, radius: "200" });
+    const params = new URLSearchParams({ lat: geo.lat, lng: geo.lng, radius: String(NEARBY_TRADER_RADIUS_KM) });
     fetch(`/api/traders/nearby?${params}`, {
       credentials: "include",
     })

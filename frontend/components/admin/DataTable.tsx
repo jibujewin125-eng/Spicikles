@@ -11,7 +11,6 @@
  *
  * Behaviours chosen for an operator who lives in this screen:
  *
- * - The header stays put while rows scroll, so column meaning is never off-screen.
  * - Rows are keyboard-reachable and Enter opens them.
  * - Sortable headers are real buttons with `aria-sort`, so the sort state is
  *   announced rather than only shown.
@@ -131,7 +130,7 @@ export function DataTable<T>({
     return (
       <Table>
         {caption && <caption className="sr-only">{caption}</caption>}
-        <TableHeader className="sticky top-0 z-10 bg-card">
+        <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => {
               const isSorted = sort === column.key;
@@ -224,7 +223,7 @@ export function DataTable<T>({
       {toolbar}
       <div
         className={cn(
-          "relative overflow-x-auto transition-opacity",
+          "relative transition-opacity",
           refreshing && !loading && "opacity-60",
         )}
         aria-busy={loading || refreshing}

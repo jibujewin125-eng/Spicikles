@@ -46,8 +46,11 @@ export function AppShell({ children }: AppShellProps) {
             collapsed={sidebarCollapsed}
           />
         )}
-        <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-          !isAuth && sidebarCollapsed ? "lg:ml-[68px]" : ""
+        <div className={`flex-1 flex flex-col min-w-0 ${
+          /* Messages (chat) locks to the dynamic viewport height so the thread
+             recomputes when the on-screen keyboard opens; dvh degrades to the
+             old behaviour in browsers without support. */
+          isMessages ? "h-[100dvh] overflow-hidden" : ""
         }`}>
           {!isAuth && !isLanding && (
             <div className={isMessages ? "hidden" : "block"}>

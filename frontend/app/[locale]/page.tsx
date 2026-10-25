@@ -120,6 +120,28 @@ export default async function LandingPage() {
           </ScrollReveal>
         </div>
       </section>
+
+      <footer className="border-t border-border py-10 px-6">
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6 text-sm text-muted-foreground">
+          <p className="text-center sm:text-left">
+            © {new Date().getFullYear()} Spicikles — Bridge between farmers and traders in Kerala&apos;s spice ecosystem.
+          </p>
+          <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2" aria-label="Legal">
+            <Link href={`/${locale}/about`} className="hover:text-foreground transition-colors">
+              About Us
+            </Link>
+            <Link href="/legal/privacy" className="hover:text-foreground transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/legal/terms" className="hover:text-foreground transition-colors">
+              Terms of Service
+            </Link>
+            <Link href={`/${locale}/contact`} className="hover:text-foreground transition-colors">
+              Contact
+            </Link>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }

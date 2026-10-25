@@ -314,6 +314,14 @@ class TraderLocationUpdate(BaseModel):
     lng: float = Field(ge=-180, le=180)
 
 
+class TraderCityLocationUpdate(BaseModel):
+    """Manual city-level location: the trader types the place name; the server
+    resolves it to canonical names + a coarse centroid. No client coordinates."""
+
+    city_query: str = Field(min_length=2, max_length=160)
+    landmark_note: Optional[str] = Field(default=None, max_length=120)
+
+
 class BidExpressionResponse(BaseModel):
     id: str
     farmer_id: str

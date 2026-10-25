@@ -63,7 +63,7 @@ export default function ProfileCompleteness({ onNavigate }: { onNavigate: (s: Se
 
   return (
     <Card>
-      <CardContent className="p-4 space-y-3">
+      <CardContent className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-foreground">Profile completeness</span>
           <span className="text-xs font-semibold text-muted-foreground">{pct}%</span>

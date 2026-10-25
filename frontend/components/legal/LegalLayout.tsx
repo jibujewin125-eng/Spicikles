@@ -35,8 +35,34 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
           Back to Spicikles
         </Link>
 
+        {/* Mobile/tablet: horizontal scrollable chips so 17 links never push
+            the policy content below the fold. */}
+        <nav
+          className="lg:hidden -mx-4 px-4 pb-4 flex gap-2 overflow-x-auto scrollbar-hide"
+          aria-label="Legal sections"
+        >
+          {legalSections.map((section) => {
+            const active = pathname === section.href;
+            const Icon = section.icon;
+            return (
+              <Link
+                key={section.href}
+                href={section.href}
+                className={`flex shrink-0 items-center gap-2 px-3 py-2 rounded-full border text-sm transition-colors ${
+                  active
+                    ? "bg-primary/10 border-primary/30 text-primary font-medium"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {section.label}
+              </Link>
+            );
+          })}
+        </nav>
+
         <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
-          <aside className="lg:w-64 shrink-0">
+          <aside className="hidden lg:block lg:w-64 shrink-0">
             <nav className="lg:sticky lg:top-8 space-y-1">
               {legalSections.map((section) => {
                 const active = pathname === section.href;

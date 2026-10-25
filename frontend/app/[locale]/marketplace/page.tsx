@@ -43,7 +43,7 @@ export default function MarketplacePage() {
             <span className="w-2 h-2 rounded-full bg-primary" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Marketplace</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Marketplace</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">Marketplace</h1>
           <p className="text-muted-foreground mt-1 text-sm">Discover fresh spices from verified farmers</p>
         </div>
         <button className="w-10 h-10 rounded-xl bg-muted/30 border border-border flex items-center justify-center text-muted-foreground hover:text-primary transition-all" aria-label="Filter">
@@ -109,18 +109,17 @@ export default function MarketplacePage() {
             </div>
             <div className="p-4">
               <div className="mb-1">
-                <h3 className="font-bold text-foreground">{sanitize(spice.name)}</h3>
+                <h3 className="font-bold text-foreground truncate">{sanitize(spice.name)}</h3>
               </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                <span className="text-primary font-bold">{sanitize(spice.location)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xl font-black text-foreground">{sanitize(spice.price)}</span>
+              {/* Location renders once — the MapPin footer row under the price
+                  (the meta row used to repeat it). */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-xl font-black text-foreground whitespace-nowrap">{sanitize(spice.price)}</span>
                   <span className="text-xs text-muted-foreground"> / kg</span>
                 </div>
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin className="w-3 h-3" /> {sanitize(spice.location)}
+                <div className="flex items-center gap-1 text-xs text-muted-foreground min-w-0">
+                  <MapPin className="w-3 h-3 shrink-0" /> <span className="truncate">{sanitize(spice.location)}</span>
                 </div>
               </div>
             </div>

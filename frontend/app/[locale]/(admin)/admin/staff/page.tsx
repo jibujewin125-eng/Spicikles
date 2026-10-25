@@ -206,7 +206,7 @@ export default function AdminStaffPage() {
                           Permissions ({member.permissions.length})
                         </Button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-80">
+                      <PopoverContent align="end" className="w-72 sm:w-80">
                         <p className="text-xs font-medium">
                           {member.admin_role_label ?? "No role"} permits
                         </p>

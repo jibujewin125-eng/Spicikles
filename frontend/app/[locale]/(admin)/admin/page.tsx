@@ -189,7 +189,7 @@ export default function AdminOverviewPage() {
         </>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         {/* Action required */}
         <Panel
           title="Action required"
@@ -208,8 +208,8 @@ export default function AdminOverviewPage() {
             <ul className="divide-y divide-border">
               {Array.from({ length: 3 }).map((_, index) => (
                 <li key={index} className="px-4 py-3">
-                  <Skeleton className="h-4 w-48" />
-                  <Skeleton className="mt-2 h-3 w-64" />
+                  <Skeleton className="h-4 w-48 max-w-full" />
+                  <Skeleton className="mt-2 h-3 w-64 max-w-full" />
                 </li>
               ))}
             </ul>

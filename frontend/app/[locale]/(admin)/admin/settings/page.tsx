@@ -23,6 +23,7 @@ import { useHasPermission } from "@/components/admin/AdminGuard";
 import {
   AdminPageHeader,
   ErrorState,
+  Note,
   Panel,
   formatRelative,
 } from "@/components/admin/primitives";
@@ -142,13 +143,12 @@ export default function AdminSettingsPage() {
       />
 
       {!canUpdate && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        <Note icon={<Lock className="h-3.5 w-3.5" />}>
           <span>
             Your administrative role can read settings but not change them. Editing requires the
             settings permission.
           </span>
-        </div>
+        </Note>
       )}
 
       {settings.error ? (

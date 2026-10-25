@@ -4,10 +4,14 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
-import { Users, MapPin, Search, X, LocateFixed, Star, Clock, ShieldCheck, Phone } from "lucide-react";
+import { Users, MapPin, Search, X, LocateFixed, ShieldCheck, Phone, MapPinned } from "lucide-react";
 import { sanitize } from "@/lib/sanitize";
 import { useGeolocation } from "@/lib/useGeolocation";
 import { api, isOfflineError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
+import { NEARBY_TRADER_RADIUS_KM } from "@/lib/nearby";
+import { CityLocationInput, EMPTY_LOCATION, type TraderLocationState } from "@/components/map/CityLocationInput";
 import { createPortal } from "react-dom";
 
 // Helper for classnames (avoids missing cn import issues)
@@ -19,8 +23,11 @@ interface Trader {
   id: string;
   trader_id?: string;
   store_name: string;
-  commodity: string;
+  // Bids are optional on the map now: a trader who shared a location is
+  // discoverable even with no live bid, so these can be null.
+  commodity: string | null;
   bid_price_per_kg: number | null;
+  bid_active?: boolean;
   distance_km: number | null;
   active_until: string | null;
   latitude: number | null;
@@ -28,14 +35,28 @@ interface Trader {
   zone: string;
   address: string | null;
   verified?: boolean;
+  // City-level location surface (server-curated; see CityLocationInput).
+  place_label?: string | null;
+  landmark_note?: string | null;
+  approximate?: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [10.0, 76.5];
 const ZOOM = 12;
 
+/** Central Kerala fallback; also parses any cached/geolocated position safely. */
+function parseCenter(lat: string, lng: string): [number, number] {
+  const la = parseFloat(lat);
+  const ln = parseFloat(lng);
+  return Number.isNaN(la) || Number.isNaN(ln) ? DEFAULT_CENTER : [la, ln];
+}
+
 function generateTraderMarkerHTML(tr: Trader, isSelected: boolean): string {
-  const price = tr.bid_price_per_kg ? `₹${Math.round(tr.bid_price_per_kg)}` : 'Buy';
-  const commodity = tr.commodity || 'Spices';
+  // A live bid is optional. Showing "Buy/kg" for a trader with no bid implied
+  // a purchase that does not exist; those markers identify the trader instead.
+  const hasActiveBid = tr.bid_active === true && tr.bid_price_per_kg != null;
+  const price = hasActiveBid ? `₹${Math.round(tr.bid_price_per_kg ?? 0)}` : 'Trader';
+  const commodity = hasActiveBid ? (tr.commodity || 'Spices') : 'No active bid';
   const initial = sanitize(tr.store_name)?.charAt(0).toUpperCase() || 'T';
   const scale = isSelected ? 'transform: scale(1.15); z-index: 1000;' : '';
   const borderColor = isSelected ? 'border: 2px solid var(--primary);' : 'border: 1px solid #e5e7eb;';
@@ -50,7 +71,7 @@ function generateTraderMarkerHTML(tr: Trader, isSelected: boolean): string {
           ${tr.verified === true ? '<div style="position: absolute; bottom: -2px; right: -2px; width: 14px; height: 14px; background: #22c55e; border-radius: 50%; border: 2px solid var(--card, white); display: flex; align-items: center; justify-content: center; color: white; font-size: 9px;">✓</div>' : ''}
         </div>
         <div style="display: flex; flex-direction: column; padding-right: 4px;">
-          <span style="font-size: 13px; font-weight: 800; color: var(--foreground, #111827); line-height: 1.1;">${price}<span style="font-size: 10px; font-weight: 600; opacity: 0.7;">/kg</span></span>
+          <span style="font-size: 13px; font-weight: 800; color: var(--foreground, #111827); line-height: 1.1;">${price}${hasActiveBid ? '<span style="font-size: 10px; font-weight: 600; opacity: 0.7;">/kg</span>' : ''}</span>
           <span style="font-size: 10px; color: var(--muted-foreground, #6b7280); line-height: 1.1; margin-top: 1px; font-weight: 600;">${commodity}</span>
         </div>
       </div>
@@ -70,23 +91,26 @@ function generateClusterHTML(count: number): string {
 }
 
 function StatCard({ icon, label, value }: { icon: React.ReactNode, label: string, value: string }) {
+  // The sheet is white in both themes; tokens would flip this tile dark again.
   return (
-    <div className="bg-card border border-border rounded-xl p-3 flex flex-col items-center text-center shadow-sm">
+    <div className="bg-gray-50 border border-gray-100 rounded-xl p-3 flex flex-col items-center text-center">
       <div className="text-primary mb-1">{icon}</div>
-      <div className="text-sm font-bold text-foreground">{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-sm font-bold text-gray-900">{value}</div>
+      <div className="text-xs text-gray-500">{label}</div>
     </div>
   );
 }
 
 function TraderBottomSheet({ trader, onClose }: { trader: Trader, onClose: () => void }) {
+  const router = useNavigationRouter();
+  const profileHref = `/traders/${trader.trader_id || trader.id}`;
   return (
     <div 
       className="fixed inset-x-0 bottom-0 z-[2000] p-4 pb-8 pointer-events-none"
       style={{ animation: 'slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards' }}
     >
       <div 
-        className="max-w-2xl mx-auto bg-card border border-border rounded-2xl shadow-2xl overflow-hidden pointer-events-auto"
+        className="max-w-2xl mx-auto bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden pointer-events-auto"
         style={{ animation: 'fadeIn 0.3s ease-out forwards' }}
       >
         <div className="p-4 sm:p-6">
@@ -97,61 +121,107 @@ function TraderBottomSheet({ trader, onClose }: { trader: Trader, onClose: () =>
                   {trader.store_name?.charAt(0).toUpperCase() || 'T'}
                 </div>
                 {trader.verified && (
-                  <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-green-500 rounded-full border-2 border-card flex items-center justify-center text-white">
+                  <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-green-500 rounded-full border-2 border-white flex items-center justify-center text-white">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                 )}
               </div>
               <div>
-                <h3 className="text-xl font-bold text-foreground">{trader.store_name || 'Spice Trader'}</h3>
-                <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
+                <h3 className="text-xl font-bold text-gray-900">{trader.store_name || 'Spice Trader'}</h3>
+                <div className="flex items-center flex-wrap gap-2 mt-1 text-sm text-gray-600">
                   <MapPin className="w-4 h-4" />
-                  <span>{trader.distance_km ? `${trader.distance_km} km away` : trader.zone || 'Kerala'}</span>
-                  <span className="w-1 h-1 rounded-full bg-muted-foreground/50" />
-                  <span className="flex items-center gap-1 text-green-600 font-semibold">
-                    <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                    Buying Now
+                  <span>
+                    {trader.place_label
+                      ? trader.landmark_note
+                        ? `${trader.place_label} · ${trader.landmark_note}`
+                        : trader.place_label
+                      : trader.distance_km
+                        ? `${trader.distance_km} km away`
+                        : trader.zone || 'Kerala'}
+                  </span>
+                  {trader.approximate && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wide border border-primary/30">
+                      City area
+                    </span>
+                  )}
+                  <span className="w-1 h-1 rounded-full bg-gray-300" />
+                  {trader.bid_active ? (
+                    <span className="flex items-center gap-1 text-green-600 font-semibold">
+                      <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                      Buying Now
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-gray-500 font-semibold">
+                      <span className="w-2 h-2 rounded-full bg-gray-400" />
+                      Not buying now
+                    </span>
+                  )}
+                  {/* Honest rating surface: the platform has no per-trader
+                      rating yet, so the header says so instead of inventing
+                      numbers (fixed "4.8 (124)" lived here before). */}
+                  <span
+                    className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold uppercase tracking-wide border border-gray-200"
+                    title="No ratings yet"
+                  >
+                    New
                   </span>
                 </div>
               </div>
             </div>
             <button
               onClick={onClose}
-              className="p-2 rounded-full hover:bg-muted transition-colors"
+              className="p-2 rounded-full hover:bg-gray-100 transition-colors"
               aria-label="Close"
             >
-              <X className="w-5 h-5 text-muted-foreground" />
+              <X className="w-5 h-5 text-gray-500" />
             </button>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard icon={<Star className="w-4 h-4" />} label="Rating" value="4.8 (124)" />
-            <StatCard icon={<Clock className="w-4 h-4" />} label="Response" value="< 15 min" />
-            <StatCard icon={<ShieldCheck className="w-4 h-4" />} label="Trades" value="250+" />
-            <StatCard icon={<MapPin className="w-4 h-4" />} label="Zone" value={trader.zone || 'Local'} />
+          {/* Real fields only — the invented Rating/Response/Trades tiles were
+              removed; these two come from the live record. */}
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <StatCard icon={<MapPin className="w-4 h-4" />} label="Distance" value={trader.distance_km != null ? (trader.distance_km < 1 ? '< 1 km' : `${Math.round(trader.distance_km)} km`) : '—'} />
+            <StatCard icon={<MapPinned className="w-4 h-4" />} label="Zone" value={trader.zone || 'Local'} />
           </div>
 
-          <div className="mt-5 bg-muted/50 rounded-xl p-4 border border-border/50">
-            <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Active Bid</div>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-lg font-bold text-foreground">{trader.commodity}</div>
-                <div className="text-sm text-muted-foreground">Premium Quality • Verified Source</div>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-black text-primary">₹{Math.round(trader.bid_price_per_kg || 0)}</div>
-                <div className="text-xs font-semibold text-muted-foreground">per kg</div>
-              </div>
+          <div className="mt-5 bg-gray-50 rounded-xl p-4 border border-gray-200">
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
+              {trader.bid_active ? 'Active Bid' : 'Bids'}
             </div>
+            {trader.bid_active ? (
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-lg font-bold text-gray-900">{trader.commodity || 'Spices'}</div>
+                  <div className="text-sm text-gray-600">
+                    {trader.active_until
+                      ? `Live bid · active until ${new Date(trader.active_until).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+                      : 'Live bid'}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-2xl font-black text-primary">₹{Math.round(trader.bid_price_per_kg || 0)}</div>
+                  <div className="text-xs font-semibold text-gray-500">per kg</div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="text-lg font-bold text-gray-900">No active bid right now</div>
+                <div className="text-sm text-gray-600">
+                  This trader has shared a buying location but has no live price posted.
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="mt-5 flex flex-col sm:flex-row gap-3">
-            <button className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold hover:bg-brand-700 transition-colors">
-              <Phone className="w-4 h-4" />
-              Contact Trader
-            </button>
-            <button className="flex-1 flex items-center justify-center gap-2 bg-muted text-foreground px-6 py-3 rounded-xl font-bold hover:bg-muted/80 transition-colors">
-              View Profile
+          {/* One destination, one button: both CTAs pushed the same
+              trader profile route. */}
+          <div className="mt-5">
+            <button
+              onClick={() => router.push(profileHref)}
+              className="w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold hover:bg-brand-700 transition-colors"
+            >
+              {trader.bid_active && <Phone className="w-4 h-4" />}
+              {trader.bid_active ? "Contact Trader" : "View Profile"}
             </button>
           </div>
         </div>
@@ -162,7 +232,7 @@ function TraderBottomSheet({ trader, onClose }: { trader: Trader, onClose: () =>
 
 export default function TraderMapView() {
   const geo = useGeolocation();
-  const mapRef = useRef<HTMLDivElement>(null);
+  const [mapNode, setMapNode] = useState<HTMLDivElement | null>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const markersLayer = useRef<L.LayerGroup | null>(null);
   const lastFetchedCenter = useRef<[number, number]>(DEFAULT_CENTER);
@@ -170,19 +240,78 @@ export default function TraderMapView() {
   // Refs to prevent stale closures in Leaflet event listeners
   const filteredTradersRef = useRef<Trader[]>([]);
   const selectedTraderRef = useRef<Trader | null>(null);
+  // Monotonic request id: the default-centre fetch and the geolocation-centred
+  // one can be in flight together; only the newest may publish results.
+  const fetchSeq = useRef(0);
   
   const [traders, setTraders] = useState<Trader[]>([]);
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
+  // Set once the user closes the "no traders here" hint; it stays hidden over
+  // further empty searches and only returns after a populated view happens.
+  const [emptyHintHidden, setEmptyHintHidden] = useState(false);
   const [selectedTrader, setSelectedTrader] = useState<Trader | null>(null);
   const [showSearchArea, setShowSearchArea] = useState(false);
   const [activeFilter, setActiveFilter] = useState('All');
 
-  const userCenter: [number, number] = useMemo(() => {
-    const lat = parseFloat(geo.lat);
-    const lng = parseFloat(geo.lng);
-    if (isNaN(lat) || isNaN(lng)) return DEFAULT_CENTER;
-    return [lat, lng];
+  // Trader self-service location (typed city + landmark note, server
+  // resolved): the bar above the map shows the saved area and opens the
+  // setter. Loaded once per mount; refetch after save so their own marker
+  // appears immediately.
+  const { user: authUser } = useAuth();
+  const isTrader = authUser?.role === "trader";
+  const [locBarOpen, setLocBarOpen] = useState(false);
+  const [myLocation, setMyLocation] = useState<TraderLocationState | null>(null);
+  const profileFetched = useRef(false);
+
+  useEffect(() => {
+    if (!isTrader || profileFetched.current) return;
+    profileFetched.current = true;
+    api
+      .get<{ location: TraderLocationState | null }>("/traders/profile")
+      .then((d) => setMyLocation(d.location ?? null))
+      .catch(() => setMyLocation(null));
+  }, [isTrader]);
+
+  // ── Search centre (the orange dot) ────────────────────────────────────────
+  // On load it sits where the browser put the user, and it is DRAGGABLE: the
+  // dot is a "search from here" handle, so wherever it is dropped becomes the
+  // centre of the next result set. userMovedRef makes sure later automatic
+  // fixes never yank it back after a deliberate drag.
+  const [userCenter, setUserCenter] = useState<[number, number]>(() => parseCenter(geo.lat, geo.lng));
+  const userCenterRef = useRef<[number, number]>(userCenter);
+  const userMarkerRef = useRef<L.Marker | null>(null);
+  const userMovedRef = useRef(false);
+
+  // Latest centre for the one-time map init (declared below this effect, so it
+  // runs first whenever both fire on the same commit).
+  useEffect(() => { userCenterRef.current = userCenter; }, [userCenter]);
+
+  // Keep the dot glued to the centre whenever it moves without a drag
+  // (Locate me re-fix). No-op after a dragend — marker is already there.
+  useEffect(() => {
+    userMarkerRef.current?.setLatLng(userCenter);
+  }, [userCenter]);
+
+  // First automatic fix from the browser (fires only when the position
+  // actually changes after mount): follow it. Deliberate drags are never
+  // overridden; re-fixing after a drag is Locate me's explicit job.
+  const geoHydratedRef = useRef(false);
+  useEffect(() => {
+    if (!geoHydratedRef.current) {
+      geoHydratedRef.current = true;
+      return;
+    }
+    if (userMovedRef.current) return;
+    const next = parseCenter(geo.lat, geo.lng);
+    if (userCenterRef.current[0] === next[0] && userCenterRef.current[1] === next[1]) return;
+    // Applied on the next tick: the effect body itself must not set state
+    // synchronously (react-hooks/set-state-in-effect).
+    const t = window.setTimeout(() => {
+      setUserCenter(next);
+      mapInstance.current?.setView(next, ZOOM);
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [geo.lat, geo.lng]);
 
   // Filter traders locally for instant UX
@@ -200,6 +329,14 @@ export default function TraderMapView() {
   useEffect(() => { filteredTradersRef.current = filteredTraders; }, [filteredTraders]);
   useEffect(() => { selectedTraderRef.current = selectedTrader; }, [selectedTrader]);
 
+  // The sheet must not freeze a snapshot: a follow-up fetch (geolocation
+  // resolving after the default-centre fetch, drag, Locate me) can change the
+  // same trader's distance/bid while the sheet is open. Use the live row when
+  // it is still in the result set, otherwise keep the last-known one.
+  const sheetTrader = selectedTrader
+    ? traders.find((t) => t.id === selectedTrader.id) ?? selectedTrader
+    : null;
+
   const redrawMarkers = useCallback(() => {
     if (!mapInstance.current || !markersLayer.current) return;
     const map = mapInstance.current;
@@ -211,7 +348,8 @@ export default function TraderMapView() {
     const clusters = new Map<string, { traders: Trader[]; sumLat: number; sumLng: number }>();
 
     currentTraders.forEach(tr => {
-      if (!tr.latitude || !tr.longitude) return;
+      // `== null`, not falsy: latitude 0 is a valid coordinate.
+      if (tr.latitude == null || tr.longitude == null) return;
       const point = map.latLngToContainerPoint([tr.latitude, tr.longitude]);
       const key = `${Math.floor(point.x / gridSize)}-${Math.floor(point.y / gridSize)}`;
       
@@ -253,6 +391,16 @@ export default function TraderMapView() {
         L.marker(latlng, { icon })
           .addTo(markersLayer.current!)
           .on('click', () => setSelectedTrader(tr));
+        if (tr.approximate) {
+          // City-level entry: draw the "this is an area, not a pin" halo.
+          L.circle(latlng, {
+            radius: 4000,
+            color: 'var(--primary, #16a34a)',
+            weight: 1,
+            fillColor: 'var(--primary, #16a34a)',
+            fillOpacity: 0.06,
+          }).addTo(markersLayer.current!);
+        }
       }
     });
   }, []);
@@ -263,13 +411,20 @@ export default function TraderMapView() {
   }, [filteredTraders, selectedTrader, redrawMarkers]);
 
   const fetchTraders = useCallback(async (lat: number, lng: number) => {
+    const seq = ++fetchSeq.current;
     setLoading(true);
     setOffline(false);
     try {
-      const params = new URLSearchParams({ lat: lat.toString(), lng: lng.toString(), radius: "200" });
+      const params = new URLSearchParams({ lat: lat.toString(), lng: lng.toString(), radius: String(NEARBY_TRADER_RADIUS_KM) });
       const data = await api.get<Trader[]>(`/traders/nearby?${params.toString()}`);
+      // A newer centre superseded this request while it was in flight.
+      if (seq !== fetchSeq.current) return;
       setTraders(Array.isArray(data) ? data : []);
+      // A populated view re-arms the empty-area hint: if a later area comes
+      // back empty, the explanation returns instead of a silent blank map.
+      if (Array.isArray(data) && data.length > 0) setEmptyHintHidden(false);
     } catch (err) {
+      if (seq !== fetchSeq.current) return;
       if (isOfflineError(err)) {
         setOffline(true);
         setTraders([]);
@@ -277,21 +432,30 @@ export default function TraderMapView() {
         console.error("Failed to fetch traders", err);
       }
     } finally {
-      setLoading(false);
+      if (seq === fetchSeq.current) setLoading(false);
     }
   }, []);
 
-  // Fetch traders independently — decoupled from map init so loading can clear
+  // Fetch traders independently — decoupled from map init so loading can
+  // clear. The request starts on the next tick: the effect body must not flip
+  // loading state synchronously (react-hooks/set-state-in-effect), and this
+  // also collapses rapid centre changes into one request each.
   useEffect(() => {
-    fetchTraders(userCenter[0], userCenter[1]);
+    const t = window.setTimeout(() => {
+      fetchTraders(userCenter[0], userCenter[1]);
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [userCenter, fetchTraders]);
 
-  // Initialize map
+  // Initialize map — once per live container. Centre changes (drag, re-locate,
+  // geolocation fix) are applied to the existing map and marker, never by
+  // recreating the map; teardown only happens when the container itself
+  // unmounts (the loading skeleton removes it).
   useEffect(() => {
-    if (!mapRef.current || mapInstance.current) return;
+    if (!mapNode || mapInstance.current) return;
 
-    const map = L.map(mapRef.current, {
-      center: userCenter,
+    const map = L.map(mapNode, {
+      center: userCenterRef.current,
       zoom: ZOOM,
       zoomControl: false,
       attributionControl: false,
@@ -304,7 +468,14 @@ export default function TraderMapView() {
     L.control.zoom({ position: "bottomright" }).addTo(map);
     markersLayer.current = L.layerGroup().addTo(map);
     mapInstance.current = map;
-    lastFetchedCenter.current = userCenter;
+    lastFetchedCenter.current = userCenterRef.current;
+
+    // Draw whatever the nearby fetch already returned. The fetch and the map
+    // initialization race: with a fast location fix (or Playwright/geolocation)
+    // the results can land BEFORE this layer exists, and the redraw effect only
+    // fires on data/selection changes — not on map creation. Without this call
+    // the count says "1 trader nearby" while the map stays blank.
+    redrawMarkers();
 
     map.on('moveend', () => {
       const center = map.getCenter();
@@ -320,22 +491,43 @@ export default function TraderMapView() {
       redrawMarkers();
     });
 
-    // User marker
+    // ── The orange dot: a draggable "search from here" handle ──────────────
+    // Wider 34px hit target so it is easy to grab on touch screens.
     const userIcon = L.divIcon({
       className: '',
-      html: `<div style="width:24px;height:24px;border-radius:50%;background:var(--turmeric, #eab308);border:4px solid #fff;box-shadow:0 0 0 2px var(--turmeric, #eab308), 0 4px 12px rgba(0,0,0,.3);animation: spicikles-pulse 2s infinite;"></div>`,
-      iconSize: [24, 24],
-      iconAnchor: [12, 12],
+      html: `<div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:grab;"><div style="width:22px;height:22px;border-radius:50%;background:var(--turmeric, #eab308);border:4px solid #fff;box-shadow:0 0 0 2px var(--turmeric, #eab308), 0 4px 12px rgba(0,0,0,.3);animation: spicikles-pulse 2s infinite;"></div></div>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
     });
-    L.marker(userCenter, { icon: userIcon })
+    const userDot = L.marker(userCenterRef.current, { icon: userIcon, draggable: true })
       .addTo(map)
-      .bindPopup("<strong>Your Location</strong>");
+      .bindTooltip("Drag to search another area", {
+        direction: "top",
+        offset: [0, -22],
+        opacity: 0.9,
+      });
+    userMarkerRef.current = userDot;
+
+    userDot.on('dragstart', () => {
+      userMovedRef.current = true;
+    });
+    userDot.on('dragend', () => {
+      const p = userDot.getLatLng();
+      setShowSearchArea(false);
+      setSelectedTrader(null);
+      lastFetchedCenter.current = [p.lat, p.lng];
+      map.panTo([p.lat, p.lng], { animate: true });
+      // Marker-sync and refetch effects take over from here: results for the
+      // dropped region load automatically, no button press needed.
+      setUserCenter([p.lat, p.lng]);
+    });
 
     return () => {
       map.remove();
       mapInstance.current = null;
+      userMarkerRef.current = null;
     };
-  }, [userCenter, fetchTraders, redrawMarkers, loading]);
+  }, [mapNode, redrawMarkers]);
 
   const handleSearchArea = () => {
     if (!mapInstance.current) return;
@@ -345,11 +537,21 @@ export default function TraderMapView() {
     setShowSearchArea(false);
   };
 
-  const handleLocateMe = () => {
+  const handleLocateMe = async () => {
     if (!mapInstance.current) return;
-    mapInstance.current.flyTo(userCenter, ZOOM, { duration: 1.5 });
-    lastFetchedCenter.current = userCenter;
-    fetchTraders(userCenter[0], userCenter[1]);
+    // Ask the device again — a session-cached fix can be stale or wrong (the
+    // reason a dot can sit in the wrong state). No fix: fall back to wherever
+    // the dot currently is.
+    const fresh = await geo.refresh();
+    if (fresh) {
+      const next = parseCenter(fresh.lat, fresh.lng);
+      userMovedRef.current = false;
+      lastFetchedCenter.current = next;
+      setUserCenter(next); // marker-sync + refetch effects take over
+      mapInstance.current.flyTo(next, ZOOM, { duration: 1.2 });
+    } else {
+      mapInstance.current.flyTo(userCenter, ZOOM, { duration: 1.2 });
+    }
     setShowSearchArea(false);
   };
 
@@ -412,13 +614,62 @@ export default function TraderMapView() {
           border-radius: 12px;
           box-shadow: 0 10px 25px rgba(0,0,0,0.1);
         }
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        /* .scrollbar-hide comes from the global utility (globals.css) — the local
+           copy here used to shadow it. */
       `}</style>
+
+      {isTrader && (
+        <div className="mb-4">
+          <div className="bg-card rounded-2xl border border-border px-4 py-3 shadow-lg flex flex-wrap items-center gap-3">
+            <MapPinned className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-foreground">
+                {myLocation?.has_location
+                  ? `Your store shows as: ${myLocation.city ?? "saved area"}${myLocation.state ? `, ${myLocation.state}` : ""}`
+                  : "Your store has no map location yet"}
+              </p>
+              {myLocation?.has_location && myLocation.landmark_note && (
+                <p className="text-xs text-muted-foreground truncate">{myLocation.landmark_note}</p>
+              )}
+            </div>
+            <button
+              onClick={() => setLocBarOpen((v) => !v)}
+              aria-expanded={locBarOpen}
+              className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-brand-700 transition-colors flex items-center gap-2"
+            >
+              <MapPinned className="w-4 h-4" aria-hidden="true" />
+              {myLocation?.has_location ? "Update location" : "Set location by city"}
+            </button>
+          </div>
+          {locBarOpen && (
+            <div className="mt-3">
+              <CityLocationInput
+                location={myLocation}
+                onSaved={(loc) => {
+                  setMyLocation(loc);
+                  setLocBarOpen(false);
+                  if (mapInstance.current) {
+                    const c = mapInstance.current.getCenter();
+                    fetchTraders(c.lat, c.lng);
+                  }
+                }}
+                onRemoved={() => {
+                  setMyLocation(EMPTY_LOCATION);
+                  setLocBarOpen(false);
+                  if (mapInstance.current) {
+                    const c = mapInstance.current.getCenter();
+                    fetchTraders(c.lat, c.lng);
+                  }
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="bg-card rounded-2xl overflow-hidden border border-border shadow-lg">
         <div className="h-[70vh] md:h-[80vh] relative">
-          <div ref={mapRef} className="h-full w-full" />
+          <div ref={setMapNode} className="h-full w-full" />
 
           {/* Map Controls Overlay */}
           <div className="absolute top-4 left-4 right-4 z-[1000] flex flex-col gap-3 pointer-events-none">
@@ -474,15 +725,33 @@ export default function TraderMapView() {
             <div className="absolute bottom-4 left-4 z-[1000] pointer-events-none">
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card/90 backdrop-blur-sm border border-border text-xs font-bold text-foreground shadow-lg">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                <Users className="w-3 h-3" /> {filteredTraders.length} traders nearby
+                <Users className="w-3 h-3" /> {filteredTraders.length} {filteredTraders.length === 1 ? 'trader' : 'traders'} nearby
               </span>
+            </div>
+          )}
+
+          {traders.length === 0 && !loading && !offline && !emptyHintHidden && (
+            <div className="absolute inset-0 z-[1000] flex items-center justify-center pointer-events-none pb-14">
+              <div className="relative px-7 py-4 bg-white/95 backdrop-blur-sm border border-gray-200 rounded-2xl shadow-lg text-center max-w-xs">
+                <button
+                  onClick={() => setEmptyHintHidden(true)}
+                  className="absolute top-1 right-1 p-1.5 rounded-full hover:bg-gray-100 transition-colors pointer-events-auto"
+                  aria-label="Dismiss this message"
+                >
+                  <X className="w-3.5 h-3.5 text-gray-500" />
+                </button>
+                <p className="text-sm font-bold text-gray-900">No verified traders within {NEARBY_TRADER_RADIUS_KM} km</p>
+                <p className="text-xs text-gray-600 mt-1">
+                  Drag the orange dot to another spot — results for that region load automatically.
+                </p>
+              </div>
             </div>
           )}
         </div>
       </div>
 
-      {selectedTrader && createPortal(
-        <TraderBottomSheet trader={selectedTrader} onClose={() => setSelectedTrader(null)} />,
+      {sheetTrader && createPortal(
+        <TraderBottomSheet trader={sheetTrader} onClose={() => setSelectedTrader(null)} />,
         document.body
       )}
     </>

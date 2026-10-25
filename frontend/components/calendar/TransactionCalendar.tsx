@@ -28,15 +28,10 @@ export default function TransactionCalendar() {
 
   return (
     <div className="grid lg:grid-cols-3 gap-5">
-      <div className="lg:col-span-2">
+      <div>
         <Card className="p-6">
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-foreground">Select Date</h3>
-              <Badge variant="outline" className="text-xs">
-                {transactions.length} transactions
-              </Badge>
-            </div>
+            <h3 className="text-lg font-bold text-foreground">Select Date</h3>
             <input
               type="date"
               value={date}
@@ -59,11 +54,11 @@ export default function TransactionCalendar() {
           </div>
         </Card>
       </div>
-      <Card className="p-6">
-        <div className="flex items-center justify-between mb-4">
+      <Card className="p-6 lg:col-span-2">
+        <div className="flex items-center justify-between mb-4 gap-2">
           <h3 className="text-lg font-bold text-foreground">Breakdown</h3>
-          <Badge variant="default">
-            {transactions.length} items
+          <Badge variant="default" className="text-xs shrink-0">
+            {transactions.length} {transactions.length === 1 ? "transaction" : "transactions"}
           </Badge>
         </div>
         {transactions.length > 0 ? (

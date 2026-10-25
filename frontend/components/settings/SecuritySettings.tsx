@@ -184,7 +184,7 @@ export default function SecuritySettings() {
   return (
     <div className="space-y-6">
       {/* 2FA Section */}
-      <div className="border border-border rounded-lg p-4 bg-card space-y-4">
+      <div className="border border-border rounded-xl p-4 bg-card space-y-4">
         <div className="flex items-center justify-between">
           <div className="space-y-1">
             <Label className="text-sm font-semibold">Two-Factor Authentication</Label>
@@ -213,7 +213,7 @@ export default function SecuritySettings() {
       </div>
 
       {/* Sessions Section */}
-      <div className="border border-border rounded-lg p-4 bg-card space-y-4">
+      <div className="border border-border rounded-xl p-4 bg-card space-y-4">
         <div className="flex items-center justify-between">
           <div className="space-y-1">
             <Label className="text-sm font-semibold">Active Sessions</Label>
@@ -226,12 +226,12 @@ export default function SecuritySettings() {
 
         <div className="space-y-2">
           {sessions.map((s) => (
-            <div key={s.id} className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/20">
-              <div className="flex items-center gap-3">
+            <div key={s.id} className="flex items-center justify-between gap-2 p-3 rounded-xl border border-border bg-muted/20">
+              <div className="flex items-center gap-3 min-w-0">
                 {sessionIcon(s.device_info)}
-                <div>
-                  <p className="text-sm font-medium">{s.device_info}</p>
-                  <p className="text-xs text-muted-foreground">{s.ip_address} · {new Date(s.last_active).toLocaleDateString()}</p>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{s.device_info}</p>
+                  <p className="text-xs text-muted-foreground truncate">{s.ip_address} · {new Date(s.last_active).toLocaleDateString()}</p>
                 </div>
               </div>
               {s.is_current ? (

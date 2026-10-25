@@ -5,7 +5,6 @@ import { cn } from "@/components/ui/utils";
 import { fetchMessages, sendMessage } from "@/lib/chat";
 import type { MessageData } from "@/lib/chat";
 import { onSocketEvent, emitTypingStart, emitTypingStop, emitMarkRead } from "@/lib/socket";
-import { Card, CardContent } from "@/components/ui/card";
 
 function timeAgo(dateString: string): string {
   const now = new Date();
@@ -21,15 +20,13 @@ function timeAgo(dateString: string): string {
 function TypingIndicator() {
   return (
     <div className="flex justify-start">
-      <Card className="bg-muted/40 border border-border rounded-2xl rounded-bl-md px-4 py-3">
-        <CardContent className="p-0">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "0ms" }} />
-            <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "150ms" }} />
-            <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "300ms" }} />
-          </div>
-        </CardContent>
-      </Card>
+      <div className="bg-muted/40 border border-border rounded-2xl rounded-bl-md px-4 py-3">
+        <div className="flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "0ms" }} />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "150ms" }} />
+          <span className="w-2 h-2 rounded-full bg-muted-foreground/50 animate-bounce" style={{ animationDelay: "300ms" }} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -273,7 +270,7 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
           return (
             <div
               key={msg.id}
-              className={cn("flex", isMine ? "justify-end" : "justify-start")}
+              className={cn("flex min-w-0", isMine ? "justify-end" : "justify-start")}
             >
               <div
                 className={cn(
@@ -284,13 +281,15 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
                   status === "sending" && "opacity-60"
                 )}
               >
-                <p>{msg.content}</p>
+                <p className="break-words">{msg.content}</p>
+                {/* Long unbroken strings (URLs, codes) still overflow the 75%
+                    bubble — give the row a hard break-all safeguard. */}
                 <div className={cn(
                   "flex items-center gap-1 mt-1",
                   isMine ? "justify-end" : "justify-start"
                 )}>
                   <p className={cn(
-                    "text-[10px] opacity-70",
+                    "text-[10px] opacity-70 break-all",
                     isMine ? "text-white/70" : "text-muted-foreground"
                   )}>
                     {timeAgo(msg.created_at)}

@@ -23,7 +23,9 @@ import {
   AdminPageHeader,
   ErrorState,
   KeyValue,
+  Note,
   Panel,
+  StatTile,
   StatusPill,
   formatNumber,
   formatRelative,
@@ -63,96 +65,75 @@ export default function AdminHealthPage() {
       />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <Database className="h-3.5 w-3.5" aria-hidden />
-            Database
-          </div>
-          {health.loading ? (
-            <Skeleton className="mt-3 h-6 w-24" />
-          ) : (
-            <>
-              <div className="mt-2 flex items-center gap-2">
-                <span className="font-display text-lg font-semibold">{record?.database}</span>
-                {record?.database_healthy ? (
-                  <CheckCircle2 className="h-4 w-4 text-[var(--cardamom)]" aria-hidden />
-                ) : (
-                  <XCircle className="h-4 w-4 text-destructive" aria-hidden />
-                )}
-              </div>
-              {record?.database_error && (
-                <p className="mt-1 break-words text-xs text-destructive">{record.database_error}</p>
+        <StatTile
+          label="Database"
+          icon={<Database className="h-3.5 w-3.5" />}
+          loading={health.loading}
+          value={
+            <span className="inline-flex items-center gap-2">
+              {record?.database}
+              {record?.database_healthy ? (
+                <CheckCircle2 className="h-4 w-4 text-[var(--cardamom)]" aria-hidden />
+              ) : (
+                <XCircle className="h-4 w-4 text-destructive" aria-hidden />
               )}
-            </>
+            </span>
+          }
+        >
+          {record?.database_error && (
+            <p className="break-words text-xs text-destructive">{record.database_error}</p>
           )}
-        </div>
+        </StatTile>
 
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <Server className="h-3.5 w-3.5" aria-hidden />
-            API
-          </div>
-          {health.loading ? (
-            <Skeleton className="mt-3 h-6 w-24" />
-          ) : (
-            <div className="mt-2 flex items-center gap-2">
-              <span className="font-display text-lg font-semibold">{record?.api}</span>
+        <StatTile
+          label="API"
+          icon={<Server className="h-3.5 w-3.5" />}
+          loading={health.loading}
+          value={
+            <span className="inline-flex items-center gap-2">
+              {record?.api}
               {record?.api_healthy && (
                 <CheckCircle2 className="h-4 w-4 text-[var(--cardamom)]" aria-hidden />
               )}
-            </div>
-          )}
-        </div>
+            </span>
+          }
+        />
 
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Last market rate
+        <StatTile
+          label="Last market rate"
+          loading={health.loading}
+          value={record?.last_scrape ? formatRelative(record.last_scrape) : "Never"}
+        >
+          <div className="flex items-center gap-2">
+            {record?.last_scrape && <StatusPill status={record.scrape_stale ? "stale" : "fresh"} />}
+            {record?.hours_since_scrape != null && (
+              <span className="text-xs text-muted-foreground">
+                {record.hours_since_scrape}h ago
+              </span>
+            )}
           </div>
-          {health.loading ? (
-            <Skeleton className="mt-3 h-6 w-28" />
-          ) : (
-            <>
-              <div className="mt-2 font-display text-lg font-semibold">
-                {record?.last_scrape ? formatRelative(record.last_scrape) : "Never"}
-              </div>
-              <div className="mt-1 flex items-center gap-2">
-                {record?.last_scrape && (
-                  <StatusPill status={record.scrape_stale ? "stale" : "fresh"} />
-                )}
-                {record?.hours_since_scrape != null && (
-                  <span className="text-xs text-muted-foreground">
-                    {record.hours_since_scrape}h ago
-                  </span>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        </StatTile>
 
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Commodities tracked
-          </div>
-          {health.loading ? (
-            <Skeleton className="mt-3 h-6 w-16" />
-          ) : (
-            <div className="mt-2 font-display text-lg font-semibold">
-              {formatNumber(record?.rates_tracked)}
-            </div>
-          )}
-        </div>
+        <StatTile
+          label="Commodities tracked"
+          loading={health.loading}
+          value={formatNumber(record?.rates_tracked)}
+        />
       </section>
 
       {record && record.scrape_stale && (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
+        <Note
+          tone="attention"
+          className="border-destructive/40"
+          icon={<AlertTriangle className="h-4 w-4 text-destructive" />}
+        >
           <div>
             <p className="font-medium">Market rates are stale.</p>
             <p className="mt-0.5 text-muted-foreground">
               Price features are showing the last known values. Check the scrapers below.
             </p>
           </div>
-        </div>
+        </Note>
       )}
 
       <Panel

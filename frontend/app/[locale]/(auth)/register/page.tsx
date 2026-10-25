@@ -100,7 +100,7 @@ export default function RegisterPage() {
         <div className="surface rounded-2xl p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2" style={{ animationDelay: "50ms" }}>
+              <div className="bg-destructive/10 border border-destructive/30 text-destructive px-4 py-3 rounded-lg text-sm flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <div className="flex-1">
                   <p>{error}</p>
@@ -113,7 +113,7 @@ export default function RegisterPage() {
               </div>
             )}
 
-            <div className="" style={{ animationDelay: "100ms" }}>
+            <div>
               <label htmlFor="register-name" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Full Name</label>
               <div className="relative">
                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -130,7 +130,7 @@ export default function RegisterPage() {
                 />
               </div>
             </div>
-            <div className="" style={{ animationDelay: "150ms" }}>
+            <div>
               <label htmlFor="register-email" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -147,7 +147,7 @@ export default function RegisterPage() {
                 />
               </div>
             </div>
-            <div className="" style={{ animationDelay: "200ms" }}>
+            <div>
               <label htmlFor="register-password" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -168,7 +168,7 @@ export default function RegisterPage() {
                 <p className="text-xs text-red-500 mt-1">Must be at least 8 characters</p>
               )}
             </div>
-            <div className="" style={{ animationDelay: "225ms" }}>
+            <div>
               <label htmlFor="register-confirm-password" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Confirm Password</label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -190,7 +190,7 @@ export default function RegisterPage() {
               )}
             </div>
 
-            <div className="space-y-1.5" style={{ animationDelay: "250ms" }}>
+            <div className="space-y-1.5">
               <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider">I am a...</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -220,7 +220,7 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <div className="" style={{ animationDelay: "300ms" }}>
+            <div>
               <Button
                 type="submit"
                 loading={loading}
@@ -233,7 +233,7 @@ export default function RegisterPage() {
             </div>
           </form>
 
-          <p className="text-center text-muted-foreground text-sm mt-6" style={{ animationDelay: "350ms" }}>
+          <p className="text-center text-muted-foreground text-sm mt-6">
             Already have an account?{" "}
             <Link href={`/${locale}/login`} className="text-primary hover:text-primary/80 font-medium">
               Sign in

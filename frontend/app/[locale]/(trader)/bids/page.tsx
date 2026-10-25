@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/emptystate";
 import { CreateBidModal } from "@/components/dashboard/CreateBidModal";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { checkBidConversation } from "@/lib/chat";
 import { safeDateFormat } from "@/lib/utils";
 import { Plus, Eye, Edit2, Power, Trash2, Users as UsersIcon, MessageCircle, MessageSquare } from "lucide-react";
@@ -163,15 +164,15 @@ export default function TraderBidsPage() {
       {bids.length > 0 ? (
         <Card className="overflow-hidden border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse min-w-[620px]">
               <thead>
                 <tr className="bg-muted/30 border-b border-border text-muted-foreground text-xs uppercase tracking-wider">
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Commodity</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Bid Price</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Status</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Expressions</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Valid Until</th>
-                  <th className="px-6 py-4 font-semibold text-right whitespace-nowrap">Actions</th>
+                  <th className="px-3 sm:px-6 py-3 sm:py-4 font-semibold whitespace-nowrap">Commodity</th>
+                  <th className="px-3 sm:px-6 py-3 sm:py-4 font-semibold whitespace-nowrap">Bid Price</th>
+                  <th className="px-3 sm:px-6 py-3 sm:py-4 font-semibold whitespace-nowrap">Status</th>
+                  <th className="px-3 sm:px-6 py-3 sm:py-4 font-semibold whitespace-nowrap">Expressions</th>
+                  <th className="hidden sm:table-cell px-3 sm:px-6 py-3 sm:py-4 font-semibold whitespace-nowrap">Valid Until</th>
+                  <th className="px-3 sm:px-6 py-3 sm:py-4 font-semibold text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -180,19 +181,19 @@ export default function TraderBidsPage() {
                   const expressions = expressionsByBid[bid.id] || [];
                   return (
                     <tr key={bid.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-6 py-4">
+                      <td className="px-3 sm:px-6 py-3 sm:py-4">
                         <div className="font-semibold text-foreground truncate max-w-[140px]">{bid.commodity ? bid.commodity.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : "Spice"}</div>
                       </td>
-                      <td className="px-6 py-4 font-bold text-foreground whitespace-nowrap">₹{bid.bid_price_per_kg}/kg</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                          isActive ? 'bg-primary/10 text-primary' : 'bg-muted/50 text-muted-foreground'
-                        }`}>
-                          {isActive && <span className="w-1.5 h-1.5 rounded-full bg-primary mr-1.5" />}
+                      <td className="px-3 sm:px-6 py-3 sm:py-4 font-bold text-foreground whitespace-nowrap">₹{bid.bid_price_per_kg}/kg</td>
+                      <td className="px-3 sm:px-6 py-3 sm:py-4 whitespace-nowrap">
+                        <StatusPill
+                          dot={!!isActive}
+                          className={isActive ? 'bg-primary/10 text-primary' : 'bg-muted/50 text-muted-foreground'}
+                        >
                           {isActive ? "Active" : "Expired"}
-                        </span>
+                        </StatusPill>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 sm:px-6 py-3 sm:py-4">
                         <div className="inline-flex items-center justify-center bg-primary/10 text-primary font-bold px-3 py-1 rounded-lg text-sm whitespace-nowrap">
                           {expressions.length || bid.expression_count || 0} <UsersIcon className="w-3 h-3 ml-1.5 text-primary" />
                         </div>
@@ -204,7 +205,7 @@ export default function TraderBidsPage() {
                                 onClick={() => router.push(`/${locale}/messages/inbox/${e.id}`)}
                                 className="w-full flex items-center justify-between gap-2 text-left px-2.5 py-1.5 rounded-lg bg-muted/30 hover:bg-primary/10 border border-border hover:border-primary/40 transition-all"
                               >
-                                <span className="text-xs font-medium text-foreground truncate max-w-[100px]">
+                                <span className="text-xs font-medium text-foreground truncate">
                                   {e.farmer_name || "Farmer"}
                                 </span>
                                 <span className="flex items-center gap-1 text-[10px] text-primary font-bold shrink-0">
@@ -215,10 +216,10 @@ export default function TraderBidsPage() {
                           </div>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground whitespace-nowrap">
+                      <td className="hidden sm:table-cell px-3 sm:px-6 py-3 sm:py-4 text-sm text-muted-foreground whitespace-nowrap">
                         {safeDateFormat(bid.active_until, 'en-IN')}
                       </td>
-                      <td className="px-6 py-4 text-right whitespace-nowrap">
+                      <td className="px-3 sm:px-6 py-3 sm:py-4 text-right whitespace-nowrap">
                         <div className="flex justify-end gap-1">
                           <button
                             onClick={() => setViewingBid(bid)}
@@ -283,7 +284,7 @@ export default function TraderBidsPage() {
 
       {viewingBid && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setViewingBid(null)}>
-          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-foreground">Bid Details</h2>
               <button onClick={() => setViewingBid(null)} className="text-muted-foreground hover:text-foreground text-xl leading-none">&times;</button>
@@ -302,7 +303,7 @@ export default function TraderBidsPage() {
 
       {editingBid && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setEditingBid(null)}>
-          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-foreground">Edit Bid</h2>
               <button onClick={() => setEditingBid(null)} className="text-muted-foreground hover:text-foreground text-xl leading-none">&times;</button>
@@ -348,7 +349,7 @@ export default function TraderBidsPage() {
 
       {deletingBid && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDeletingBid(null)}>
-          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-foreground">Delete Bid?</h2>
               <button onClick={() => setDeletingBid(null)} className="text-muted-foreground hover:text-foreground text-xl leading-none">&times;</button>

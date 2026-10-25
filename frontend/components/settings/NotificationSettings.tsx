@@ -7,7 +7,6 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 interface Prefs {
   push_enabled: boolean
@@ -82,11 +81,9 @@ export default function NotificationSettings() {
       </div>
 
       {Object.entries(groups).map(([group, items]) => (
-        <Card key={group} className="border-border">
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold text-foreground">{group}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 pt-0">
+        <div key={group} className="border-t border-border pt-4">
+          <h3 className="text-sm font-semibold text-foreground mb-3">{group}</h3>
+          <div className="space-y-3">
             {items.map((item) => (
               <div key={item.key} className="flex items-center justify-between">
                 <Label className="text-sm font-normal">{item.label}</Label>
@@ -96,8 +93,8 @@ export default function NotificationSettings() {
                 />
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ))}
     </div>
   )

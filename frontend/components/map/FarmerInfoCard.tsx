@@ -1,9 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { sanitize } from "@/lib/sanitize";
 import { X, MapPin, Star, Phone, Navigation } from "lucide-react";
 
@@ -23,42 +21,34 @@ interface FarmerInfoCardProps {
     coordinates?: { longitude: number; latitude: number };
   };
   onClose: () => void;
-  onViewProfile: () => void;
 }
 
-export function FarmerInfoCard({ farmer, onClose, onViewProfile }: FarmerInfoCardProps) {
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    setIsMobile(window.innerWidth < 768);
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  if (isMobile) {
-    return (
-      <div className="absolute bottom-0 left-0 right-0 z-[1000] animate-in slide-in-from-bottom duration-300">
-        <Card className="rounded-t-2xl rounded-b-none border-border bg-card shadow-2xl max-h-[70vh] overflow-y-auto">
-          <div className="p-4">
+export function FarmerInfoCard({ farmer, onClose }: Omit<FarmerInfoCardProps, "onViewProfile">) {
+  return (
+    <>
+      {/* Mobile: bottom sheet. Desktop: anchored panel. Pure CSS split (no JS
+          breakpoint), so the first paint always matches the viewport; the
+          global .animate-in provides the entrance (slide-in-* utilities are
+          not generated in this build). */}
+      <div className="md:hidden absolute bottom-0 left-0 right-0 z-[1000] animate-in duration-300">
+        <Card className="rounded-t-2xl rounded-b-none border-border bg-card shadow-2xl max-h-[70vh] overflow-y-auto overflow-x-hidden">
+          <div className="p-4 relative z-10">
             <div className="w-12 h-1.5 bg-muted rounded-full mx-auto mb-4" />
-            <CardContent farmer={farmer} onClose={onClose} onViewProfile={onViewProfile} />
+            <CardContent farmer={farmer} onClose={onClose} />
           </div>
         </Card>
       </div>
-    );
-  }
 
-  return (
-    <div className="absolute top-4 right-4 z-[1000] w-80 animate-in slide-in-from-right duration-300">
-      <Card className="border-border bg-card shadow-2xl overflow-hidden">
-        <CardContent farmer={farmer} onClose={onClose} onViewProfile={onViewProfile} />
-      </Card>
-    </div>
+      <div className="hidden md:block absolute top-4 right-4 z-[1000] w-80 animate-in duration-300">
+        <Card className="border-border bg-card shadow-2xl overflow-hidden">
+          <CardContent farmer={farmer} onClose={onClose} />
+        </Card>
+      </div>
+    </>
   );
 }
 
-function CardContent({ farmer, onClose, onViewProfile }: FarmerInfoCardProps) {
+function CardContent({ farmer, onClose }: Omit<FarmerInfoCardProps, "onViewProfile">) {
   return (
     <>
       <div className="relative h-24 bg-gradient-to-br from-primary/80 to-primary rounded-t-xl overflow-hidden">
@@ -134,10 +124,7 @@ function CardContent({ farmer, onClose, onViewProfile }: FarmerInfoCardProps) {
           </div>
         )}
 
-        <div className="mt-4 space-y-2">
-          <Button onClick={onViewProfile} className="w-full" size="sm">
-            View Full Profile
-          </Button>
+        <div className="mt-4">
           <div className="grid grid-cols-2 gap-2">
             <a
               href={`tel:${farmer.coordinates?.latitude ? "+910000000000" : ""}`}

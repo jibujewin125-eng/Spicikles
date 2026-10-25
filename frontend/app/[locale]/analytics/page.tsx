@@ -5,6 +5,7 @@ import { Sparkline } from "@/components/ui/sparkline";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/emptystate";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { TrendingUp, TrendingDown, BarChart3, DollarSign, Package, ShoppingCart, AlertCircle } from "lucide-react";
 import { analyticsApi, monthOverMonthChange, AnalyticsOverview, SalesSummary } from "@/lib/analytics";
 
@@ -106,13 +107,13 @@ export default function AnalyticsPage() {
                 <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
                 <CardHeader>
                   <span className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Total Earnings</span>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <DollarSign className="w-5 h-5 text-muted-foreground" />
-                      <span className="text-3xl font-black text-foreground">{overview.total_revenue_formatted}</span>
+                  <div className="flex items-center justify-between min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <DollarSign className="w-5 h-5 text-muted-foreground shrink-0" />
+                      <span className="text-2xl sm:text-3xl font-black text-foreground tabular-nums">{overview.total_revenue_formatted}</span>
                     </div>
                     {change !== null && (
-                      <span className={`font-bold text-sm inline-flex items-center gap-1 ${change >= 0 ? "text-brand-text" : "text-destructive"}`}>
+                      <span className={`font-bold text-sm inline-flex items-center gap-1 shrink-0 ${change >= 0 ? "text-brand-text" : "text-destructive"}`}>
                         {change >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                         {change >= 0 ? "+" : ""}{change.toFixed(1)}%
                       </span>
@@ -134,16 +135,16 @@ export default function AnalyticsPage() {
               </Card>
 
               {overview.stats.length > 0 && (
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {overview.stats.map((stat, i) => (
-                    <Card key={i} className="p-6 bg-card border-border">
+                    <Card key={i} className="p-5 bg-card border-border">
                       <div className="flex items-center justify-between mb-3">
-                        <div className="text-xs text-muted-foreground font-bold">{stat.label}</div>
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${stat.up ? "bg-success/10 text-brand-text" : "bg-destructive/10 text-destructive"}`}>
+                        <div className="text-xs text-muted-foreground font-bold min-w-0">{stat.label}</div>
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${stat.up ? "bg-success/10 text-brand-text" : "bg-destructive/10 text-destructive"}`}>
                           {i === 0 ? <DollarSign className="w-4 h-4" /> : i === 1 ? <ShoppingCart className="w-4 h-4" /> : i === 2 ? <BarChart3 className="w-4 h-4" /> : <Package className="w-4 h-4" />}
                         </div>
                       </div>
-                      <div className="text-xl font-black text-foreground mb-1">{stat.value}</div>
+                      <div className="text-xl sm:text-2xl font-bold tabular-nums text-foreground mb-1">{stat.value}</div>
                       <div className="text-xs font-bold text-muted-foreground">{stat.change}</div>
                     </Card>
                   ))}
@@ -175,8 +176,8 @@ export default function AnalyticsPage() {
                   </CardHeader>
                   <CardContent>
                     {overview.commodity_breakdown.length > 0 ? (
-                      <div className="flex items-center gap-6">
-                        <div className="relative w-28 h-28 flex-shrink-0">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="relative w-28 h-28 shrink-0">
                           <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
                             {overview.commodity_breakdown.map((item, i) => {
                               const prev = overview.commodity_breakdown.slice(0, i).reduce((s, c) => s + c.share, 0);
@@ -186,16 +187,16 @@ export default function AnalyticsPage() {
                             })}
                           </svg>
                         </div>
-                        <div className="flex-1 space-y-2">
+                        <div className="flex-1 min-w-0 space-y-2">
                           {overview.commodity_breakdown.map((item, i) => (
-                            <div key={i} className="flex items-center justify-between text-sm">
-                              <div className="flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
-                                <span className="font-bold text-foreground">{item.name}</span>
+                            <div key={i} className="flex items-center justify-between gap-2 text-sm">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                <span className="font-bold text-foreground truncate">{item.name}</span>
                               </div>
-                              <div className="flex items-center gap-3">
-                                <span className="text-muted-foreground">{item.revenue}</span>
-                                <span className="text-xs text-muted-foreground w-8 text-right font-bold">{item.share}%</span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-muted-foreground tabular-nums">{item.revenue}</span>
+                                <span className="text-xs text-muted-foreground w-8 text-right font-bold tabular-nums">{item.share}%</span>
                               </div>
                             </div>
                           ))}
@@ -217,7 +218,7 @@ export default function AnalyticsPage() {
                         {overview.monthly_revenue.map((m, i) => (
                           <div key={i} className="flex-1 flex flex-col items-center gap-1">
                             <div className="w-full bg-primary hover:opacity-80 rounded-t transition-all cursor-pointer relative group" style={{ height: `${(m.value / maxRevenue) * 100}%` }}>
-                              <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card border border-border text-foreground text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-lg font-bold">
+                              <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card border border-border text-foreground text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-normal min-w-10 max-w-28 text-center shadow-lg font-bold">
                                 ₹{(m.value / 1000).toFixed(0)}k
                               </div>
                             </div>
@@ -296,12 +297,12 @@ export default function AnalyticsPage() {
             <div className="grid sm:grid-cols-2 gap-4">
               {overview.market_trends.map((item, i) => (
                 <Card key={i} className="p-4 bg-card border-border">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold text-foreground">{item.commodity}</span>
+                  <div className="flex items-center justify-between mb-2 min-w-0">
+                    <span className="text-sm font-bold text-foreground truncate min-w-0">{item.commodity}</span>
                     {item.change && item.change !== "+0%" && item.change !== "—" && (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${item.up ? "bg-success/10 text-brand-text" : "bg-destructive/10 text-destructive"}`}>
+                      <StatusPill className={`shrink-0 ${item.up ? "bg-success/10 text-brand-text" : "bg-destructive/10 text-destructive"}`}>
                         {item.change}
-                      </span>
+                      </StatusPill>
                     )}
                   </div>
                   <div className="text-2xl font-black text-foreground">{item.price}<span className="text-xs text-muted-foreground font-normal">/kg</span></div>

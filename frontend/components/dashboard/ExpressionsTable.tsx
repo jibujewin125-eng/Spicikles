@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { safeDateFormat } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { Eye, Users, MessageSquare } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -93,14 +94,15 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
         </Badge>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        {/* 4-column table: Quantity lives inside the farmer cell (it renders
+            below the name), so it gets no separate — duplicated — column. */}
+        <table className="w-full text-left border-collapse min-w-[520px]">
           <thead>
             <tr className="bg-muted/30 border-y border-border text-muted-foreground text-xs uppercase tracking-wider">
-              <th className="px-5 py-3 font-semibold">Farmer</th>
-              <th className="px-5 py-3 font-semibold">Quantity</th>
-              <th className="px-5 py-3 font-semibold">Status</th>
-              <th className="px-5 py-3 font-semibold">Date</th>
-              <th className="px-5 py-3 font-semibold text-right">Action</th>
+              <th className="px-3 sm:px-5 py-3 font-semibold">Farmer</th>
+              <th className="px-3 sm:px-5 py-3 font-semibold">Status</th>
+              <th className="px-3 sm:px-5 py-3 font-semibold">Date</th>
+              <th className="px-3 sm:px-5 py-3 font-semibold text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -108,29 +110,28 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
               const cfg = statusConfig[expr.status] || statusConfig.pending;
               return (
                 <tr key={expr.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
+                  <td className="px-3 sm:px-5 py-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
                         {(expr.farmer_name || "F").charAt(0)}
                       </div>
-                      <div>
-                        <div className="text-sm font-medium text-foreground">{expr.farmer_name || "Farmer"}</div>
-                        <div className="text-xs text-muted-foreground">{expr.yield_qty_kg} kg</div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-foreground truncate">{expr.farmer_name || "Farmer"}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {expr.yield_qty_kg ? `${expr.yield_qty_kg.toLocaleString()} kg` : "—"}
+                        </div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-5 py-3 text-sm font-medium text-foreground">
-                    {expr.yield_qty_kg ? `${expr.yield_qty_kg.toLocaleString()} kg` : "—"}
-                  </td>
-                  <td className="px-5 py-3">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold ${cfg.className}`}>
+                  <td className="px-3 sm:px-5 py-3">
+                    <StatusPill className={`font-bold ${cfg.className}`}>
                       {cfg.label}
-                    </span>
+                    </StatusPill>
                   </td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground">
+                  <td className="px-3 sm:px-5 py-3 text-xs text-muted-foreground">
                     {safeDateFormat(expr.created_at)}
                   </td>
-                  <td className="px-5 py-3 text-right">
+                  <td className="px-3 sm:px-5 py-3 text-right">
                     <Button
                       variant="ghost"
                       size="sm"

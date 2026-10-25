@@ -1,3 +1,4 @@
+import re
 import uuid
 import os
 from datetime import datetime, timezone
@@ -9,13 +10,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.deps import feature_gate, get_current_user, require_role
-from app.models import User, Trader, TraderBid, BidExpression
+from app.core.rate_limiter import check_rate_limit
+from app.models import User, Trader, TraderBid, BidExpression, PrivacySettings
 from app.schemas import (
     TraderResponse, TraderDetailPremium, TraderBidCreate, TraderBidUpdate, TraderBidResponse,
     BidExpressionCreate, BidExpressionResponse, TraderLocationUpdate, TraderBusinessTypeUpdate, TraderProfileUpdate,
+    TraderCityLocationUpdate,
 )
 # PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
-from app.services.geo_service import find_nearby_traders, calculate_distance
+from app.services.geo_service import (
+    find_nearby_traders,
+    calculate_distance,
+    resolve_city,
+    coarse_point,
+    CityLookupError,
+    CityNotFoundError,
+)
 from app.services.admin_settings import FLAG_TRADER_DISCOVERY_MAP
 from app.services.bid_identity import require_bid
 from app.services.notification_service import NotificationService
@@ -28,7 +38,7 @@ async def get_nearby_traders(
     lat: float = Query(...),
     lng: float = Query(...),
     commodity: str = Query(None),
-    radius: float = Query(100),
+    radius: float = Query(20),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     _feature=Depends(
@@ -54,17 +64,60 @@ async def get_nearby_traders(
             "id": str(t["id"]),
             "trader_id": str(t["id"]),
             "store_name": t["store_name"],
-            "commodity": t["commodity"],
-            "bid_price_per_kg": float(t["bid_price_per_kg"]) if t["bid_price_per_kg"] else None,
+            "commodity": t.get("commodity"),
+            "bid_price_per_kg": float(t["bid_price_per_kg"]) if t.get("bid_price_per_kg") else None,
+            "bid_active": bool(t.get("bid_active")),
             "distance_km": round(float(t["distance_km"]), 1) if t.get("distance_km") is not None else None,
             "active_until": t["active_until"].isoformat() if t.get("active_until") else None,
+            "zone": t.get("zone") or "Unknown",
+            "address": t.get("address"),
+            "verified": t.get("verified", False),
         }
-        if t.get("latitude") is not None and t.get("longitude") is not None:
-            trader_data["latitude"] = float(t["latitude"])
-            trader_data["longitude"] = float(t["longitude"])
-        trader_data["zone"] = t.get("zone") or "Unknown"
-        trader_data["address"] = t.get("address")
-        trader_data["verified"] = t.get("verified", False)
+
+        # Location publication rules — nothing finer than the platform's
+        # stated resolution ever leaves this router:
+        #
+        # - 'city' rows: the stored point IS the ~1 km coarse centroid; it is
+        #   returned as-is because no finer value exists to leak. The human
+        #   place label + the trader's own landmark description ride along.
+        # - legacy 'pin' rows: coordinates rounded to ~110 m before
+        #   publication (the same ~100 m posture the farmer-map endpoint
+        #   already had); an exact farm-gate point was never meant to be
+        #   public.
+        # - both: a trader who turned OFF "show approximate location" in
+        #   their privacy settings gets NO coordinates at all — text only.
+        method = t.get("location_method")
+        if (
+            t.get("show_approximate_location", True)
+            and t.get("latitude") is not None
+            and t.get("longitude") is not None
+        ):
+            if method == "city":
+                trader_data["latitude"] = float(t["latitude"])
+                trader_data["longitude"] = float(t["longitude"])
+            else:
+                trader_data["latitude"] = round(float(t["latitude"]), 3)
+                trader_data["longitude"] = round(float(t["longitude"]), 3)
+
+        if method == "city":
+            place_label = ", ".join(
+                part
+                for part in (t.get("manual_city") or t.get("zone"), t.get("manual_state"))
+                if part
+            )
+            trader_data.update(
+                {
+                    "place_label": place_label or "Unknown place",
+                    "landmark_note": t.get("manual_landmark_note"),
+                    "approximate": True,
+                    "location_updated_at": (
+                        t["location_updated_at"].isoformat() if t.get("location_updated_at") else None
+                    ),
+                }
+            )
+        else:
+            trader_data["approximate"] = False
+
         result.append(trader_data)
 
     return result
@@ -89,6 +142,20 @@ async def get_my_profile(
         "business_type": trader.business_type,
         "zone": trader.zone,
         "address": trader.address,
+        # The trader's own location bookkeeping for the map's "set location"
+        # bar. Coordinates are deliberately not echoed here — the place names
+        # and note are exactly what the trader chose to type, nothing more.
+        "location": {
+            "method": trader.location_method,
+            "city": trader.manual_city,
+            "state": trader.manual_state,
+            "country": trader.manual_country,
+            "landmark_note": trader.manual_landmark_note,
+            "has_location": trader.location_method is not None,
+            "updated_at": (
+                trader.location_updated_at.isoformat() if trader.location_updated_at else None
+            ),
+        },
     }
 
 
@@ -197,7 +264,19 @@ async def get_trader_detail(
             detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
         )
 
-    # PAYMENT_GATE_REMOVED — Previously checked user.tier == "premium" and deducted token for farmers.
+    # A trader who set profile_discoverable = false in their privacy settings
+    # is invisible to discovery AND direct detail lookups — a handle that
+    # still resolves would make the toggle meaningless. Owner and admins can
+    # always view.
+    ps_result = await db.execute(
+        select(PrivacySettings).where(PrivacySettings.user_id == trader.user_id)
+    )
+    ps = ps_result.scalar_one_or_none()
+    if ps and ps.profile_discoverable is False and current_user.id != owner.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
+        )
     # To reinstate: restore the is_premium check and deduct_token() call above this line.
 
     distance = await calculate_distance(db, lat, lng, tid)
@@ -731,8 +810,19 @@ async def update_store_location(
         )
 
     from sqlalchemy import text
+    # Legacy precise-pin entry. Bookkeeping mirrors the city flow: method tag,
+    # timestamp, and curated city names cleared — so switching between methods
+    # never mixes stories. The response is the trader's OWN row, so echoing
+    # the pin they just sent is fine; the map endpoint applies the publication
+    # rounding (~110 m) before anyone else sees it.
     await db.execute(
-        text("UPDATE traders SET location = ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography WHERE id = :id"),
+        text(
+            "UPDATE traders SET location = ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,"
+            " location_method = 'pin',"
+            " manual_city = NULL, manual_state = NULL, manual_country = NULL,"
+            " manual_landmark_note = NULL, location_updated_at = NOW()"
+            " WHERE id = :id"
+        ),
         {"lng": body.lng, "lat": body.lat, "id": str(trader.id)},
     )
     await db.commit()
@@ -742,7 +832,129 @@ async def update_store_location(
         "store_name": trader.store_name,
         "lat": body.lat,
         "lng": body.lng,
+        "location_method": "pin",
     }
+
+
+@router.patch("/location/city", response_model=dict)
+async def update_city_location(
+    body: TraderCityLocationUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    """Manual city-level location upload.
+
+    The trader types a city name and optionally a landmark-anchored note; the
+    server resolves the name itself and stores ONLY the coarse (~1 km grid)
+    centroid plus the canonical place names. A precise pin previously set is
+    overwritten at the same time, so once a trader is on the city method the
+    database holds no fine coordinates at all. Rate-limited like every other
+    user write: 5 changes an hour.
+    """
+    check_rate_limit(f"trader_cityloc:{current_user.id}", max_attempts=5, window_seconds=3600)
+
+    result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
+
+    # The landmark note is published text — scrub markup/control characters,
+    # collapse whitespace, keep it bounded (Pydantic already caps the length).
+    note = body.landmark_note or ""
+    note = re.sub(r"\s+", " ", note).strip()
+    note = re.sub(r"[<>]", "", note)[:120].strip()
+    note = note or None
+
+    try:
+        city = await resolve_city(body.city_query)
+    except CityNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "detail": "We could not find a city with that name. Try the nearest larger town.",
+                "code": "CITY_NOT_FOUND",
+            },
+        )
+    except CityLookupError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "detail": "The geocoding service is temporarily unavailable. Try again shortly.",
+                "code": "GEO_UNAVAILABLE",
+            },
+        )
+
+    lat, lng = coarse_point(city["lat"], city["lon"])
+    now = datetime.now(timezone.utc)
+
+    from sqlalchemy import text
+    # Write the coarse centroid over `location` itself — existing maps and
+    # distance queries keep working unchanged, and the fine pin (if any) is
+    # replaced rather than retained.
+    await db.execute(
+        text(
+            "UPDATE traders SET location = ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,"
+            " location_method = 'city', manual_city = :city, manual_state = :state,"
+            " manual_country = :country, manual_landmark_note = :note, location_updated_at = :now"
+            " WHERE id = :id"
+        ),
+        {
+            "lng": lng,
+            "lat": lat,
+            "city": city["city"],
+            "state": city["state"] or None,
+            "country": city["country"] or None,
+            "note": note,
+            "now": now,
+            "id": str(trader.id),
+        },
+    )
+    await db.commit()
+
+    place_label = ", ".join(part for part in (city["city"], city["state"]) if part)
+    return {
+        "id": str(trader.id),
+        "location_method": "city",
+        "city": city["city"],
+        "state": city["state"] or None,
+        "country": city["country"] or None,
+        "place_label": place_label or "Unknown place",
+        "landmark_note": note,
+        "approximate": True,
+        "location_updated_at": now.isoformat(),
+    }
+
+
+@router.delete("/location", response_model=dict)
+async def clear_store_location(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    """Remove the trader's location entirely (their choice, their data)."""
+    result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = result.scalar_one_or_none()
+    if not trader:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
+
+    from sqlalchemy import text
+    await db.execute(
+        text(
+            "UPDATE traders SET location = NULL, location_method = NULL,"
+            " manual_city = NULL, manual_state = NULL, manual_country = NULL,"
+            " manual_landmark_note = NULL, location_updated_at = NULL"
+            " WHERE id = :id"
+        ),
+        {"id": str(trader.id)},
+    )
+    await db.commit()
+
+    return {"id": str(trader.id), "cleared": True}
 
 
 @router.get("/map/farmers")

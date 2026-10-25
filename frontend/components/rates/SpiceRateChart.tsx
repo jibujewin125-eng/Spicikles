@@ -28,6 +28,15 @@ const LABELS: Record<string, string> = {
   turmeric: "Turmeric",
 };
 
+/* Legend labels shortened so the four series fit the chart width on phones.
+   Clicks still map back to the full LABELS value. */
+const SHORT_LABELS: Record<string, string> = {
+  "Cardamom": "Cardamom",
+  "Black Pepper": "Pepper",
+  "Nutmeg": "Nutmeg",
+  "Turmeric": "Turmeric",
+};
+
 const COLORS: Record<string, string> = {
   cardamom: "var(--cardamom)",
   black_pepper: "#e2e8f0",
@@ -131,8 +140,12 @@ export default function SpiceRateChart() {
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={data}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+          {/* On a narrow plot 30 daily labels crowd illegibly: show the ends
+              first and let recharts thin the middle. */}
           <XAxis
             dataKey="label"
+            interval="preserveStartEnd"
+            minTickGap={24}
             tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
             tickLine={false}
             axisLine={false}
@@ -141,7 +154,8 @@ export default function SpiceRateChart() {
             tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(v) => `₹${v}`}
+            width={54}
+            tickFormatter={(v: number) => (v >= 10000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`)}
             domain={[(dataMin: number) => Math.floor(dataMin * 0.95), (dataMax: number) => Math.ceil(dataMax * 1.05)]}
           />
           <Tooltip content={<ChartTooltip />} />
@@ -149,6 +163,7 @@ export default function SpiceRateChart() {
             wrapperStyle={{ fontSize: 12, paddingTop: 12, color: "hsl(var(--muted-foreground))", cursor: "pointer" }}
             iconType="circle"
             iconSize={8}
+            formatter={(value) => SHORT_LABELS[value] ?? value}
             onClick={(e: any) => {
               const key = COMMODITIES.find((c) => LABELS[c] === e.value);
               if (key) setInsightCommodity(key);

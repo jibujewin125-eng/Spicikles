@@ -36,6 +36,7 @@ import { ReasonDialog } from "@/components/admin/dialogs";
 import {
   AdminPageHeader,
   ErrorState,
+  Note,
   Panel,
   StatusPill,
   formatDateTime,
@@ -151,8 +152,9 @@ export default function AdminEmergencyPage() {
         </div>
       )}
 
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--turmeric)]" aria-hidden />
+      <Note
+        icon={<AlertTriangle className="h-4 w-4 text-[var(--turmeric)]" />}
+      >
         <div className="space-y-1">
           <p>
             Engaging a control takes effect for the next request, not on a schedule, and needs no
@@ -164,7 +166,7 @@ export default function AdminEmergencyPage() {
             controls.
           </p>
         </div>
-      </div>
+      </Note>
 
       {controls.error ? (
         <Panel>
@@ -273,14 +275,13 @@ export default function AdminEmergencyPage() {
       )}
 
       {!canOperate && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        <Note icon={<Lock className="h-3.5 w-3.5" />}>
           <span>
             Your administrative role can read control state but not change it. Engaging a control
             requires the maintenance permission, which only a super administrator or administrator
             holds.
           </span>
-        </div>
+        </Note>
       )}
 
       {activateTarget && (
@@ -349,7 +350,7 @@ function EngageDialog({
       aria-modal="true"
       aria-label={`Engage ${control.label}`}
     >
-      <div className="w-full max-w-lg rounded-xl border border-destructive/40 bg-card p-5">
+      <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-destructive/40 bg-card p-5">
         <div className="flex items-center gap-2">
           <Siren className="h-4 w-4 text-destructive" aria-hidden />
           <h2 className="text-base font-semibold">Engage {control.label}</h2>

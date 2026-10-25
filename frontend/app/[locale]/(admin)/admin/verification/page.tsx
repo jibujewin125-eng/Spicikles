@@ -20,6 +20,7 @@ import { DataTable, type Column } from "@/components/admin/DataTable";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/admin/filters";
 import {
   AdminPageHeader,
+  Note,
   StatTile,
   StatusPill,
   formatNumber,
@@ -275,18 +276,16 @@ export default function AdminVerificationPage() {
       )}
 
       {pendingCount === 0 && (approved.data?.total ?? 0) === 0 && !traders.loading && (
-        <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <Store className="h-4 w-4" aria-hidden />
+        <Note icon={<Store className="h-4 w-4" />}>
           No trader accounts exist yet.
-        </div>
+        </Note>
       )}
 
       {(approved.data?.total ?? 0) > 0 && status !== "approved" && (
-        <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <ShieldCheck className="h-4 w-4 text-[var(--cardamom)]" aria-hidden />
+        <Note icon={<ShieldCheck className="h-4 w-4 text-[var(--cardamom)]" />}>
           {(approved.data?.total ?? 0).toLocaleString()} traders are approved and can publish
           listings.
-        </div>
+        </Note>
       )}
     </>
   );

@@ -25,6 +25,7 @@ import {
   AdminPageHeader,
   EmptyState,
   ErrorState,
+  Note,
   Panel,
   StatusPill,
   formatRelative,
@@ -87,8 +88,7 @@ export default function AdminFeaturesPage() {
         refreshing={flags.refreshing}
       />
 
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <Note icon={<Info className="h-4 w-4" />}>
         <div className="space-y-1">
           <p>
             Flags are read by the API on each request, so switching one off affects the next call
@@ -100,7 +100,7 @@ export default function AdminFeaturesPage() {
             would be misleading, so one is not listed until the behaviour it controls exists.
           </p>
         </div>
-      </div>
+      </Note>
 
       {flags.error ? (
         <Panel>
@@ -201,14 +201,13 @@ export default function AdminFeaturesPage() {
             </div>
           )}
 
-          <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-            <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <Note icon={<RotateCcw className="h-3.5 w-3.5" />}>
             <span>
               If the settings store cannot be reached, every flag is treated as enabled. The platform
               therefore keeps working during a database problem instead of quietly turning features
               off for users.
             </span>
-          </div>
+          </Note>
         </>
       )}
 

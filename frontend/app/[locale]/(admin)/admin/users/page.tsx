@@ -20,6 +20,7 @@ import { DataTable, type Column } from "@/components/admin/DataTable";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/admin/filters";
 import {
   AdminPageHeader,
+  Note,
   StatusPill,
   formatDate,
   formatRelative,
@@ -262,17 +263,15 @@ export default function AdminUsersPage() {
       />
 
       {users.data && users.data.total === 0 && activeFilterCount === 0 && (
-        <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
-          <UserRound className="h-4 w-4" aria-hidden />
+        <Note icon={<UserRound className="h-4 w-4" />}>
           Accounts are created through the public registration flow.
-        </div>
+        </Note>
       )}
 
       {users.error?.status === 403 && (
-        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs">
-          <ShieldAlert className="h-4 w-4 text-destructive" aria-hidden />
+        <Note tone="attention" icon={<ShieldAlert className="h-4 w-4 text-destructive" />}>
           Your administrative role does not include reading accounts.
-        </div>
+        </Note>
       )}
     </>
   );

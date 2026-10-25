@@ -250,6 +250,16 @@ class Trader(Base):
     store_name = Column(String(255), nullable=False)
     verified = Column(Boolean, nullable=False, default=False)
     location = Column(Geography(geometry_type="POINT", srid=4326))
+    # Manual city-level location (migration 007). When ``location_method`` is
+    # 'city', ``location`` holds ONLY the city's coarse centroid (~1 km grid):
+    # the precise pin is overwritten, never retained. Place names are resolved
+    # server-side via Nominatim — the client submits text, never coordinates.
+    location_method = Column(String(8), nullable=True)
+    manual_city = Column(String(120), nullable=True)
+    manual_state = Column(String(120), nullable=True)
+    manual_country = Column(String(80), nullable=True)
+    manual_landmark_note = Column(String(120), nullable=True)
+    location_updated_at = Column(DateTime(timezone=True), nullable=True)
     zone = Column(String(100))
     address = Column(Text)
     business_type = Column(String(20))
@@ -604,6 +614,31 @@ class HelpReply(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     ticket = relationship("HelpTicket", back_populates="replies")
+
+
+class AppReview(Base):
+    """An in-app review of the Spicikles experience itself.
+
+    One row per account (``user_id`` is unique), editable on revisit — a rating
+    is an impression, not a log, so the second submission REPLACES the first
+    rather than accumulating. ``overall_rating`` is 1-5; ``comment`` is optional
+    free text (bounded at the router, never trusted by the table).
+
+    Reading aggregated results is an administrative surface gated on
+    ``reviews.read``; a user only ever sees their own row. The table is
+    server-only like the support desk: no policies, deny by default —
+    see 005_rls_admin_and_new_tables.sql for the posture rationale. The row is
+    deleted when its account is (CASCADE): a rating with no account is noise.
+    """
+
+    __tablename__ = "app_reviews"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    overall_rating = Column(Integer, nullable=False)
+    comment = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 

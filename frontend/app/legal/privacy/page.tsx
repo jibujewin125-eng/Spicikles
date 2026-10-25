@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">
-      <LegalHeader title="Privacy Policy" date="Last updated: August 28, 2026 Â· Effective: August 28, 2026 Â· Version: 1.0" />
+      <LegalHeader title="Privacy Policy" date="Last updated: October 23, 2026 · Effective: October 23, 2026 · Version: 1.1" />
 
       <LegalProse>
         {/* ------------------------------------------------------------------ */}
@@ -41,19 +41,19 @@ export default function PrivacyPolicyPage() {
           <h3>2.1 Account Data (at signup)</h3>
           <ul>
             <li>
-              <strong>Email address</strong> â€” required, used for login,
+              <strong>Email address</strong> — required, used for login,
               communication, and account recovery
             </li>
             <li>
-              <strong>Password</strong> â€” required, stored as a bcrypt hash.
+              <strong>Password</strong> — required, stored as a bcrypt hash.
               We never store your password in plain text.
             </li>
             <li>
-              <strong>Name</strong> â€” optional, used to personalise your
+              <strong>Name</strong> — optional, used to personalise your
               profile
             </li>
             <li>
-              <strong>Role</strong> â€” farmer or trader, determines your
+              <strong>Role</strong> — farmer or trader, determines your
               platform experience
             </li>
           </ul>
@@ -65,7 +65,9 @@ export default function PrivacyPolicyPage() {
             <li>Business type</li>
             <li>Zone and address</li>
             <li>
-              Latitude and longitude (optional, for map-based discovery)
+              A map pin (optional, for map-based discovery) — shown to other
+              users rounded to roughly 100 metres — or a city-level area you
+              type in yourself (see 2.7)
             </li>
           </ul>
 
@@ -106,6 +108,62 @@ export default function PrivacyPolicyPage() {
               management.
             </li>
           </ul>
+
+          <h3>2.7 Trader Location — City-Level (traders)</h3>
+          <p>
+            How your buying location appears on the trader map is your choice.
+            Besides a precise map pin, you can set a city-level location by
+            typing the name of the city:
+          </p>
+          <ul>
+            <li>
+              <strong>What you provide:</strong> the name of a city (for
+              example, &ldquo;Kottayam&rdquo;) and, optionally, a short
+              landmark note in your own words, such as &ldquo;about 4 km from
+              Kottayam railway station&rdquo;. With this option you never
+              submit map coordinates — only text.
+            </li>
+            <li>
+              <strong>What we store:</strong> the canonical city, state and
+              country resolved by a geocoding lookup, a coarse area point
+              rounded to about a square kilometre, your landmark note, and
+              when you last changed it. If you previously placed a precise
+              pin, it is permanently replaced when you switch to city-level —
+              no fine coordinates remain on our servers.
+            </li>
+            <li>
+              <strong>What other users see:</strong> your city and state, your
+              landmark note, and an approximate area marker on the map — never
+              a street-level position. The map is only available to signed-in
+              users.
+            </li>
+            <li>
+              <strong>Your controls:</strong> update your location at any
+              time, or remove it completely — removal deletes all stored
+              location data. The privacy switches in{" "}
+              <Link href="/settings">Settings</Link> apply here too:
+              &ldquo;profile discoverable&rdquo; off removes you from the map
+              entirely, and &ldquo;show approximate location&rdquo; off
+              removes the map position while keeping any place name you chose
+              to show.
+            </li>
+            <li>
+              <strong>Third parties:</strong> the city name you type is sent
+              to the free geocoding service run by the OpenStreetMap
+              Foundation (Nominatim) to translate it into an area. The lookup
+              does not carry your account details.
+            </li>
+            <li>
+              <strong>Retention:</strong> kept until you change it, remove it,
+              or delete your account — whichever happens first.
+            </li>
+          </ul>
+          <p>
+            Spicikles is intended only for users aged 18 and over (see our{" "}
+            <Link href="/legal/age-policy">Age Policy</Link>). If you believe
+            a child&apos;s location has been shared, contact us immediately at{" "}
+            <strong>privacy@spicikles.com</strong> and we will remove it.
+          </p>
         </section>
 
         {/* ------------------------------------------------------------------ */}
@@ -113,21 +171,26 @@ export default function PrivacyPolicyPage() {
           <h2>3. What We Do NOT Collect</h2>
           <ul>
             <li>
-              <strong>Phone number</strong> â€” we do not collect, store, or
+              <strong>Phone number</strong> — we do not collect, store, or
               verify phone numbers
             </li>
             <li>
-              <strong>Precise location for farmers</strong> â€” approximate
+              <strong>Precise location for farmers</strong> — approximate
               browser geolocation is cached temporarily in your browser and is
               never sent to our servers
             </li>
             <li>
-              <strong>Payment information</strong> â€” Spicikles does not process
+              <strong>Precise locations for city-level traders</strong> — when
+              a trader types their city, we store a roughly-one-kilometre area
+              point and permanently replace any earlier precise pin
+            </li>
+            <li>
+              <strong>Payment information</strong> — Spicikles does not process
               payments. No credit card numbers, UPI IDs, or banking details
               are collected
             </li>
             <li>
-              <strong>Biometric data</strong> â€” we do not collect fingerprints,
+              <strong>Biometric data</strong> — we do not collect fingerprints,
               facial recognition, or any biometric identifiers
             </li>
           </ul>
@@ -166,15 +229,15 @@ export default function PrivacyPolicyPage() {
           <p>We process your data under these legal bases:</p>
           <ul>
             <li>
-              <strong>Contract performance</strong> â€” processing is necessary
+              <strong>Contract performance</strong> — processing is necessary
               to provide the Spicikles service you signed up for
             </li>
             <li>
-              <strong>Legitimate interest</strong> â€” for security monitoring,
+              <strong>Legitimate interest</strong> — for security monitoring,
               fraud prevention, and platform improvement
             </li>
             <li>
-              <strong>Consent</strong> â€” for optional features like
+              <strong>Consent</strong> — for optional features like
               geolocation and discoverability settings
             </li>
           </ul>
@@ -186,19 +249,19 @@ export default function PrivacyPolicyPage() {
           <p>Spicikles uses a minimal number of cookies and storage mechanisms:</p>
           <ul>
             <li>
-              <strong>access_token</strong> â€” HttpOnly cookie, expires in 30
+              <strong>access_token</strong> — HttpOnly cookie, expires in 30
               minutes. Used to authenticate API requests.
             </li>
             <li>
-              <strong>refresh_token</strong> â€” HttpOnly cookie, expires in 7
+              <strong>refresh_token</strong> — HttpOnly cookie, expires in 7
               days. Used to obtain new access tokens.
             </li>
             <li>
-              <strong>theme</strong> â€” localStorage key. Stores your UI theme
+              <strong>theme</strong> — localStorage key. Stores your UI theme
               preference (light/dark). Contains no personal data.
             </li>
             <li>
-              <strong>geolocation</strong> â€” sessionStorage key. Temporarily
+              <strong>geolocation</strong> — sessionStorage key. Temporarily
               caches approximate browser location for map features. Not
               persisted server-side.
             </li>
@@ -312,16 +375,16 @@ export default function PrivacyPolicyPage() {
           <p>We do not sell your personal data. We may share data only:</p>
           <ul>
             <li>
-              <strong>Within the platform</strong> â€” your profile information
+              <strong>Within the platform</strong> — your profile information
               is visible to other users based on your privacy settings
             </li>
             <li>
-              <strong>With service providers</strong> â€” Supabase (hosting),
+              <strong>With service providers</strong> — Supabase (hosting),
               OpenRouter (AI, no PII), SendGrid (email, admin only). These
               providers are contractually bound to protect your data.
             </li>
             <li>
-              <strong>When required by law</strong> â€” in response to valid
+              <strong>When required by law</strong> — in response to valid
               legal process or to protect the rights and safety of Spicikles and
               its users
             </li>
@@ -337,15 +400,15 @@ export default function PrivacyPolicyPage() {
           </p>
           <ul>
             <li>
-              <strong>Profile discoverable</strong> â€” controls whether your
+              <strong>Profile discoverable</strong> — controls whether your
               profile appears in search results and trader discovery
             </li>
             <li>
-              <strong>Show approximate location</strong> â€” controls whether
+              <strong>Show approximate location</strong> — controls whether
               your approximate location is shown on the map
             </li>
             <li>
-              <strong>Contact permissions</strong> â€” controls whether other
+              <strong>Contact permissions</strong> — controls whether other
               users can message you directly
             </li>
           </ul>
@@ -359,23 +422,23 @@ export default function PrivacyPolicyPage() {
           <h2>14. Data Retention</h2>
           <ul>
             <li>
-              <strong>Account data</strong> â€” retained while your account is
+              <strong>Account data</strong> — retained while your account is
               active
             </li>
             <li>
-              <strong>Transaction data</strong> â€” retained as part of your
+              <strong>Transaction data</strong> — retained as part of your
               account history
             </li>
             <li>
-              <strong>Messages</strong> â€” retained to enable the messaging
+              <strong>Messages</strong> — retained to enable the messaging
               feature
             </li>
             <li>
-              <strong>Scrape error logs</strong> â€” permanently deleted after
+              <strong>Scrape error logs</strong> — permanently deleted after
               90 days
             </li>
             <li>
-              <strong>Active sessions</strong> â€” cleared when you log out or
+              <strong>Active sessions</strong> — cleared when you log out or
               when sessions expire
             </li>
           </ul>
@@ -390,7 +453,7 @@ export default function PrivacyPolicyPage() {
           </p>
           <ul>
             <li>
-              Your email is replaced with <code>deleted@deleted.local</code> â€”
+              Your email is replaced with <code>deleted@deleted.local</code> —
               your account becomes fully anonymised
             </li>
             <li>
@@ -414,23 +477,23 @@ export default function PrivacyPolicyPage() {
           <p>Depending on your jurisdiction, you have the right to:</p>
           <ul>
             <li>
-              <strong>Access</strong> â€” request a copy of all personal data we
+              <strong>Access</strong> — request a copy of all personal data we
               hold about you
             </li>
             <li>
-              <strong>Correction</strong> â€” request correction of inaccurate
+              <strong>Correction</strong> — request correction of inaccurate
               data
             </li>
             <li>
-              <strong>Deletion</strong> â€” request permanent deletion of your
+              <strong>Deletion</strong> — request permanent deletion of your
               data
             </li>
             <li>
-              <strong>Portability</strong> â€” request your data in a structured,
+              <strong>Portability</strong> — request your data in a structured,
               machine-readable format
             </li>
             <li>
-              <strong>Objection</strong> â€” object to processing based on
+              <strong>Objection</strong> — object to processing based on
               legitimate interests
             </li>
           </ul>

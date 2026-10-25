@@ -222,7 +222,6 @@ export default function TraderFarmerMapView() {
           <FarmerInfoCard
             farmer={selectedFarmer}
             onClose={() => setSelectedFarmer(null)}
-            onViewProfile={() => {}}
           />
         )}
 
