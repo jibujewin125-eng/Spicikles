@@ -1,0 +1,10 @@
+/dist/
+.vinext/
+.cloudflare/
+# Local environment overrides (real values); .env.example stays tracked
+.env
+.env.*
+!.env.example
+# Local Cloudflare dev secrets/state
+.dev.vars
+.wrangler/

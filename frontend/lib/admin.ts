@@ -792,6 +792,16 @@ export const adminApi = {
   revokeRole: (userId: string, body: { reason: string }) =>
     api.post<{ user_id: string; revoked: boolean }>(`/admin/staff/${userId}/revoke`, body),
 
+  /* ---- reports → assignment ---- */
+  /** Assignee options live under /admin/reports on reports.manage (see
+   *  routers/admin/reports.py): roles without admins.manage must still be able
+   *  to populate the assignment dropdown. */
+  listReportAssignees: () =>
+    api.get<{
+      items: { id: string; email: string; name: string | null; admin_role: AdminRole }[];
+      current_user_id: string;
+    }>("/admin/reports/assignee-options"),
+
   /* ---- audit ---- */
   listAudit: (params: AuditParams = {}) =>
     api.get<Page<AuditEntry>>(`/admin/audit${query(params as Record<string, string | number>)}`),

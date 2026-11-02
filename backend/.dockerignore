@@ -10,8 +10,10 @@ __pycache__
 venv/
 .venv/
 .pytest_cache
+# alembic/versions/ MUST ship in the image: the deploy workflow applies
+# migrations inside the backend container (deploy.yml: alembic upgrade head),
+# which fails with "no revisions" if versions/ is excluded from the build.
 tests/
-alembic/versions/
 *.md
 .mypy_cache
 .ruff_cache

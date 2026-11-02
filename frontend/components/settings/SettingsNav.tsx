@@ -1,9 +1,9 @@
 "use client"
 
 import { useAuth } from "@/lib/auth"
-import { User, Lock, ShoppingBag, Bell, Shield, Palette, HelpCircle, AlertTriangle } from "lucide-react"
+import { User, Lock, ShoppingBag, Bell, Shield, Palette, HelpCircle, Star, AlertTriangle } from "lucide-react"
 
-export type SettingsSection = "profile" | "password" | "trading" | "notifications" | "security" | "appearance" | "support" | "danger"
+export type SettingsSection = "profile" | "password" | "trading" | "notifications" | "security" | "appearance" | "support" | "ratings" | "danger"
 
 interface NavItem {
   id: SettingsSection
@@ -21,6 +21,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "security", label: "Security", icon: Shield },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "support", label: "Support & Legal", icon: HelpCircle },
+  { id: "ratings", label: "Rate the app", icon: Star },
   { id: "danger", label: "Delete Preferences", icon: AlertTriangle, danger: true },
 ]
 

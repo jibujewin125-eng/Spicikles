@@ -9,10 +9,12 @@ import { EmptyState } from "@/components/ui/emptystate";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
-import { useEffect, useState, lazy, Suspense, useCallback } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { NEARBY_TRADER_RADIUS_KM } from "@/lib/nearby";
-import { TrendingUp, TrendingDown, Leaf, ArrowRight, Calculator, Clock, Sprout, MessageSquare } from "lucide-react";
+import { useRates } from "@/lib/rates";
+import { RateCard } from "@/components/rates/RateCard";
+import { Leaf, ArrowRight, Calculator, Clock, Sprout, MessageSquare } from "lucide-react";
 import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
 
 const SpiceRateChart = lazy(() => import("@/components/rates/SpiceRateChart"));
@@ -46,45 +48,12 @@ export default function DashboardPage() {
   const router = useNavigationRouter();
   const locale = useLocale();
   const geo = useGeolocation();
-  const [rates, setRates] = useState<Record<string, any>>({});
-  const [changes, setChanges] = useState<Record<string, number>>({});
+  const { rates, loading: ratesLoading, error: ratesError, retry } = useRates();
   const [traders, setTraders] = useState<any[]>([]);
   const [tradersLoading, setTradersLoading] = useState(true);
   // TODO: Replace with real activity data from /api/activity (auth required)
   const [activities] = useState<ActivityItem[]>([]);
   const [insightCommodity, setInsightCommodity] = useState<string | null>(null);
-
-  const fetchRates = useCallback(async () => {
-    try {
-      const res = await fetch("/api/rates/live", { credentials: "include" });
-      const data = await res.json();
-      const mapped: Record<string, any> = {};
-      (data.rates || []).forEach((r: any) => { mapped[r.commodity] = r; });
-      setRates(mapped);
-    } catch (err) { logPollFailure("the live rates poll", err); }
-  }, []);
-
-  const fetchChanges = useCallback(async () => {
-    try {
-      const res = await fetch("/api/rates/chart", { credentials: "include" });
-      const data = await res.json();
-      const series: Record<string, { date: string; price_per_kg: number }[]> = data.series || {};
-      const computed: Record<string, number> = {};
-      for (const [commodity, points] of Object.entries(series)) {
-        if (points.length >= 2) {
-          const sorted = points.sort(
-            (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
-          );
-          const latest = sorted[sorted.length - 1].price_per_kg;
-          const previous = sorted[sorted.length - 2].price_per_kg;
-          computed[commodity] = ((latest - previous) / previous) * 100;
-        } else {
-          computed[commodity] = 0;
-        }
-      }
-      setChanges(computed);
-    } catch (err) { logPollFailure("the rate changes poll", err); }
-  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -92,13 +61,7 @@ export default function DashboardPage() {
       router.replace("/");
       return;
     }
-    fetchRates();
-    fetchChanges();
-    const interval = setInterval(() => {
-      fetchRates();
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [loading, user, router, fetchRates, fetchChanges]);
+  }, [loading, user, router]);
 
   useEffect(() => {
     const params = new URLSearchParams({ lat: geo.lat, lng: geo.lng, radius: String(NEARBY_TRADER_RADIUS_KM) });
@@ -151,49 +114,20 @@ export default function DashboardPage() {
             <span className="w-1.5 h-1.5 rounded-full bg-primary" /> Live
           </Badge>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {liveCommodities.map((sym) => {
-            const r = rates[sym];
-            const change = changes[sym] ?? 0;
-            const isUp = change >= 0;
-            const price = r?.price_per_kg;
-            const maxPrice = r?.max_price_per_kg;
-            const hasBoth = price && maxPrice && Math.abs(maxPrice - price) > 0.01;
-            return (
-              <Card key={sym} className="p-4 relative overflow-hidden border-border bg-card cursor-pointer" onClick={() => setInsightCommodity(sym)}>
-                <div className="flex items-start justify-between mb-2">
-                  <span className="text-xs font-semibold text-muted-foreground">{COMMODITY_LABELS[sym] || sym}</span>
-                  <span className={`inline-flex items-center gap-0.5 text-xs font-bold ${isUp ? "text-green-400" : "text-red-400"}`}>
-                    {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                    {Math.abs(change).toFixed(1)}%
-                  </span>
-                </div>
-                {hasBoth ? (
-                  <div className="space-y-0.5">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-[10px] font-bold text-amber-500">Best</span>
-                      <span className="text-lg font-extrabold text-amber-500">₹{maxPrice?.toFixed(0)}</span>
-                      <span className="text-[10px] text-amber-500/70">/kg</span>
-                    </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-[10px] font-bold text-brand-text">Save</span>
-                      <span className="text-sm font-semibold text-brand-text">₹{price?.toFixed(0)}</span>
-                      <span className="text-[10px] text-brand-text/70">/kg</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[10px] font-bold text-amber-500">Best</span>
-                    <span className="text-lg font-extrabold text-amber-500">
-                      {price ? `₹${price.toFixed(0)}` : <div className="skeleton h-6 w-16" />}
-                    </span>
-                    <span className="text-[10px] text-amber-500/70">/kg</span>
-                  </div>
-                )}
-              </Card>
-            );
-          })}
-        </div>
+        {ratesLoading ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-24 rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {liveCommodities.map((sym) => {
+              const rate = rates[sym];
+              return <RateCard key={sym} rate={rate} onClick={() => setInsightCommodity(sym)} />;
+            })}
+          </div>
+        )}
       </div>
 
       {/* TODO: Replace with real data from /api/analytics/recommendations */}

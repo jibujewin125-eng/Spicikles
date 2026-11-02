@@ -292,6 +292,7 @@ class LiveRate(Base):
     source           = Column(String(255), nullable=False)
     is_indicative    = Column(Boolean, nullable=False, default=False)
     scraped_at       = Column(DateTime(timezone=True), server_default=func.now())
+    auction_date     = Column(Date, nullable=True, index=True)
 
 
 class HistoricalRate(Base):

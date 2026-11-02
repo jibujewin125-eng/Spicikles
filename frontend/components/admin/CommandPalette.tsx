@@ -22,7 +22,6 @@ import {
   ArrowRight,
   BarChart3,
   Bell,
-  Building2,
   ClipboardList,
   Cog,
   GaugeCircle,
@@ -78,7 +77,6 @@ const SECTIONS: ConsoleSection[] = [
   { href: "/admin/emergency", label: "Emergency controls", group: "Configuration", keywords: "maintenance pause shutdown lockdown", icon: <Siren className="h-4 w-4" />, permission: "system.maintenance" },
   { href: "/admin/audit", label: "Audit log", group: "Accountability", keywords: "history trail who did what", icon: <ScrollText className="h-4 w-4" />, permission: "audit.read" },
   { href: "/admin/health", label: "System health", group: "Accountability", keywords: "database scrapers rates freshness", icon: <GaugeCircle className="h-4 w-4" />, permission: "health.read" },
-  { href: "/admin/organisation", label: "Platform profile", group: "Accountability", keywords: "branding name support email", icon: <Building2 className="h-4 w-4" />, permission: "settings.read" },
 ];
 
 export function CommandPalette({

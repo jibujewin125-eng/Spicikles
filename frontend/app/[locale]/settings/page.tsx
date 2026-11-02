@@ -13,6 +13,7 @@ import TradingPreferences from "@/components/settings/TradingPreferences"
 import AppearanceSettings from "@/components/settings/AppearanceSettings"
 import DangerZone from "@/components/settings/DangerZone"
 import ProfileCompleteness from "@/components/settings/ProfileCompleteness"
+import { RatingSettings } from "@/components/settings/RatingSettings"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -27,6 +28,7 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
   appearance: "Appearance & Preferences",
   support: "Support & Legal",
   danger: "Delete Preferences",
+  ratings: "Rate the app",
 }
 
 const SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
@@ -38,6 +40,7 @@ const SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   appearance: "Theme, language, and regional preferences",
   support: "Help, legal documents, and app information",
   danger: "Irreversible account actions",
+  ratings: "Rate Spicikles — your feedback goes straight to the team.",
 }
 
 const SUPPORT_GROUPS = [
@@ -151,6 +154,7 @@ export default function SettingsPage() {
       case "security": return <SecuritySettings />
       case "appearance": return <AppearanceSettings />
       case "support": return <SupportSection />
+      case "ratings": return <RatingSettings />
       case "danger": return <DangerZone />
       default: return <ProfileSettings />
     }

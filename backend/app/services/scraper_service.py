@@ -2,7 +2,7 @@ import asyncio
 import enum
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, date
 from typing import Optional, Callable, Awaitable
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -195,21 +195,24 @@ class BaseScraper:
         source: Optional[str] = None,
         is_indicative: bool = False,
         max_price_per_kg: Optional[float] = None,
+        auction_date: Optional[date] = None,
     ):
         effective_max = max_price_per_kg if max_price_per_kg is not None else price_per_kg
         effective_source = source or self.source_url
+        effective_auction_date = auction_date or datetime.now(timezone.utc).date()
 
         await db.execute(
             text("""
-                INSERT INTO live_rates (id, commodity, price_per_kg, max_price_per_kg, unit, source, is_indicative, scraped_at)
-                VALUES (gen_random_uuid(), :commodity, :price, :max_price, :unit, :source, :indicative, NOW())
+                INSERT INTO live_rates (id, commodity, price_per_kg, max_price_per_kg, unit, source, is_indicative, scraped_at, auction_date)
+                VALUES (gen_random_uuid(), :commodity, :price, :max_price, :unit, :source, :indicative, NOW(), :auction_date)
                 ON CONFLICT (commodity) DO UPDATE SET
                     price_per_kg = EXCLUDED.price_per_kg,
                     max_price_per_kg = EXCLUDED.max_price_per_kg,
                     unit = EXCLUDED.unit,
                     source = EXCLUDED.source,
                     is_indicative = EXCLUDED.is_indicative,
-                    scraped_at = EXCLUDED.scraped_at
+                    scraped_at = EXCLUDED.scraped_at,
+                    auction_date = EXCLUDED.auction_date
             """),
             {
                 "commodity": commodity,
@@ -218,22 +221,24 @@ class BaseScraper:
                 "unit": unit,
                 "source": effective_source,
                 "indicative": is_indicative,
+                "auction_date": effective_auction_date,
             },
         )
 
-        today = datetime.now(timezone.utc).date()
+        hist_date = effective_auction_date
         existing_hist = await db.execute(
             select(HistoricalRate).where(
                 HistoricalRate.commodity == commodity,
-                HistoricalRate.date == today,
+                HistoricalRate.date == hist_date,
             )
         )
         if not existing_hist.scalar_one_or_none():
             hist = HistoricalRate(
                 commodity=commodity,
                 price_per_kg=price_per_kg,
-                date=today,
+                date=hist_date,
             )
+            db.add(hist)
             db.add(hist)
 
     async def log_error(self, db: AsyncSession, error_type: str, message: str):

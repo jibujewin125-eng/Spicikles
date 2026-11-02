@@ -63,7 +63,7 @@ export default function AdminReportDetailPage() {
   const report = useAdminResource((signal) => adminApi.getReport(reportId), [reportId], {
     enabled: Boolean(reportId),
   });
-  const staff = useAdminResource((signal) => adminApi.listStaff(), [], { enabled: canManage });
+  const assignees = useAdminResource((signal) => adminApi.listReportAssignees(), [], { enabled: canManage });
 
   const [nextStatus, setNextStatus] = React.useState<ReportStatus | "">("");
   const [resolution, setResolution] = React.useState("");
@@ -339,8 +339,8 @@ export default function AdminReportDetailPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {(staff.data?.items ?? []).map((member) => (
-                      <SelectItem key={member.user_id} value={member.user_id}>
+                    {(assignees.data?.items ?? []).map((member) => (
+                      <SelectItem key={member.id} value={member.id}>
                         {member.email}
                       </SelectItem>
                     ))}

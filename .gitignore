@@ -8,6 +8,8 @@ dist/
 *.env.local
 venv/
 .venv/
+# Cloudflare Tunnel connector state — contains tunnel credentials (secrets)
+backend/.cloudflared/
 .vscode/
 .idea/
 *.log
@@ -28,3 +30,5 @@ backend/test_set_role.py
 backend/run_test.py
 backend/_start_test.bat
 backend/_reset_users.py
+.vinext/
+.cloudflare/

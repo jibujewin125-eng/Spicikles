@@ -75,22 +75,26 @@ export default function ProfilePage() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const promises: Promise<any>[] = [
+        const [profile, transactions, expressions] = await Promise.all([
           api.get<UserProfile>("/users/profile"),
           api.get<Transaction[]>("/users/transactions"),
           api.get<Expression[]>("/users/expressions"),
-        ];
+        ]);
+        setProfile(profile);
+        setTransactions(transactions);
+        setExpressions(expressions);
 
         if (user.role === "admin") {
-          promises.push(api.get<Trader[]>("/admin/traders?verified=true"));
-        }
-
-        const results = await Promise.all(promises);
-        setProfile(results[0]);
-        setTransactions(results[1]);
-        setExpressions(results[2]);
-        if (user.role === "admin") {
-          setVerifiedTraders(results[3]);
+          // Admin-only helper list. Fetched separately and non-fatally: the
+          // backend returns the standard Page envelope, and an admin-type
+          // account without a console role would get 403 here — the profile
+          // itself must still load.
+          try {
+            const page = await api.get<{ items: Trader[] }>("/admin/traders?verified=true");
+            setVerifiedTraders(page.items ?? []);
+          } catch {
+            setVerifiedTraders([]);
+          }
         }
       } catch (err: any) {
         setError(err?.message || "Failed to load profile");

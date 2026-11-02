@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Bell, Send, Trash2, Users } from "lucide-react";
 
 import { adminApi, type Announcement } from "@/lib/admin";
+import { useQueryState } from "@/components/admin/useQueryState";
 import { useAdminResource } from "@/hooks/useAdminResource";
 import { useHasPermission } from "@/components/admin/AdminGuard";
 import { ConfirmDialog } from "@/components/admin/dialogs";
@@ -48,10 +49,20 @@ import { cn } from "@/lib/utils";
    hand-copied map used to be one of two divergent copies). */
 const SEVERITY_STYLE = SEVERITY_STYLES;
 
+/** Server-driven page size. The list is paginated server-side so the history
+ *  never truncates silently beyond one fetch. */
+const PAGE_SIZE = 25;
+
 export default function AdminAnnouncementsPage() {
   const canSend = useHasPermission("announcements.send");
 
-  const announcements = useAdminResource((signal) => adminApi.listAnnouncements({ page_size: 50 }), []);
+  const query = useQueryState();
+  const page = query.getNumber("page", 1);
+
+  const announcements = useAdminResource(
+    (signal) => adminApi.listAnnouncements({ page, page_size: PAGE_SIZE }),
+    [page],
+  );
   const audiences = useAdminResource((signal) => adminApi.listAudiences(), [], { enabled: canSend });
 
   const [title, setTitle] = React.useState("");
@@ -321,6 +332,38 @@ export default function AdminAnnouncementsPage() {
               </li>
             ))}
           </ul>
+        )}
+        {announcements.data && announcements.data.total > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {announcements.data.total === 1
+                ? "1 announcement"
+                : `${(announcements.data.page - 1) * announcements.data.page_size + 1}–${Math.min(
+                    announcements.data.page * announcements.data.page_size,
+                    announcements.data.total,
+                  )} of ${announcements.data.total.toLocaleString()}`}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!announcements.data.has_previous}
+                aria-label="Previous page of announcements"
+                onClick={() => query.patch({ page: announcements.data!.page - 1 }, { push: true })}
+              >
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!announcements.data.has_next}
+                aria-label="Next page of announcements"
+                onClick={() => query.patch({ page: announcements.data!.page + 1 }, { push: true })}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         )}
       </Panel>
 

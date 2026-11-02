@@ -1,6 +1,8 @@
-const createNextIntlPlugin = require("next-intl/plugin");
+import createNextIntlPlugin from "next-intl/plugin";
 
-const withNextIntl = createNextIntlPlugin("./i18n.ts");
+// next-intl v4 convention: request config lives at i18n/request.ts.
+// The previous frontend/i18n.ts was removed during the vinext migration.
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const wsUrl = backendUrl.replace("http", "ws");
@@ -21,7 +23,10 @@ const csp = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: "standalone",
+  // NOTE: `output: "standalone"` was removed. It makes vinext emit a
+  // self-hosted Node server bundle (dist/standalone), which is a different
+  // deployment mode than the Cloudflare Worker target and breaks the Worker
+  // build finalize step. Local dev (next dev) is unaffected.
   devIndicators: false,
   // TOKEN_SYSTEM_REMOVED — env.NEXT_PUBLIC_RAZORPAY_KEY_ID removed.
   images: {
@@ -66,4 +71,4 @@ const nextConfig = {
   },
 };
 
-module.exports = withNextIntl(nextConfig);
+export default withNextIntl(nextConfig);

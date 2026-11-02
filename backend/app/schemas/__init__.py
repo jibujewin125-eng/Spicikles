@@ -46,6 +46,10 @@ class LiveRateResponse(BaseModel):
     source: Optional[str]
     is_indicative: bool
     scraped_at: datetime
+    auction_date: Optional[date] = None
+    previous_price_per_kg: Optional[float] = None
+    change_percent: Optional[float] = None
+    stale: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

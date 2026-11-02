@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, Source_Serif_4, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { getMessages } from "next-intl/server";
@@ -43,6 +43,12 @@ export const metadata: Metadata = {
     apple: "/icons/apple-touch-icon.png",
   },
   manifest: "/site.webmanifest",
+};
+
+// Window/browser UI theming (PWA title bar, Edge tab strip, mobile browser
+// toolbar). Kept in sync with site.webmanifest so both sources agree.
+export const viewport: Viewport = {
+  themeColor: "#0B1220",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

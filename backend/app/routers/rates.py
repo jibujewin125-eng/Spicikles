@@ -1,10 +1,10 @@
 import json
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -15,6 +15,8 @@ from app.schemas import LiveRateResponse, HistoricalRateResponse
 from app.services.ai_service import get_commodity_insight
 
 router = APIRouter(prefix="/rates", tags=["rates"])
+
+_STALE_HOURS = 24
 
 
 @router.get("/live")
@@ -34,6 +36,10 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
                 )
                 return {"rates": [LiveRateResponse(**r) for r in rates_data], "last_updated": last_updated}
 
+    now = datetime.now(timezone.utc)
+    stale_cutoff = now - timedelta(hours=_STALE_HOURS)
+
+    # One row per commodity: latest scrape wins.
     result = await db.execute(
         select(LiveRate)
         .distinct(LiveRate.commodity)
@@ -41,19 +47,44 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
     )
     rates = result.scalars().all()
 
-    rates_serializable = [
-        {
+    # Previous rate per commodity: most recent historical row strictly before the
+    # current auction day, so "change vs previous auction day" is meaningful.
+    previous_by_commodity: dict[str, float] = {}
+    for r in rates:
+        prev = await db.execute(
+            select(HistoricalRate.price_per_kg)
+            .where(
+                HistoricalRate.commodity == r.commodity,
+                HistoricalRate.date < (r.auction_date or r.scraped_at.date()),
+            )
+            .order_by(desc(HistoricalRate.date))
+            .limit(1)
+        )
+        previous_by_commodity[r.commodity] = prev.scalar()
+
+    rates_serializable = []
+    for r in rates:
+        price = float(r.price_per_kg)
+        auction_date = r.auction_date or r.scraped_at.date()
+        previous = previous_by_commodity.get(r.commodity)
+        change_percent = None
+        if previous:
+            change_percent = round((price - float(previous)) / float(previous) * 100, 1)
+        stale = r.is_indicative or r.scraped_at < stale_cutoff
+        rates_serializable.append({
             "id": str(r.id),
             "commodity": r.commodity,
-            "price_per_kg": float(r.price_per_kg),
-            "max_price_per_kg": float(r.max_price_per_kg) if r.max_price_per_kg is not None else float(r.price_per_kg),
+            "price_per_kg": price,
+            "max_price_per_kg": float(r.max_price_per_kg) if r.max_price_per_kg is not None else price,
             "unit": r.unit,
             "source": r.source,
             "is_indicative": r.is_indicative,
-            "scraped_at": r.scraped_at.isoformat() if r.scraped_at else datetime.now(timezone.utc).isoformat(),
-        }
-        for r in rates
-    ]
+            "scraped_at": r.scraped_at.isoformat() if r.scraped_at else now.isoformat(),
+            "auction_date": auction_date.isoformat(),
+            "previous_price_per_kg": float(previous) if previous else None,
+            "change_percent": change_percent,
+            "stale": stale,
+        })
 
     if redis_conn:
         await redis_conn.setex("live_rates", 3600, json.dumps(rates_serializable))

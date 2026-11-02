@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import os
+import subprocess
+import sys
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, status
@@ -22,32 +24,88 @@ logging.basicConfig(
 )
 
 
+# ---------------------------------------------------------------------------
+# Startup migrations: explicit opt-in only.
+#
+# Launching the application must never mutate the database schema. Schema
+# changes are applied deliberately:
+#
+#   * locally, by an operator explicitly running an alembic command against
+#     the database they intend to change (see backend/docs/MIGRATION_RUNBOOK.md);
+#   * in production, by the deploy workflow's explicit, order-guarded step;
+#   * optionally at startup ONLY when RUN_MIGRATIONS_ON_STARTUP is set to an
+#     explicit truthy value ("1", "true", "yes", "on") — intended for
+#     disposable development containers, not for any real database.
+#
+# DEBUG deliberately plays no part in this. DEBUG also tunes engine echo and
+# logging, and coupling schema changes to it is exactly what allowed a pending
+# migration to sit one accidental `uvicorn app.main:app --reload` away from
+# whatever DATABASE_URL happened to be configured (including the live
+# Supabase connection).
+# ---------------------------------------------------------------------------
+
+_MIGRATION_OPT_IN_ENV = "RUN_MIGRATIONS_ON_STARTUP"
+_TRUTHY = ("1", "true", "yes", "on")
+_FALSY = ("", "0", "false", "no", "off")
+_MIGRATION_TIMEOUT_SECONDS = 120
+
+
+def _migration_opt_in() -> bool:
+    """Read RUN_MIGRATIONS_ON_STARTUP, refusing ambiguity.
+
+    Unset or false means "do not touch the schema at startup". Setting the
+    variable to anything that is not a recognised boolean fails startup rather
+    than guessing: a typo must never silently decide whether a production
+    database gets its schema modified.
+    """
+    raw = os.environ.get(_MIGRATION_OPT_IN_ENV, "")
+    value = raw.strip().lower()
+    if value in _FALSY:
+        return False
+    if value in _TRUTHY:
+        return True
+    raise RuntimeError(
+        f"{_MIGRATION_OPT_IN_ENV}={str(raw)!r} is not a recognised boolean. "
+        "Set it to 1/true/yes/on only for a deliberately disposable database, "
+        "or remove it to keep startup schema-safe."
+    )
+
+
+def maybe_run_startup_migrations() -> None:
+    """Run `alembic upgrade head` ONLY when RUN_MIGRATIONS_ON_STARTUP opts in.
+
+    Uses the interpreter's own alembic module (the bare `alembic` console
+    command is only on PATH inside an activated venv) and the backend directory
+    as the working directory so alembic.ini is found.
+    """
+    if not _migration_opt_in():
+        return
+
+    backend_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        capture_output=True,
+        text=True,
+        timeout=_MIGRATION_TIMEOUT_SECONDS,
+        cwd=backend_root,
+    )
+    if result.returncode != 0:
+        # An explicit opt-in that fails must stop the process: starting the app
+        # on a schema that does not match the code is worse than not starting.
+        raise RuntimeError(
+            "RUN_MIGRATIONS_ON_STARTUP is enabled, but `alembic upgrade head` "
+            f"failed (exit code {result.returncode}):\n{(result.stderr or result.stdout).strip()}"
+        )
+    logging.info("Alembic: migrations applied (RUN_MIGRATIONS_ON_STARTUP=on)")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.scrapers.scheduler import start_scheduler, daily_scrape
 
-    # In dev mode (DEBUG=1), auto-run alembic migrations on startup.
-    # In production, migrations must be run explicitly: alembic upgrade head
-    if settings.debug:
-        try:
-            import subprocess
-            import sys
-            # Invoke the interpreter's own alembic module rather than the bare
-            # `alembic` command. The console script is only on PATH when the
-            # virtual environment is activated, so running the server without
-            # activating it failed with WinError 2 and logged a warning that
-            # looked like a migration failure but was really "command not found".
-            result = subprocess.run(
-                [sys.executable, "-m", "alembic", "upgrade", "head"],
-                capture_output=True, text=True, timeout=120,
-                cwd=os.path.join(os.path.dirname(os.path.dirname(__file__))),
-            )
-            if result.returncode != 0:
-                logging.warning(f"Alembic auto-upgrade failed: {result.stderr}")
-            else:
-                logging.info("Alembic: migrations applied (dev mode)")
-        except Exception as e:
-            logging.warning(f"Alembic auto-upgrade skipped: {e}")
+    # Schema changes must NEVER happen as a side effect of launching the app.
+    # See maybe_run_startup_migrations for the explicit opt-in contract.
+    maybe_run_startup_migrations()
 
     start_scheduler()
 

@@ -91,6 +91,9 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         # Added alongside the notification-management work; enforced by the
         # notification routes and granted to administrators only.
         "notifications.manage",
+        # App-review feedback surfaced to administrators; enforced by
+        # GET /reviews/summary.
+        "reviews.read",
     },
     VERIFICATION_OFFICER: {
         "users.read",
@@ -121,6 +124,11 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "traders.read",
         "reports.read",
         "reports.manage",
+        # The support inbox the officer actually works from, and the ability to
+        # reply/escalate — enforced by the /admin/support routes.
+        "support.read",
+        "support.manage",
+        "reviews.read",
     },
     ANALYST: {
         "users.read",
@@ -134,6 +142,7 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "reports.export",
         "settings.read",
         "features.read",
+        "reviews.read",
     },
 }
 

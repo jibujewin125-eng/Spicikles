@@ -44,15 +44,46 @@ async def get_analytics_overview(
             "color": colors[i % len(colors)],
         })
 
-    rates_result = await db.execute(select(LiveRate))
+    rates_result = await db.execute(
+        select(LiveRate)
+        .order_by(LiveRate.commodity, desc(LiveRate.scraped_at))
+    )
     rates = rates_result.scalars().all()
-    market_trends = []
+    # One row per commodity: latest scrape wins.
+    latest_by_commodity: dict[str, LiveRate] = {}
     for r in rates:
+        latest_by_commodity.setdefault(r.commodity, r)
+
+    market_trends = []
+    price_trend = []
+    for commodity, r in sorted(latest_by_commodity.items()):
+        price = float(r.price_per_kg)
+        price_trend.append(price)
+        # Change vs the most recent historical row before this auction day.
+        prev_row = await db.execute(
+            select(HistoricalRate.price_per_kg)
+            .where(
+                HistoricalRate.commodity == commodity,
+                HistoricalRate.date < (r.auction_date or r.scraped_at.date()),
+            )
+            .order_by(desc(HistoricalRate.date))
+            .limit(1)
+        )
+        previous = prev_row.scalar()
+        change_percent = None
+        if previous:
+            change_percent = round((price - float(previous)) / float(previous) * 100, 1)
         market_trends.append({
             "commodity": r.commodity.replace("_", " ").title(),
-            "price": f"₹{float(r.price_per_kg):,.0f}",
-            "change": "+0%",
-            "up": True,
+            "price": f"₹{price:,.0f}",
+            "change": (
+                f"+{change_percent:.1f}%" if change_percent and change_percent > 0
+                else f"{change_percent:.1f}%" if change_percent and change_percent < 0
+                else "+0%"
+            ),
+            "up": (change_percent or 0) >= 0,
+            "auction_date": r.auction_date.isoformat() if r.auction_date else None,
+            "stale": r.is_indicative,
         })
 
     monthly = await db.execute(

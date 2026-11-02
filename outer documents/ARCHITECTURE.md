@@ -162,7 +162,7 @@ AuthProvider wraps the app and exposes:
 ### Application Bootstrap (`main.py`)
 
 ```
-1. Create async engine + run Alembic migrations (dev mode: auto-upgrade head)
+1. Create async engine (no schema changes at startup; migrations are an explicit operator action or explicit `RUN_MIGRATIONS_ON_STARTUP` opt-in)
 2. Start APScheduler (daily scrape at 06:00 + 18:00 IST + hourly health check)
 3. Run initial daily_scrape() (failures logged, not fatal)
 4. Yield → serve requests

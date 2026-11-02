@@ -140,21 +140,28 @@ async def list_candidates(
 
 
 async def _assert_not_last_super_admin(db: AsyncSession, excluding_user_id) -> None:
-    remaining = int(
-        (
-            await db.execute(
-                select(func.count())
-                .select_from(AdminAssignment)
-                .join(User, User.id == AdminAssignment.user_id)
-                .where(
-                    AdminAssignment.admin_role == SUPER_ADMIN,
-                    AdminAssignment.user_id != excluding_user_id,
-                    User.is_active.is_(True),
-                    User.suspended_at.is_(None),
-                )
-            )
-        ).scalar()
-        or 0
+    """Refuse an operation that would remove the final usable super administrator.
+
+    Concurrency: the count is taken under ``FOR UPDATE`` row locks on ALL
+    super-administrator assignments, so two simultaneous suspends/demotes
+    serialize instead of each seeing the other's target as "still usable" and
+    both removing the last super administrator. Locks are held until this
+    transaction commits (the caller mutates and commits afterwards). Soft-deleted
+    accounts never count as usable either — they cannot be restored.
+    """
+    result = await db.execute(
+        select(AdminAssignment, User)
+        .join(User, User.id == AdminAssignment.user_id)
+        .where(AdminAssignment.admin_role == SUPER_ADMIN)
+        .with_for_update()
+    )
+    remaining = sum(
+        1
+        for _, user in result.all()
+        if user.id != excluding_user_id
+        and user.is_active
+        and user.deleted_at is None
+        and user.suspended_at is None
     )
     if remaining == 0:
         raise conflict(

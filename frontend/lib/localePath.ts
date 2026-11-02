@@ -1,4 +1,4 @@
-import { locales } from "@/i18n";
+import { locales } from "@/i18n/routing";
 
 export const landingRoutes = ["/", "/features", "/pricing", "/contact", "/about"];
 export const authRoutes = ["/login", "/register"];

@@ -3,7 +3,7 @@ import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useNotifications } from "@/lib/NotificationContext";
-import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, LogOut, X, MapPin, Calculator, Briefcase, MessageSquare, Settings, Star, UserCheck } from "lucide-react";
+import { Home, ShoppingBag, BarChart3, Calendar, ListOrdered, ShieldCheck, LogOut, X, MapPin, Calculator, Briefcase, MessageSquare, Settings, UserCheck } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { SidebarProfileCard } from "@/components/account/SidebarProfileCard";
 import { useEffect, useState } from "react";
@@ -35,7 +35,6 @@ const navItems: NavItem[] = [
   { href: "/map", label: "Trader Map", icon: <MapPin size={18} />, roles: ["farmer"] },
   { href: "/calculator", label: "Profit Analyser", icon: <Calculator size={18} />, roles: ["farmer"] },
   { href: "/messages/inbox", label: "Messages", icon: <MessageSquare size={18} />, roles: ["farmer", "trader"] },
-  { href: "/reviews", label: "Rate the app", icon: <Star size={18} />, roles: ["farmer", "trader"] },
   { href: "/settings", label: "Settings", icon: <Settings size={18} /> },
   { href: "/admin", label: "Admin", icon: <ShieldCheck size={18} />, roles: ["admin"] },
 ];

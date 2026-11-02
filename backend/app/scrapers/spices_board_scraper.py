@@ -145,7 +145,7 @@ class SpicesBoardScraper(BaseScraper):
 
                 if day_prices is not None:
                     auction_date, avg_price, max_price = day_prices
-                    await self.upsert_live_rate(db, "cardamom", avg_price, max_price_per_kg=max_price)
+                    await self.upsert_live_rate(db, "cardamom", avg_price, max_price_per_kg=max_price, auction_date=auction_date)
                     result["commodities_found"].append("cardamom")
                     result["scrape_status"] = "success"
                     result["auction_date"] = auction_date

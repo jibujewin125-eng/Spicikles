@@ -72,5 +72,9 @@ jobs:
             # F-16: pin the reviewed commit — never `git pull main` or mutable
             # :latest at deploy time.
             BACKEND_IMAGE=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} FRONTEND_IMAGE=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml pull
+            # Migrations run BEFORE the app starts: `run --rm` launches a one-shot
+            # container from the pinned image with the backend service's env.
+            # (Previously the app started first (`up -d`) and the image did not
+            # even carry alembic/versions/, so the exec-based step could fail.)
+            BACKEND_IMAGE=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} FRONTEND_IMAGE=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml run --rm backend alembic upgrade head
             BACKEND_IMAGE=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} FRONTEND_IMAGE=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml up -d
-            docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.prod.yml exec backend alembic upgrade head

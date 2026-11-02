@@ -185,7 +185,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 12. **`statement_cache_size=0`** is set in `connect_args` to work around asyncpg + pgbouncer issues.
 
-13. **Alembic migrations** — `Base.metadata.create_all` removed from lifespan. Dev mode auto-runs `alembic upgrade head` on startup. Production deploys run migrations via CI/CD.
+13. **Alembic migrations** — `Base.metadata.create_all` removed from lifespan. Startup NEVER runs migrations automatically; `backend/app/main.py` only migrates when `RUN_MIGRATIONS_ON_STARTUP=1/true/yes/on` is explicitly set (intended for disposable dev/test containers). Production deploys run migrations via the CI/CD migration step (`docker compose run --rm backend alembic upgrade head`, run BEFORE `up -d`).
 
 14. **Chat UX** — Messages are optimistically inserted before server confirmation. Status transitions: `sending` (no server ID) → `sent` (server ID assigned) → `read` (recipient viewed). Typing indicators timeout after 1.5s.
 
@@ -197,7 +197,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 18. **Green text needs the theme-aware class.** `--brand-500` `#22c55e` is 8.7:1 on the dark canvas but 1.9:1 on white. Use `text-brand-text` (bound to `--brand-text-hsl`, which flips to green-700 in `.light`). `text-brand-400` and `text-brand-500` are not safe substitutes on light surfaces.
 
-19. **~~Alembic auto-upgrade fails on Windows~~ — fixed.** The startup hook used to shell out to the bare `alembic` command, which is only on PATH with a venv activated, so `WinError 2` logged a fake migration failure. `main.py` now runs `[sys.executable, "-m", "alembic", "upgrade", "head"]` with `cwd=backend`; verified 2026-10-19. Production still runs migrations explicitly.
+19. **Startup Alembic auto-upgrade removed (2026-10-26).** The DEBUG-gated `alembic upgrade head` in `main.py` could apply a pending migration to whatever `DATABASE_URL` was configured the moment a dev server started. It is replaced by an explicit `RUN_MIGRATIONS_ON_STARTUP` opt-in (default off, invalid values fail startup, failures stop the process). DEBUG no longer influences schema changes.
 
 20. **Never traverse lazy ORM relationships in async handlers.** `list(...).replies` inside an endpoint raises `sqlalchemy.exc.MissingGreenlet` (500) because the relationship's lazy IO runs outside the async greenlet. Query child tables explicitly instead — the reports router (notes) and both help routers (replies) do this. Applies to any future 1:N relationship added to the models.
 

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import AdminContext, require_permission
 from app.core.permissions import REPORTS_MANAGE, REPORTS_READ
-from app.models import BidExpression, ContentReport, ReportNote, Trader, TraderBid, User
+from app.models import AdminAssignment, BidExpression, ContentReport, ReportNote, Trader, TraderBid, User
 from app.routers.admin.common import (
     Page,
     bad_request,
@@ -218,6 +218,46 @@ async def reports_summary(
     return {
         "by_status": {status: int(count) for status, count in by_status},
         "open_by_severity": {severity: int(count) for severity, count in by_severity},
+    }
+
+
+@router.get("/assignee-options")
+async def list_assignee_options(
+    db: AsyncSession = Depends(get_db),
+    ctx: AdminContext = Depends(require_permission(REPORTS_MANAGE)),
+):
+    """Administrators the caller may assign a report to, on ``reports.manage``.
+
+    The staff directory (``/admin/staff``) requires ``admins.manage``, which only
+    a super administrator holds — yet ``verification_officer``, ``marketplace_ops``
+    and ``support_officer`` are explicitly authorised to assign reports. Without
+    this endpoint those roles could not populate the assignment dropdown at all.
+    It returns the minimum the assignment flow needs, restricted to usable
+    admin-type accounts (assigned, active, not suspended, not deleted).
+    """
+    result = await db.execute(
+        select(User, AdminAssignment)
+        .join(AdminAssignment, AdminAssignment.user_id == User.id)
+        .where(
+            User.role == "admin",
+            User.is_active.is_(True),
+            User.deleted_at.is_(None),
+            User.suspended_at.is_(None),
+        )
+        .order_by(AdminAssignment.admin_role, User.email)
+        .limit(200)
+    )
+    return {
+        "items": [
+            {
+                "id": str(user.id),
+                "email": user.email,
+                "name": user.name,
+                "admin_role": assignment.admin_role,
+            }
+            for user, assignment in result.all()
+        ],
+        "current_user_id": str(ctx.user.id),
     }
 
 

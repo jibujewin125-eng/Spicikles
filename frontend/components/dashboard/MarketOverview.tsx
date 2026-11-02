@@ -4,38 +4,23 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PriceInsightModal } from "@/components/rates/PriceInsightModal";
+import { useRates } from "@/lib/rates";
+import { RateCard } from "@/components/rates/RateCard";
 
-interface Rate {
-  commodity: string;
-  price_per_kg: number;
-  max_price_per_kg: number;
-  is_indicative: boolean;
-  scraped_at: string;
-}
+const COMMODITIES = ["cardamom", "black_pepper", "nutmeg", "turmeric"];
 
-const commodityMeta: Record<string, { name: string }> = {
-  cardamom: { name: "Cardamom" },
-  black_pepper: { name: "Black Pepper" },
-  nutmeg: { name: "Nutmeg" },
-  turmeric: { name: "Turmeric" },
+const COMMODITY_LABELS: Record<string, string> = {
+  cardamom: "Cardamom",
+  black_pepper: "Black Pepper",
+  nutmeg: "Nutmeg",
+  turmeric: "Turmeric",
 };
 
 export function MarketOverview({ loading }: { loading?: boolean }) {
-  const [rates, setRates] = useState<Record<string, Rate>>({});
+  const { rates, loading: ratesLoading, error } = useRates();
   const [insightCommodity, setInsightCommodity] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch("/api/rates/live", { credentials: "include" })
-      .then(r => r.json())
-      .then(data => {
-        const mapped: Record<string, Rate> = {};
-        (data.rates || []).forEach((r: Rate) => { mapped[r.commodity] = r; });
-        setRates(mapped);
-      })
-      .catch((err) => console.error("[MarketOverview] Failed to load rates:", err));
-  }, []);
-
-  if (loading) {
+  if (loading || ratesLoading) {
     return (
       <Card className="p-5 border-border bg-card">
         <div className="flex items-center justify-between mb-4">
@@ -51,7 +36,7 @@ export function MarketOverview({ loading }: { loading?: boolean }) {
     );
   }
 
-  const commodities = ["cardamom", "black_pepper", "nutmeg", "turmeric"];
+  const allFailed = error && Object.values(rates).every((r) => r.stale && !r.price);
 
   return (
     <>
@@ -63,44 +48,23 @@ export function MarketOverview({ loading }: { loading?: boolean }) {
           </Badge>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {commodities.map((sym) => {
-            const r = rates[sym];
-            const meta = commodityMeta[sym] || { name: sym };
-            const hasBoth = r && r.max_price_per_kg && Math.abs(r.max_price_per_kg - r.price_per_kg) > 0.01;
-
+          {COMMODITIES.map((sym) => {
+            const rate = rates[sym];
             return (
-              <div
+              <RateCard
                 key={sym}
+                rate={rate}
+                label={COMMODITY_LABELS[sym] || sym}
                 onClick={() => setInsightCommodity(sym)}
-                className="p-4 rounded-xl border border-border bg-muted/10 cursor-pointer hover:bg-muted/20 transition-colors"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-muted-foreground truncate">{meta.name}</span>
-                </div>
-                {hasBoth ? (
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-baseline gap-1 whitespace-nowrap">
-                      <span className="text-lg font-extrabold text-amber-500">₹{r.max_price_per_kg?.toFixed(0)}</span>
-                      <span className="text-xs text-amber-500/70">/kg</span>
-                    </div>
-                    <div className="flex items-baseline gap-1 text-xs whitespace-nowrap">
-                      <span className="font-bold text-brand-text">Save</span>
-                      <span className="font-semibold text-brand-text">₹{r.price_per_kg?.toFixed(0)}</span>
-                      <span className="text-brand-text/70">/kg</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-baseline gap-1 whitespace-nowrap">
-                    <span className="text-lg font-extrabold text-amber-500">
-                      {r ? `₹${r.price_per_kg?.toFixed(0)}` : <Skeleton className="h-6 w-16 inline-block align-middle" />}
-                    </span>
-                    <span className="text-xs text-amber-500/70">/kg</span>
-                  </div>
-                )}
-              </div>
+              />
             );
           })}
         </div>
+        {allFailed && (
+          <div className="mt-3 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive">
+            Unable to reach the price source right now. Showing last-known indicative rates — verify before trading.
+          </div>
+        )}
       </Card>
       <PriceInsightModal
         commodity={insightCommodity || ""}

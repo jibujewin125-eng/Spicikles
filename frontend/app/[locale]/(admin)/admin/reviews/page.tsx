@@ -96,7 +96,7 @@ export default function AdminReviewsPage() {
           <EmptyState
             icon={<Star className="h-6 w-6" />}
             title="No ratings yet"
-            description="Once users rate the app from the sidebar's “Rate the app” page, the scorecard appears here."
+            description="Once users rate the app from Settings → “Rate the app”, the scorecard appears here."
           />
         </div>
       ) : (
