@@ -1,6 +1,13 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator, field_validator
-from typing import Optional, Literal
-from datetime import datetime, date
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    model_validator,
+)
 
 
 class RegisterRequest(BaseModel):
@@ -8,7 +15,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     confirm_password: str
     role: Literal["farmer", "trader"]
-    name: Optional[str] = None
+    name: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -29,7 +36,7 @@ class RefreshRequest(BaseModel):
 
 class UserResponse(BaseModel):
     id: str
-    name: Optional[str] = None
+    name: str | None = None
     email: str
     role: str
     created_at: datetime
@@ -41,14 +48,14 @@ class LiveRateResponse(BaseModel):
     id: str
     commodity: str
     price_per_kg: float
-    max_price_per_kg: Optional[float] = None
+    max_price_per_kg: float | None = None
     unit: str
-    source: Optional[str]
+    source: str | None
     is_indicative: bool
     scraped_at: datetime
-    auction_date: Optional[date] = None
-    previous_price_per_kg: Optional[float] = None
-    change_percent: Optional[float] = None
+    auction_date: date | None = None
+    previous_price_per_kg: float | None = None
+    change_percent: float | None = None
     stale: bool = False
 
     model_config = ConfigDict(from_attributes=True)
@@ -64,12 +71,12 @@ class TraderResponse(BaseModel):
     id: str
     store_name: str
     verified: bool
-    business_type: Optional[str] = None
-    distance_km: Optional[float] = None
-    zone: Optional[str] = None
-    commodity: Optional[str] = None
-    bid_price_per_kg: Optional[float] = None
-    active_until: Optional[datetime] = None
+    business_type: str | None = None
+    distance_km: float | None = None
+    zone: str | None = None
+    commodity: str | None = None
+    bid_price_per_kg: float | None = None
+    active_until: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -78,12 +85,12 @@ class TraderDetailPremium(BaseModel):
     id: str
     store_name: str
     verified: bool
-    business_type: Optional[str] = None
-    address: Optional[str] = None
-    distance_km: Optional[float] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    zone: Optional[str] = None
+    business_type: str | None = None
+    address: str | None = None
+    distance_km: float | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    zone: str | None = None
     current_bids: list[dict] = []
 
     model_config = ConfigDict(from_attributes=True)
@@ -103,17 +110,19 @@ class ProfitAdvancedCosts(BaseModel):
 
 
 class ProfitAnalyseRequest(BaseModel):
-    spice: Literal["cardamom", "black_pepper", "turmeric", "ginger", "nutmeg", "coriander", "other"]
+    spice: Literal[
+        "cardamom", "black_pepper", "turmeric", "ginger", "nutmeg", "coriander", "other"
+    ]
     raw_weight_kg: float = Field(gt=0)
     processed_weight_kg: float = Field(gt=0)
     raw_cost_per_kg: float = Field(ge=0)
     processing_cost: float = Field(ge=0)
-    advanced_costs: Optional[ProfitAdvancedCosts] = None
+    advanced_costs: ProfitAdvancedCosts | None = None
     selling_price_per_kg: float = Field(ge=0)
     # Farmer-entered expected yield range (estimates, never scientific
     # benchmarks). Both or neither — required for a yield rating.
-    expected_min_yield: Optional[float] = Field(default=None, gt=0, le=100)
-    expected_max_yield: Optional[float] = Field(default=None, gt=0, le=100)
+    expected_min_yield: float | None = Field(default=None, gt=0, le=100)
+    expected_max_yield: float | None = Field(default=None, gt=0, le=100)
 
     @model_validator(mode="after")
     def check_batch(self):
@@ -122,7 +131,9 @@ class ProfitAnalyseRequest(BaseModel):
         has_min = self.expected_min_yield is not None
         has_max = self.expected_max_yield is not None
         if has_min != has_max:
-            raise ValueError("Enter both minimum and maximum expected yield, or leave both empty.")
+            raise ValueError(
+                "Enter both minimum and maximum expected yield, or leave both empty."
+            )
         if (
             has_min
             and has_max
@@ -171,8 +182,8 @@ class ProfitAnalyseResponse(BaseModel):
     raw_cost_per_kg: float = 0
     processing_cost: float = 0
     selling_price_per_kg: float = 0
-    expected_min_yield: Optional[float] = None
-    expected_max_yield: Optional[float] = None
+    expected_min_yield: float | None = None
+    expected_max_yield: float | None = None
     ratio_x: float
     yield_percent: float
     yield_loss_percent: float
@@ -187,15 +198,15 @@ class ProfitAnalyseResponse(BaseModel):
     break_even_price: float
     break_even_gap_per_kg: float
     benchmark_provided: bool
-    expected_midpoint: Optional[float] = None
-    deviation_from_benchmark: Optional[float] = None
+    expected_midpoint: float | None = None
+    deviation_from_benchmark: float | None = None
     yield_assessment: str
     financial_assessment: str
     overall_assessment: str
     scenarios: list[ProfitScenario]
     opportunity: ProfitOpportunity
     takeaway: ProfitTakeaway
-    created_at: Optional[datetime] = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -208,9 +219,16 @@ class ProfitAnalyseResponse(BaseModel):
             if "id" in data and not isinstance(data["id"], str):
                 data["id"] = str(data["id"])
             for field in (
-                "ratio_x", "yield_percent", "yield_loss_percent", "raw_material_cost",
-                "total_cost", "revenue", "profit", "profit_margin",
-                "effective_cost_per_kg", "break_even_price",
+                "ratio_x",
+                "yield_percent",
+                "yield_loss_percent",
+                "raw_material_cost",
+                "total_cost",
+                "revenue",
+                "profit",
+                "profit_margin",
+                "effective_cost_per_kg",
+                "break_even_price",
             ):
                 if field in data and hasattr(data[field], "__float__"):
                     data[field] = float(data[field])
@@ -247,9 +265,16 @@ class ProfitHistoryItem(BaseModel):
                 if field in data and not isinstance(data[field], str):
                     data[field] = str(data[field])
             for field in (
-                "raw_weight_kg", "processed_weight_kg", "ratio_x", "yield_percent",
-                "total_cost", "revenue", "profit", "profit_margin",
-                "break_even_price", "selling_price_per_kg",
+                "raw_weight_kg",
+                "processed_weight_kg",
+                "ratio_x",
+                "yield_percent",
+                "total_cost",
+                "revenue",
+                "profit",
+                "profit_margin",
+                "break_even_price",
+                "selling_price_per_kg",
             ):
                 if field in data and hasattr(data[field], "__float__"):
                     data[field] = float(data[field])
@@ -258,28 +283,26 @@ class ProfitHistoryItem(BaseModel):
 
 class ProfitTrendsResponse(BaseModel):
     batch_count: int
-    avg_yield_percent: Optional[float] = None
-    best_yield_percent: Optional[float] = None
-    worst_yield_percent: Optional[float] = None
-    avg_profit: Optional[float] = None
-    best_profit: Optional[float] = None
-    yield_delta_last5: Optional[float] = None
-    profit_delta_last5: Optional[float] = None
+    avg_yield_percent: float | None = None
+    best_yield_percent: float | None = None
+    worst_yield_percent: float | None = None
+    avg_profit: float | None = None
+    best_profit: float | None = None
+    yield_delta_last5: float | None = None
+    profit_delta_last5: float | None = None
 
 
 class TraderBidCreate(BaseModel):
     commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]
     bid_price_per_kg: float = Field(gt=0)
-    image_url: Optional[str] = None
-    active_until: Optional[datetime] = None
-
-
+    image_url: str | None = None
+    active_until: datetime | None = None
 
 
 class TraderBidUpdate(BaseModel):
-    commodity: Optional[Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]] = None
-    bid_price_per_kg: Optional[float] = Field(default=None, gt=0)
-    active_until: Optional[datetime] = None
+    commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"] | None = None
+    bid_price_per_kg: float | None = Field(default=None, gt=0)
+    active_until: datetime | None = None
 
 
 class TraderBidResponse(BaseModel):
@@ -288,23 +311,25 @@ class TraderBidResponse(BaseModel):
     public_id: str
     commodity: str
     bid_price_per_kg: float
-    image_url: Optional[str] = None
-    active_until: Optional[datetime]
+    image_url: str | None = None
+    active_until: datetime | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
-    @model_validator(mode='before')
+    @model_validator(mode="before")
     @classmethod
     def convert_uuids(cls, data):
-        if hasattr(data, '__dict__'):
-            data = {k: v for k, v in data.__dict__.items() if not k.startswith('_')}
+        if hasattr(data, "__dict__"):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith("_")}
         # Strip internal identifiers even if present on the ORM object.
         if isinstance(data, dict):
             data.pop("id", None)
             data.pop("trader_id", None)
-        if 'bid_price_per_kg' in data and hasattr(data['bid_price_per_kg'], '__float__'):
-            data['bid_price_per_kg'] = float(data['bid_price_per_kg'])
+        if "bid_price_per_kg" in data and hasattr(
+            data["bid_price_per_kg"], "__float__"
+        ):
+            data["bid_price_per_kg"] = float(data["bid_price_per_kg"])
         return data
 
 
@@ -323,7 +348,7 @@ class TraderCityLocationUpdate(BaseModel):
     resolves it to canonical names + a coarse centroid. No client coordinates."""
 
     city_query: str = Field(min_length=2, max_length=160)
-    landmark_note: Optional[str] = Field(default=None, max_length=120)
+    landmark_note: str | None = Field(default=None, max_length=120)
 
 
 class BidExpressionResponse(BaseModel):
@@ -337,11 +362,11 @@ class BidExpressionResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    @model_validator(mode='before')
+    @model_validator(mode="before")
     @classmethod
     def convert_uuids(cls, data):
-        if hasattr(data, '__dict__'):
-            data = {k: v for k, v in data.__dict__.items() if not k.startswith('_')}
+        if hasattr(data, "__dict__"):
+            data = {k: v for k, v in data.__dict__.items() if not k.startswith("_")}
         for field in ("id", "farmer_id", "trader_bid_id"):
             if field in data and not isinstance(data[field], str):
                 data[field] = str(data[field])
@@ -354,18 +379,18 @@ class CalendarEntryCreate(BaseModel):
     commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]
     qty_kg: float = Field(gt=0)
     price_per_kg: float = Field(gt=0)
-    trader_name: Optional[str] = None
+    trader_name: str | None = None
     sale_date: date
-    notes: Optional[str] = None
+    notes: str | None = None
 
 
 class CalendarEntryUpdate(BaseModel):
-    commodity: Optional[Literal["cardamom", "black_pepper", "nutmeg", "turmeric"]] = None
-    qty_kg: Optional[float] = None
-    price_per_kg: Optional[float] = None
-    trader_name: Optional[str] = None
-    sale_date: Optional[date] = None
-    notes: Optional[str] = None
+    commodity: Literal["cardamom", "black_pepper", "nutmeg", "turmeric"] | None = None
+    qty_kg: float | None = None
+    price_per_kg: float | None = None
+    trader_name: str | None = None
+    sale_date: date | None = None
+    notes: str | None = None
 
 
 class CalendarEntryResponse(BaseModel):
@@ -375,9 +400,9 @@ class CalendarEntryResponse(BaseModel):
     qty_kg: float
     price_per_kg: float
     total_revenue: float
-    trader_name: Optional[str]
+    trader_name: str | None
     sale_date: date
-    notes: Optional[str]
+    notes: str | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -385,7 +410,7 @@ class CalendarEntryResponse(BaseModel):
 class CalendarDashboardResponse(BaseModel):
     total_revenue_this_month: float
     total_revenue_this_year: float
-    best_performing_spice: Optional[str]
+    best_performing_spice: str | None
     avg_price_realized: float
     avg_market_price: float
     monthly_revenue: list[dict]
@@ -407,18 +432,18 @@ class NotificationResponse(BaseModel):
 
 
 class NotificationPreferenceUpdate(BaseModel):
-    push_enabled: Optional[bool] = None
-    email_enabled: Optional[bool] = None
-    sound_enabled: Optional[bool] = None
-    quiet_hours_start: Optional[str] = None
-    quiet_hours_end: Optional[str] = None
-    per_type: Optional[dict] = None
+    push_enabled: bool | None = None
+    email_enabled: bool | None = None
+    sound_enabled: bool | None = None
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+    per_type: dict | None = None
 
 
 class UserProfileUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
-    email: Optional[EmailStr] = None
-    avatar_url: Optional[str] = None
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    email: EmailStr | None = None
+    avatar_url: str | None = None
 
 
 class PasswordChangeRequest(BaseModel):
@@ -432,22 +457,22 @@ class ChangeUsernameRequest(BaseModel):
 
 
 class UserSettingsUpdate(BaseModel):
-    preferred_commodities: Optional[list[str]] = None
-    preferred_unit: Optional[str] = None
-    preferred_payment_method: Optional[str] = None
-    preferred_delivery_method: Optional[str] = None
-    preferred_buying_area: Optional[str] = None
-    preferred_quantity_range: Optional[str] = None
-    preferred_quality_grade: Optional[str] = None
-    theme: Optional[str] = None
-    language: Optional[str] = None
-    currency: Optional[str] = None
+    preferred_commodities: list[str] | None = None
+    preferred_unit: str | None = None
+    preferred_payment_method: str | None = None
+    preferred_delivery_method: str | None = None
+    preferred_buying_area: str | None = None
+    preferred_quantity_range: str | None = None
+    preferred_quality_grade: str | None = None
+    theme: str | None = None
+    language: str | None = None
+    currency: str | None = None
 
 
 class PrivacySettingsUpdate(BaseModel):
-    profile_discoverable: Optional[bool] = None
-    show_approximate_location: Optional[bool] = None
-    contact_permissions: Optional[str] = None
+    profile_discoverable: bool | None = None
+    show_approximate_location: bool | None = None
+    contact_permissions: str | None = None
 
 
 class TwoFactorSetupResponse(BaseModel):
@@ -480,7 +505,7 @@ class AdminSendRecoveryRequest(BaseModel):
 
 class AccountDeactivationRequest(BaseModel):
     password: str
-    reason: Optional[str] = None
+    reason: str | None = None
 
 
 class AccountDeletionRequest(BaseModel):
@@ -489,9 +514,9 @@ class AccountDeletionRequest(BaseModel):
 
 
 class TraderProfileUpdate(BaseModel):
-    store_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
-    zone: Optional[str] = Field(default=None, max_length=100)
-    address: Optional[str] = Field(default=None, max_length=500)
+    store_name: str | None = Field(default=None, min_length=1, max_length=255)
+    zone: str | None = Field(default=None, max_length=100)
+    address: str | None = Field(default=None, max_length=500)
 
 
 class MessageResponse(BaseModel):
@@ -515,7 +540,7 @@ class MessageResponse(BaseModel):
         for field in ("id", "sender_id", "receiver_id", "expression_id"):
             if field in data and not isinstance(data[field], str):
                 data[field] = str(data[field])
-        if "sender" in data and data["sender"]:
+        if data.get("sender"):
             sender = data["sender"]
             data["sender_name"] = sender.name or sender.email.split("@")[0]
             data["sender_role"] = sender.role
@@ -533,6 +558,6 @@ class ConversationResponse(BaseModel):
     other_user_id: str
     other_user_name: str
     other_user_role: str
-    last_message: Optional[MessageResponse] = None
+    last_message: MessageResponse | None = None
     unread_count: int = 0
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None

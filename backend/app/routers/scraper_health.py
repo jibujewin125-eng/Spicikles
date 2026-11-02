@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.deps import require_permission
 from app.core.permissions import HEALTH_READ
-from app.services.scraper_service import get_all_scrapers_health, check_data_freshness
+from app.services.scraper_service import check_data_freshness, get_all_scrapers_health
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 

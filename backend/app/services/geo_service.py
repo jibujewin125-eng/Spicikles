@@ -23,11 +23,14 @@ async def calculate_distance(
         FROM traders
         WHERE id = :trader_id AND location IS NOT NULL
     """)
-    result = await db.execute(query, {
-        "farmer_lat": farmer_lat,
-        "farmer_lng": farmer_lng,
-        "trader_id": trader_id,
-    })
+    result = await db.execute(
+        query,
+        {
+            "farmer_lat": farmer_lat,
+            "farmer_lng": farmer_lng,
+            "trader_id": trader_id,
+        },
+    )
     row = result.fetchone()
     return float(row[0]) if row and row[0] is not None else None
 
@@ -61,7 +64,9 @@ async def find_nearby_traders(
     commodity_filter = (
         "\n              AND b.commodity = :commodity" if commodity is not None else ""
     )
-    commodity_where = "\n          AND tb.id IS NOT NULL" if commodity is not None else ""
+    commodity_where = (
+        "\n          AND tb.id IS NOT NULL" if commodity is not None else ""
+    )
     params: dict = {"lat": lat, "lng": lng, "radius": radius_km * 1000}
     if commodity is not None:
         params["commodity"] = commodity
@@ -176,7 +181,12 @@ async def resolve_city(query: str) -> dict:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
             resp = await client.get(
                 NOMINATIM_URL,
-                params={"q": query.strip(), "format": "json", "limit": 5, "addressdetails": 1},
+                params={
+                    "q": query.strip(),
+                    "format": "json",
+                    "limit": 5,
+                    "addressdetails": 1,
+                },
                 headers={"User-Agent": NOMINATIM_USER_AGENT},
             )
             resp.raise_for_status()

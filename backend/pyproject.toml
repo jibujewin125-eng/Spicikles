@@ -1,0 +1,61 @@
+# Backend Ruff configuration (CI repair, 2026-02).
+#
+# CI runs `ruff check app/` and `ruff format --check app/` from backend/.
+# No config existed before, meaning only Ruff's default rules (E4/E7/E9/F)
+# ran. This file formalizes the enforced rule set so CI checks exactly what
+# the CI-repair standard requires:
+#   - Ruff's original baseline (E4/E7/E9/F) is preserved — nothing disabled.
+#   - The reported failure classes are added: I001 isort, B008 bugbear,
+#     LOG015/LOG014 logging, UP017/UP035 pyupgrade, PLC0206 dict iteration,
+#     DTZ003 naive datetime.
+# Runtime is Python 3.12 in CI (>= 3.11 supports `datetime.UTC`).
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+  "E4", "E7", "E9", # ruff baseline (unchanged)
+  "F",       # pyflakes            — F401 unused import, F541 f-string
+  "I",       # isort               — I001 unsorted imports
+  "B",       # flake8-bugbear      — B008 mutable call default
+  "LOG",     # flake8-logging      — LOG015 root logger, LOG014 exc_info
+  "UP",      # pyupgrade           — UP017 timezone.utc -> UTC, UP035 legacy imports
+  "PLC0206", # pylint-convention   — iterate dict with .items()
+  "DTZ",     # flake8-datetimez    — DTZ003 naive datetime.now()
+  "BLE001",  # blind-except        — broad Exception handlers need intent
+  "SIM102",  # collapsible-if
+  "SIM103",  # needless-bool-return
+  "RUF019",  # "key in dict.keys()" -> "key in dict"
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# B008 ("function call in default argument") conflicts with FastAPI's
+# dependency-injection convention, where cheap immutable calls are the
+# documented pattern:
+#   async def endpoint(user=Depends(get_current_user)) -> ...
+# Allow-list FastAPI's DI markers plus this app's custom dependency factories
+# (app/core/deps.py, app/core/database.py, app/core/redis.py,
+# app/core/rls.py) so working route handlers need no rewriting.
+extend-immutable-calls = [
+  "fastapi.Depends",
+  "fastapi.Query",
+  "fastapi.Body",
+  "fastapi.Path",
+  "fastapi.Header",
+  "fastapi.Cookie",
+  "fastapi.File",
+  "fastapi.Form",
+  "fastapi.Security",
+  "fastapi.security.HTTPBearer",
+  "app.core.database.get_db",
+  "app.core.redis.get_redis",
+  "app.core.deps.get_current_user",
+  "app.core.deps.require_role",
+  "app.core.deps.require_permission",
+  "app.core.deps.feature_gate",  # verified read-only flag-gate DI factory
+  "app.core.rls.get_current_user_id",
+]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = false
+combine-as-imports = true

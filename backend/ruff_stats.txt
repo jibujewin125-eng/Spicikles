@@ -1,0 +1,10 @@
+﻿15	BLE001	blind-except
+ 4	B904  	raise-without-from-inside-except
+ 2	F401  	unused-import
+ 1	DTZ007	call-datetime-strptime-without-zone
+ 1	SIM102	collapsible-if
+ 1	      	invalid-syntax
+ 1	SIM103	needless-bool
+ 1	E712  	true-false-comparison
+Found 26 errors.
+2 unsafe fixes available with `--fix --unsafe-fixes`.

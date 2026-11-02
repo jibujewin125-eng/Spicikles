@@ -14,7 +14,7 @@ with no data behind them.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -27,7 +27,6 @@ from app.core.permissions import TRADERS_READ, TRADERS_UPDATE, TRADERS_VERIFY
 from app.models import AuditLog, Trader, TraderBid, User
 from app.routers.admin.common import (
     Page,
-    actor_from,
     conflict,
     count_rows,
     not_found,
@@ -40,7 +39,9 @@ from app.services import audit as audit_service
 
 router = APIRouter(prefix="/traders", tags=["admin"])
 
-VerificationStatus = Literal["pending", "in_review", "needs_info", "approved", "rejected"]
+VerificationStatus = Literal[
+    "pending", "in_review", "needs_info", "approved", "rejected"
+]
 
 
 def _trader_row(trader: Trader, user: User | None) -> dict:
@@ -90,10 +91,7 @@ async def list_traders(
     """
     page, page_size = pagination_params(page, page_size)
 
-    query = (
-        select(Trader, User)
-        .outerjoin(User, User.id == Trader.user_id)
-    )
+    query = select(Trader, User).outerjoin(User, User.id == Trader.user_id)
 
     if verified is not None:
         query = query.where(Trader.verified.is_(verified))
@@ -144,7 +142,9 @@ async def list_zones(
         .group_by(Trader.zone)
         .order_by(Trader.zone)
     )
-    return {"zones": [{"zone": zone, "count": int(count)} for zone, count in result.all()]}
+    return {
+        "zones": [{"zone": zone, "count": int(count)} for zone, count in result.all()]
+    }
 
 
 @router.get("/{trader_id}")
@@ -175,13 +175,20 @@ async def get_trader(
     )
 
     decisions = (
-        await db.execute(
-            select(AuditLog)
-            .where(AuditLog.entity_type == "trader", AuditLog.entity_id == str(trader.id))
-            .order_by(AuditLog.created_at.desc())
-            .limit(20)
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(
+                    AuditLog.entity_type == "trader",
+                    AuditLog.entity_id == str(trader.id),
+                )
+                .order_by(AuditLog.created_at.desc())
+                .limit(20)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     payload["decisions"] = [
         {
             "id": str(d.id),
@@ -222,7 +229,7 @@ async def _apply_decision(
     # The single source of truth that traders.py checks when creating a bid.
     trader.verified = new_status == "approved"
     if new_status == "approved":
-        trader.verified_at = datetime.now(timezone.utc)
+        trader.verified_at = datetime.now(UTC)
         trader.verified_by = ctx.user.id
     else:
         trader.verified_at = None

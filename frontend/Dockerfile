@@ -2,7 +2,13 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-COPY package.json package-lock.json* tsconfig.json next.config.js tailwind.config.js postcss.config.js i18n.ts ./
+ENV DOCKER_BUILD=1
+
+# CI-repair (2026-02): the 2025-era file list copied deleted files
+# (next.config.js, tailwind.config.js, postcss.config.js, i18n.ts were
+# removed by the ESM/vinext migration). Copy the current build inputs only —
+# npm ci requires package.json + package-lock.json first.
+COPY package.json package-lock.json* tsconfig.json next.config.mjs tailwind.config.cjs postcss.config.cjs ./
 RUN npm ci
 
 COPY . .

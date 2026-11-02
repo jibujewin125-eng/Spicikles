@@ -2,8 +2,7 @@ import asyncio
 import json
 import logging
 import re
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 import httpx
 from bs4 import BeautifulSoup
@@ -13,8 +12,12 @@ from app.services.scraper_service import BaseScraper
 
 logger = logging.getLogger("spicikles.scraper.spices_board")
 
-SMALL_CARDAMOM_URL = "https://www.indianspices.com/marketing/price/domestic/daily-price-small.html"
-LARGE_CARDAMOM_URL = "https://www.indianspices.com/marketing/price/domestic/daily-price-large.html"
+SMALL_CARDAMOM_URL = (
+    "https://www.indianspices.com/marketing/price/domestic/daily-price-small.html"
+)
+LARGE_CARDAMOM_URL = (
+    "https://www.indianspices.com/marketing/price/domestic/daily-price-large.html"
+)
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -58,7 +61,7 @@ def _mean(pairs: list[tuple[float, float]]) -> tuple[float, float]:
     )
 
 
-def latest_auction_day_prices(records: list[dict]) -> Optional[tuple[str, float, float]]:
+def latest_auction_day_prices(records: list[dict]) -> tuple[str, float, float] | None:
     """Mean (avg, max) ₹/kg across the auctioneers of the most recent day.
 
     Returns ``(auction_date, avg_price, max_price)`` or None when nothing parses.
@@ -70,7 +73,9 @@ def latest_auction_day_prices(records: list[dict]) -> Optional[tuple[str, float,
             max_price = float(record["maxprice"])
         except (KeyError, TypeError, ValueError):
             continue
-        by_day.setdefault(str(record["auction_date"]), []).append((avg_price, max_price))
+        by_day.setdefault(str(record["auction_date"]), []).append(
+            (avg_price, max_price)
+        )
 
     if not by_day:
         return None
@@ -80,7 +85,7 @@ def latest_auction_day_prices(records: list[dict]) -> Optional[tuple[str, float,
     return latest, avg_price, max_price
 
 
-def latest_table_day_prices(soup: BeautifulSoup) -> Optional[tuple[str, float, float]]:
+def latest_table_day_prices(soup: BeautifulSoup) -> tuple[str, float, float] | None:
     """Fallback for when the JSON archive is absent: the newest table day only.
 
     The table's columns are
@@ -99,7 +104,7 @@ def latest_table_day_prices(soup: BeautifulSoup) -> Optional[tuple[str, float, f
         if len(cols) < 9:
             continue
         try:
-            day = datetime.strptime(cols[1].get_text(strip=True), TABLE_DATE_FORMAT)
+            day = datetime.strptime(cols[1].get_text(strip=True), TABLE_DATE_FORMAT)  # noqa: DTZ007
             max_price = float(cols[6].get_text(strip=True).replace(",", ""))
             avg_price = float(cols[8].get_text(strip=True).replace(",", ""))
         except (ValueError, TypeError):
@@ -122,13 +127,15 @@ class SpicesBoardScraper(BaseScraper):
         result = {
             "source_url": self.source_url,
             "scrape_status": "failed",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "commodities_found": [],
         }
 
         async with async_session_factory() as db:
             try:
-                async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                async with httpx.AsyncClient(
+                    timeout=15.0, follow_redirects=True
+                ) as client:
                     response = await client.get(
                         SMALL_CARDAMOM_URL,
                         headers={"User-Agent": USER_AGENT},
@@ -138,14 +145,24 @@ class SpicesBoardScraper(BaseScraper):
                 soup = BeautifulSoup(response.text, "lxml")
 
                 # Prefer the archive: the latest auction day, not a blend.
-                day_prices = latest_auction_day_prices(extract_archive_records(response.text))
+                day_prices = latest_auction_day_prices(
+                    extract_archive_records(response.text)
+                )
                 if day_prices is None:
-                    logger.warning("Small Cardamom archive JSON missing — falling back to table")
+                    logger.warning(
+                        "Small Cardamom archive JSON missing — falling back to table"
+                    )
                     day_prices = latest_table_day_prices(soup)
 
                 if day_prices is not None:
                     auction_date, avg_price, max_price = day_prices
-                    await self.upsert_live_rate(db, "cardamom", avg_price, max_price_per_kg=max_price, auction_date=auction_date)
+                    await self.upsert_live_rate(
+                        db,
+                        "cardamom",
+                        avg_price,
+                        max_price_per_kg=max_price,
+                        auction_date=auction_date,
+                    )
                     result["commodities_found"].append("cardamom")
                     result["scrape_status"] = "success"
                     result["auction_date"] = auction_date
@@ -159,7 +176,9 @@ class SpicesBoardScraper(BaseScraper):
 
                 # Also try Large Cardamom (separate call)
                 try:
-                    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                    async with httpx.AsyncClient(
+                        timeout=15.0, follow_redirects=True
+                    ) as client:
                         resp2 = await client.get(
                             LARGE_CARDAMOM_URL,
                             headers={"User-Agent": USER_AGENT},
@@ -175,15 +194,20 @@ class SpicesBoardScraper(BaseScraper):
                         for row in lrows:
                             cols = row.find_all("td")
                             if len(cols) >= 5:
-                                price_text = cols[4].get_text(strip=True).replace(",", "")
+                                price_text = (
+                                    cols[4].get_text(strip=True).replace(",", "")
+                                )
                                 try:
                                     prices.append(float(price_text))
                                 except (ValueError, TypeError):
                                     pass
                         # Large cardamom prices are for "large_cardamom" - we don't track this
                         # but we could if needed
-                        logger.info(f"Large Cardamom: {len(prices)} prices found (not stored)")
-                except Exception as e:
+                        logger.info(
+                            f"Large Cardamom: {len(prices)} prices found (not stored)"
+                        )
+                except Exception as e:  # noqa: BLE001 — external large-cardamom scrape;
+                    # failure is non-critical (not stored), any failure mode logged.
                     logger.warning(f"Large Cardamom scrape failed (non-critical): {e}")
 
                 await db.commit()

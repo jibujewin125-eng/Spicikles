@@ -37,7 +37,9 @@ async def resolve_bid(value: str, db: AsyncSession) -> TraderBid | None:
     candidate = (value or "").strip()
 
     if is_public_id(candidate):
-        result = await db.execute(select(TraderBid).where(TraderBid.public_id == candidate.lower()))
+        result = await db.execute(
+            select(TraderBid).where(TraderBid.public_id == candidate.lower())
+        )
         bid = result.scalar_one_or_none()
         if bid is not None:
             return bid
@@ -81,10 +83,10 @@ def bid_lookup_clause(value: str):
 
     try:
         bid_uuid = uuid.UUID(candidate)
-    except (ValueError, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid bid reference", "code": "INVALID_ID"},
-        )
+        ) from exc
 
     return TraderBid.id == bid_uuid

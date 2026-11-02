@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -109,7 +109,10 @@ class EmergencyState:
         """An expired control is treated as inactive without needing a write."""
         if not self.active:
             return False
-        if self.expires_at is not None and self.expires_at <= datetime.now(timezone.utc):
+        # noqa: SIM103 — the two early returns guard separate predicates: an
+        # inactive control stays inactive *regardless* of its expiry, so the
+        # conditions must not merge into a single ``not(... or expired)`` check.
+        if self.expires_at is not None and self.expires_at <= datetime.now(UTC):  # noqa: SIM103
             return False
         return True
 
@@ -181,7 +184,9 @@ async def get_cached_states(db: AsyncSession) -> dict[str, EmergencyState]:
             exc_info=True,
         )
         states = {
-            key: EmergencyState(key=key, active=False, reason=None, activated_at=None, expires_at=None)
+            key: EmergencyState(
+                key=key, active=False, reason=None, activated_at=None, expires_at=None
+            )
             for key in ALL_CONTROLS
         }
 
@@ -206,7 +211,9 @@ async def set_control(
     expires_at: datetime | None = None,
 ) -> tuple[EmergencyControl, bool, bool]:
     """Activate or clear a control. Returns ``(row, before, after)``."""
-    result = await db.execute(select(EmergencyControl).where(EmergencyControl.key == key))
+    result = await db.execute(
+        select(EmergencyControl).where(EmergencyControl.key == key)
+    )
     row = result.scalar_one_or_none()
     if row is None:
         raise ValueError(f"Unknown emergency control '{key}'.")
@@ -216,14 +223,14 @@ async def set_control(
     if active:
         row.reason = reason
         row.activated_by = actor_id
-        row.activated_at = datetime.now(timezone.utc)
+        row.activated_at = datetime.now(UTC)
         row.expires_at = expires_at
     else:
         # Retain the reason for the audit trail's benefit but clear the live
         # activation fields, so an inactive row never looks currently engaged.
         row.reason = reason
         row.activated_by = actor_id
-        row.activated_at = datetime.now(timezone.utc)
+        row.activated_at = datetime.now(UTC)
         row.expires_at = None
     await db.flush()
     # Make the change visible to this process immediately rather than waiting

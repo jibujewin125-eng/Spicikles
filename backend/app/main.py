@@ -5,18 +5,45 @@ import subprocess
 import sys
 from contextlib import asynccontextmanager, suppress
 
+import socketio
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import (
+    HTTPException as FastAPIHTTPException,
+    RequestValidationError,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-import socketio
 
 from app.core.config import settings
 from app.core.redis import close_redis
 from app.middleware.emergency_gate import EmergencyGateMiddleware
+
 # PAYMENT_GATE_REMOVED — payments router import removed
-from app.routers import auth, rates, profit, traders, calendar, admin, contact, help, reviews, marketplace, activity, analytics, users, notifications, chat, geo, settings as settings_router, upload, scraper_health
+from app.routers import (
+    activity,
+    admin,
+    analytics,
+    auth,
+    calendar,
+    chat,
+    contact,
+    geo,
+    help,
+    marketplace,
+    notifications,
+    profit,
+    rates,
+    reviews,
+    scraper_health,
+    settings as settings_router,
+    traders,
+    upload,
+    users,
+)
 from app.services.socket_service import sio
+
+logger = logging.getLogger(__name__)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -96,12 +123,12 @@ def maybe_run_startup_migrations() -> None:
             "RUN_MIGRATIONS_ON_STARTUP is enabled, but `alembic upgrade head` "
             f"failed (exit code {result.returncode}):\n{(result.stderr or result.stdout).strip()}"
         )
-    logging.info("Alembic: migrations applied (RUN_MIGRATIONS_ON_STARTUP=on)")
+    logger.info("Alembic: migrations applied (RUN_MIGRATIONS_ON_STARTUP=on)")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from app.scrapers.scheduler import start_scheduler, daily_scrape
+    from app.scrapers.scheduler import start_scheduler
 
     # Schema changes must NEVER happen as a side effect of launching the app.
     # See maybe_run_startup_migrations for the explicit opt-in contract.
@@ -137,7 +164,7 @@ async def _safe_startup_scrape() -> None:
     except asyncio.CancelledError:
         raise
     except Exception:
-        logging.warning("Startup scrape failed", exc_info=True)
+        logger.warning("Startup scrape failed", exc_info=True)
 
 
 _fastapi_app = FastAPI(
@@ -185,7 +212,9 @@ async def rls_context_middleware(request: Request, call_next):
             payload = decode_token(token)
             if payload.get("type") == "access" and payload.get("sub"):
                 user_id = str(payload["sub"])
-        except Exception:
+        except Exception:  # noqa: BLE001 — a corrupt cookie/header must fall
+            # back to anonymous RLS context; the JWT lib raises heterogeneous
+            # errors (signature, expiry, malformed payload) on untrusted input.
             user_id = None
     token_ctx = _rls.set_current_user_id(user_id)
     try:
@@ -216,27 +245,28 @@ async def body_limit_middleware(request: Request, call_next):
             if cl is not None and int(cl) > 6 * 1024 * 1024:
                 return JSONResponse(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    content={"detail": "Request body too large", "code": "BODY_TOO_LARGE"},
+                    content={
+                        "detail": "Request body too large",
+                        "code": "BODY_TOO_LARGE",
+                    },
                 )
         except ValueError:
             pass
     return await call_next(request)
 
 
-from fastapi.exceptions import HTTPException as FastAPIHTTPException
-from fastapi.exceptions import RequestValidationError
-
 @_fastapi_app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
     details = []
     for err in errors:
-        loc = " → ".join(str(l) for l in err.get("loc", []))
+        loc = " → ".join(str(part) for part in err.get("loc", []))
         details.append(f"{loc}: {err.get('msg', 'Invalid')}")
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={"detail": "; ".join(details), "code": "VALIDATION_ERROR"},
     )
+
 
 @_fastapi_app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -245,10 +275,15 @@ async def global_exception_handler(request: Request, exc: Exception):
             status_code=exc.status_code,
             content={"detail": exc.detail, "code": "HTTP_ERROR"},
         )
-    logging.error(f"Unhandled exception: {exc}", exc_info=True)
+    # exc_info=exc keeps the full traceback without relying on the ambient
+    # sys.exc_info() state of Starlette's dispatch.
+    logger.error("Unhandled exception", exc_info=exc)
     return JSONResponse(
         status_code=500,
-        content={"detail": "Something went wrong. Please try again later.", "code": "INTERNAL_ERROR"},
+        content={
+            "detail": "Something went wrong. Please try again later.",
+            "code": "INTERNAL_ERROR",
+        },
     )
 
 
@@ -275,7 +310,9 @@ _fastapi_app.include_router(scraper_health.router)
 # PAYMENT_GATE_REMOVED — _fastapi_app.include_router(payments.router) was here
 
 os.makedirs(settings.upload_dir, exist_ok=True)
-_fastapi_app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+_fastapi_app.mount(
+    "/uploads", StaticFiles(directory=settings.upload_dir), name="uploads"
+)
 
 
 @_fastapi_app.get("/health")
@@ -300,7 +337,9 @@ async def emergency_status():
 
     return {
         "maintenance_mode": states[emergency_service.MAINTENANCE_MODE].is_effective,
-        "new_listings_paused": states[emergency_service.NEW_LISTINGS_PAUSED].is_effective,
+        "new_listings_paused": states[
+            emergency_service.NEW_LISTINGS_PAUSED
+        ].is_effective,
         "bidding_paused": states[emergency_service.BIDDING_PAUSED].is_effective,
         "reason": states[emergency_service.MAINTENANCE_MODE].reason,
     }

@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, func, desc
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models import User, Trader, TraderBid, BidExpression, TransactionLog
+from app.models import BidExpression, Trader, TraderBid, TransactionLog, User
 from app.schemas import UserProfileUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -26,7 +26,9 @@ async def get_profile(
     }
 
     if current_user.role == "trader":
-        result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+        result = await db.execute(
+            select(Trader).where(Trader.user_id == current_user.id)
+        )
         trader = result.scalar_one_or_none()
         if trader:
             response["store"] = {
@@ -169,7 +171,9 @@ async def update_profile(
     current_user: User = Depends(get_current_user),
 ):
     if body.email is not None and body.email.lower() != current_user.email.lower():
-        existing = await db.execute(select(User.id).where(User.email == body.email.lower()))
+        existing = await db.execute(
+            select(User.id).where(User.email == body.email.lower())
+        )
         if existing.scalar_one_or_none() is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

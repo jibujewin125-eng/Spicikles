@@ -1,7 +1,5 @@
 import hashlib
 import secrets
-import base64
-from urllib.parse import quote
 
 import pyotp
 

@@ -15,7 +15,6 @@ import logging
 import re
 from datetime import date, datetime
 from html import unescape
-from typing import Optional
 
 from bs4 import BeautifulSoup
 
@@ -50,7 +49,7 @@ def url_for(slug: str) -> str:
     return BASE_URL.format(slug=slug)
 
 
-def _parse_amount(text: str) -> Optional[float]:
+def _parse_amount(text: str) -> float | None:
     """``"₹64,700"`` -> ``64700.0``. Returns None when there is no number."""
     cleaned = re.sub(r"[^\d.]", "", text.replace(",", ""))
     if not cleaned:
@@ -61,9 +60,11 @@ def _parse_amount(text: str) -> Optional[float]:
         return None
 
 
-def _parse_day(text: str) -> Optional[date]:
+def _parse_day(text: str) -> date | None:
+    # DTZ007: input is a pure date string (DD/MM/YYYY) with no timezone
+    # information; converting to date (not datetime) keeps it timezone-independent.
     try:
-        return datetime.strptime(text.strip(), HISTORY_DATE_FORMAT).date()
+        return datetime.strptime(text.strip(), HISTORY_DATE_FORMAT).date()  # noqa: DTZ007
     except ValueError:
         return None
 
@@ -73,7 +74,7 @@ def extract_price(
     keyword: str,
     min_price: float = 50.0,
     max_price: float = 5000.0,
-) -> Optional[float]:
+) -> float | None:
     """Headline price per kg, or None when the page carries no usable value."""
     # The rupee sign arrives either raw or as &#8377; depending on the page.
     text = unescape(html)

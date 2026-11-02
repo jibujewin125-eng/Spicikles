@@ -102,7 +102,6 @@ describe("admin console chart", () => {
   });
 
   it("recharts version", () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const pkg = require("recharts/package.json");
     console.log(`recharts ${pkg.version}`);
     expect(pkg.version).toBeTruthy();

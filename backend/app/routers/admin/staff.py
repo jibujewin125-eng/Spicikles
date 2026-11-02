@@ -54,10 +54,14 @@ def _assignment_row(user: User, assignment: AdminAssignment | None) -> dict:
         "is_active": user.is_active,
         "suspended": user.suspended_at is not None,
         "admin_role": assignment.admin_role if assignment else None,
-        "admin_role_label": ADMIN_ROLE_LABELS.get(assignment.admin_role) if assignment else None,
+        "admin_role_label": ADMIN_ROLE_LABELS.get(assignment.admin_role)
+        if assignment
+        else None,
         "granted_at": to_iso(assignment.granted_at) if assignment else None,
         "note": assignment.note if assignment else None,
-        "permissions": sorted(ROLE_PERMISSIONS.get(assignment.admin_role, frozenset())) if assignment else [],
+        "permissions": sorted(ROLE_PERMISSIONS.get(assignment.admin_role, frozenset()))
+        if assignment
+        else [],
     }
 
 
@@ -97,7 +101,8 @@ async def list_staff(
     rows = result.all()
 
     super_admins = [
-        u for u, a in rows
+        u
+        for u, a in rows
         if a.admin_role == SUPER_ADMIN and u.is_active and u.suspended_at is None
     ]
 
@@ -183,7 +188,9 @@ async def grant_role(
     uid = parse_uuid(user_id, "INVALID_USER_ID")
     role = (body.get("admin_role") or "").strip()
     if not is_valid_admin_role(role):
-        raise bad_request("INVALID_ADMIN_ROLE", "That is not a recognised administrative role.")
+        raise bad_request(
+            "INVALID_ADMIN_ROLE", "That is not a recognised administrative role."
+        )
 
     # Self-modification is refused outright. A super administrator already holds
     # every permission, so the only thing this could achieve is a privilege
@@ -218,7 +225,10 @@ async def grant_role(
 
     if existing:
         if existing.admin_role == role:
-            raise conflict("ROLE_UNCHANGED", f"That account already holds {ADMIN_ROLE_LABELS[role]}.")
+            raise conflict(
+                "ROLE_UNCHANGED",
+                f"That account already holds {ADMIN_ROLE_LABELS[role]}.",
+            )
         # Demoting the last super administrator would strand the platform.
         if existing.admin_role == SUPER_ADMIN and role != SUPER_ADMIN:
             await _assert_not_last_super_admin(db, uid)
@@ -235,7 +245,8 @@ async def grant_role(
             action=audit_service.ACTION_ADMIN_ROLE_CHANGED,
             entity_type="admin_assignment",
             entity_id=user.id,
-            reason=(body.get("note") or "").strip() or f"Role changed to {ADMIN_ROLE_LABELS[role]}",
+            reason=(body.get("note") or "").strip()
+            or f"Role changed to {ADMIN_ROLE_LABELS[role]}",
             before=before,
             after={"admin_role": role},
             context={"target_email": user.email},
@@ -300,7 +311,9 @@ async def revoke_role(
         await db.execute(select(AdminAssignment).where(AdminAssignment.user_id == uid))
     ).scalar_one_or_none()
     if not existing:
-        raise not_found("NO_ASSIGNMENT", "That account does not hold an administrative role.")
+        raise not_found(
+            "NO_ASSIGNMENT", "That account does not hold an administrative role."
+        )
 
     if existing.admin_role == SUPER_ADMIN:
         await _assert_not_last_super_admin(db, uid)

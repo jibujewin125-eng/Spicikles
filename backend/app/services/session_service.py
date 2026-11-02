@@ -1,6 +1,7 @@
 """Server-side session binding for JWT revocation (F-02/F-07)."""
+
 import hashlib
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +24,7 @@ async def create_session(
     device_info: str = "",
     user_agent: str | None = None,
 ) -> ActiveSession:
-    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
+    expires_at = datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days)
     row = ActiveSession(
         user_id=user_id,
         jti=jti,
@@ -55,6 +56,7 @@ async def revoke_session_by_jti(db: AsyncSession, jti: str) -> bool:
 
 async def revoke_all_user_sessions(db: AsyncSession, user_id) -> int:
     from sqlalchemy import update
+
     result = await db.execute(
         update(ActiveSession)
         .where(ActiveSession.user_id == user_id, ActiveSession.revoked == False)  # noqa: E712

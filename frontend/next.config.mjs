@@ -23,10 +23,13 @@ const csp = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // NOTE: `output: "standalone"` was removed. It makes vinext emit a
-  // self-hosted Node server bundle (dist/standalone), which is a different
-  // deployment mode than the Cloudflare Worker target and breaks the Worker
-  // build finalize step. Local dev (next dev) is unaffected.
+  // Docker builds need the standalone server bundle (`node server.js` runner,
+  // see frontend/Dockerfile). It must stay OFF everywhere else: vinext emits
+  // dist/standalone itself, and when the plain `next build` also produced
+  // .next/standalone it broke the Cloudflare Worker build finalize step.
+  // The Dockerfile sets DOCKER_BUILD=1; CI (needs docker-build job) inherits
+  // it only inside the image, so `next build`/vinext behavior is unchanged.
+  ...(process.env.DOCKER_BUILD === "1" ? { output: "standalone" } : {}),
   devIndicators: false,
   // TOKEN_SYSTEM_REMOVED — env.NEXT_PUBLIC_RAZORPAY_KEY_ID removed.
   images: {

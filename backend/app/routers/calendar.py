@@ -1,14 +1,17 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, func, extract
+from sqlalchemy import extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import datetime, timezone, timedelta
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_role
-from app.models import User, TransactionLog, LiveRate
+from app.models import LiveRate, TransactionLog, User
 from app.schemas import (
-    CalendarEntryCreate, CalendarEntryUpdate, CalendarEntryResponse,
     CalendarDashboardResponse,
+    CalendarEntryCreate,
+    CalendarEntryResponse,
+    CalendarEntryUpdate,
 )
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
@@ -20,12 +23,11 @@ async def get_calendar_dashboard(
     current_user: User = Depends(require_role("farmer")),
 ):
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     this_month = await db.execute(
-        select(func.coalesce(func.sum(TransactionLog.total_revenue), 0))
-        .where(
+        select(func.coalesce(func.sum(TransactionLog.total_revenue), 0)).where(
             TransactionLog.farmer_id == current_user.id,
             TransactionLog.sale_date >= month_start.date(),
         )
@@ -34,8 +36,7 @@ async def get_calendar_dashboard(
 
     year_start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
     this_year = await db.execute(
-        select(func.coalesce(func.sum(TransactionLog.total_revenue), 0))
-        .where(
+        select(func.coalesce(func.sum(TransactionLog.total_revenue), 0)).where(
             TransactionLog.farmer_id == current_user.id,
             TransactionLog.sale_date >= year_start.date(),
         )
@@ -43,7 +44,10 @@ async def get_calendar_dashboard(
     this_year_revenue = float(this_year.scalar())
 
     best_spice = await db.execute(
-        select(TransactionLog.commodity, func.sum(TransactionLog.total_revenue).label("total"))
+        select(
+            TransactionLog.commodity,
+            func.sum(TransactionLog.total_revenue).label("total"),
+        )
         .where(TransactionLog.farmer_id == current_user.id)
         .group_by(TransactionLog.commodity)
         .order_by(func.sum(TransactionLog.total_revenue).desc())
@@ -52,8 +56,9 @@ async def get_calendar_dashboard(
     best = best_spice.fetchone()
 
     avg_realized = await db.execute(
-        select(func.coalesce(func.avg(TransactionLog.price_per_kg), 0))
-        .where(TransactionLog.farmer_id == current_user.id)
+        select(func.coalesce(func.avg(TransactionLog.price_per_kg), 0)).where(
+            TransactionLog.farmer_id == current_user.id
+        )
     )
     avg_price = float(avg_realized.scalar())
 
@@ -70,17 +75,18 @@ async def get_calendar_dashboard(
         m = (now.month - i - 1) % 12 + 1
         y = now.year + ((now.month - i - 1) // 12)
         rev_result = await db.execute(
-            select(func.coalesce(func.sum(TransactionLog.total_revenue), 0))
-            .where(
+            select(func.coalesce(func.sum(TransactionLog.total_revenue), 0)).where(
                 TransactionLog.farmer_id == current_user.id,
                 extract("year", TransactionLog.sale_date) == y,
                 extract("month", TransactionLog.sale_date) == m,
             )
         )
-        monthly_data.append({
-            "month": f"{y}-{m:02d}",
-            "revenue": float(rev_result.scalar()),
-        })
+        monthly_data.append(
+            {
+                "month": f"{y}-{m:02d}",
+                "revenue": float(rev_result.scalar()),
+            }
+        )
 
     return CalendarDashboardResponse(
         total_revenue_this_month=this_month_revenue,
@@ -120,10 +126,17 @@ async def create_entry(
 ):
 
     from datetime import date as date_type
-    if body.sale_date > date_type.today():
+
+    # DTZ011 rationale: calendar dates are date-only, no time component. The
+    # cutoff must be the operator's local calendar day; a UTC rollover would
+    # mis-reject "today" entries filed before 05:30 IST.
+    if body.sale_date > date_type.today():  # noqa: DTZ011
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Sale date cannot be in the future", "code": "FUTURE_DATE"},
+            detail={
+                "detail": "Sale date cannot be in the future",
+                "code": "FUTURE_DATE",
+            },
         )
 
     entry = TransactionLog(
@@ -149,10 +162,13 @@ async def update_entry(
     current_user: User = Depends(get_current_user),
 ):
     import uuid
+
     try:
         eid = uuid.UUID(entry_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid entry ID", "code": "INVALID_ID"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail={"detail": "Invalid entry ID", "code": "INVALID_ID"}
+        ) from exc
 
     result = await db.execute(
         select(TransactionLog).where(
@@ -183,10 +199,13 @@ async def delete_entry(
     current_user: User = Depends(get_current_user),
 ):
     import uuid
+
     try:
         eid = uuid.UUID(entry_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid entry ID", "code": "INVALID_ID"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail={"detail": "Invalid entry ID", "code": "INVALID_ID"}
+        ) from exc
 
     result = await db.execute(
         select(TransactionLog).where(

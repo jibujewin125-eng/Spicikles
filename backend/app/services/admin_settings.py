@@ -18,7 +18,8 @@ demonstrable effect. A setting that nothing consults would be a decoration.
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -94,8 +95,10 @@ def _coerce(key: str, value_type: str, raw: Any) -> Any:
             raise SettingValidationError(key, f"'{key}' expects a whole number.")
         try:
             number = int(raw)
-        except (TypeError, ValueError):
-            raise SettingValidationError(key, f"'{key}' expects a whole number.")
+        except (TypeError, ValueError) as exc:
+            raise SettingValidationError(
+                key, f"'{key}' expects a whole number."
+            ) from exc
         bounds = _INT_BOUNDS.get(key)
         if bounds and not (bounds[0] <= number <= bounds[1]):
             raise SettingValidationError(
@@ -111,7 +114,9 @@ def _coerce(key: str, value_type: str, raw: Any) -> Any:
         if not text:
             raise SettingValidationError(key, f"'{key}' cannot be empty.")
         if len(text) > 500:
-            raise SettingValidationError(key, f"'{key}' must be 500 characters or fewer.")
+            raise SettingValidationError(
+                key, f"'{key}' must be 500 characters or fewer."
+            )
         return text
 
     if value_type == "json":
@@ -126,7 +131,9 @@ async def get_setting(db: AsyncSession, key: str, default: Any = None) -> Any:
     return row.value if row else default
 
 
-async def get_settings_map(db: AsyncSession, keys: Iterable[str] | None = None) -> dict[str, Any]:
+async def get_settings_map(
+    db: AsyncSession, keys: Iterable[str] | None = None
+) -> dict[str, Any]:
     query = select(PlatformSetting)
     if keys is not None:
         query = query.where(PlatformSetting.key.in_(list(keys)))
@@ -135,7 +142,9 @@ async def get_settings_map(db: AsyncSession, keys: Iterable[str] | None = None) 
 
 
 async def list_settings(db: AsyncSession) -> list[PlatformSetting]:
-    result = await db.execute(select(PlatformSetting).order_by(PlatformSetting.category, PlatformSetting.key))
+    result = await db.execute(
+        select(PlatformSetting).order_by(PlatformSetting.category, PlatformSetting.key)
+    )
     return list(result.scalars().all())
 
 
@@ -184,7 +193,9 @@ async def get_flags_map(db: AsyncSession) -> dict[str, bool]:
 
 
 async def list_flags(db: AsyncSession) -> list[FeatureFlag]:
-    result = await db.execute(select(FeatureFlag).order_by(FeatureFlag.category, FeatureFlag.key))
+    result = await db.execute(
+        select(FeatureFlag).order_by(FeatureFlag.category, FeatureFlag.key)
+    )
     return list(result.scalars().all())
 
 

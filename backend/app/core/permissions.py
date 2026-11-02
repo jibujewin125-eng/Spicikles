@@ -21,8 +21,6 @@ not authorization: every endpoint re-checks the permission server side.
 
 from __future__ import annotations
 
-from typing import FrozenSet
-
 # --------------------------------------------------------------------------
 # Permission constants
 # --------------------------------------------------------------------------
@@ -66,7 +64,7 @@ SUPPORT_MANAGE = "support.manage"
 # results are administrative; users only ever see their own submission.
 REVIEWS_READ = "reviews.read"
 
-ALL_PERMISSIONS: FrozenSet[str] = frozenset(
+ALL_PERMISSIONS: frozenset[str] = frozenset(
     {
         USERS_READ,
         USERS_UPDATE,
@@ -122,7 +120,7 @@ ADMIN_ROLE_LABELS: dict[str, str] = {
 
 # A read-only baseline shared by every administrative role. Even the analyst
 # needs to see the objects it is auditing; nothing here permits a change.
-_READ_BASELINE: FrozenSet[str] = frozenset(
+_READ_BASELINE: frozenset[str] = frozenset(
     {
         USERS_READ,
         TRADERS_READ,
@@ -134,7 +132,7 @@ _READ_BASELINE: FrozenSet[str] = frozenset(
     }
 )
 
-ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     # Full authority, including emergency procedures and staff management.
     SUPER_ADMIN: ALL_PERMISSIONS,
     # Routine platform operations. Notably NOT admins.manage and NOT
@@ -209,7 +207,7 @@ ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
 
 # Capabilities reserved to the super administrator. Used by the seed/provisioning
 # path and by tests that assert lower roles cannot reach them.
-SUPER_ADMIN_ONLY: FrozenSet[str] = frozenset(
+SUPER_ADMIN_ONLY: frozenset[str] = frozenset(
     {
         ADMINS_MANAGE,
         SYSTEM_MAINTENANCE,
@@ -217,7 +215,7 @@ SUPER_ADMIN_ONLY: FrozenSet[str] = frozenset(
 )
 
 
-def permissions_for_role(admin_role: str | None) -> FrozenSet[str]:
+def permissions_for_role(admin_role: str | None) -> frozenset[str]:
     """Return the permission set for an administrative role.
 
     Unknown or missing roles get an empty set, so a corrupt or removed

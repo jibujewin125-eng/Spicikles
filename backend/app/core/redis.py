@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 import redis.asyncio as aioredis
+
 from app.core.config import settings
 
 logger = logging.getLogger("spicikles.redis")
@@ -33,7 +34,8 @@ async def get_redis() -> aioredis.Redis | None:
             await redis_client.ping()
             logger.info("Connected to Redis")
             return redis_client
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — any connect/ping failure means
+            # "no cache layer"; degrade gracefully (logged) rather than fail.
             logger.warning(f"Redis unavailable ({e}) — running without cache")
             redis_client = None
             return None

@@ -1,23 +1,28 @@
+import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, desc, asc, func, or_, and_
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models import User, Trader, TraderBid, BidExpression, Message
-from app.schemas import MessageResponse, MessageCreate, ConversationResponse
-from app.services.notification_service import NotificationService
+from app.models import BidExpression, Message, Trader, TraderBid, User
+from app.schemas import MessageCreate
 from app.services.bid_identity import require_bid
-from app.services.socket_service import send_chat_message, sio
+from app.services.notification_service import NotificationService
+from app.services.socket_service import send_chat_message
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
-async def _check_participant(expression_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> BidExpression:
+async def _check_participant(
+    expression_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession
+) -> BidExpression:
     result = await db.execute(
         select(BidExpression)
         .options(joinedload(BidExpression.trader_bid))
@@ -25,7 +30,10 @@ async def _check_participant(expression_id: uuid.UUID, user_id: uuid.UUID, db: A
     )
     expression = result.unique().scalar_one_or_none()
     if not expression:
-        raise HTTPException(status_code=404, detail={"detail": "Conversation not found", "code": "NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Conversation not found", "code": "NOT_FOUND"},
+        )
 
     trader_result = await db.execute(
         select(Trader).where(Trader.id == expression.trader_bid.trader_id)
@@ -34,7 +42,9 @@ async def _check_participant(expression_id: uuid.UUID, user_id: uuid.UUID, db: A
     trader_user_id = trader.user_id if trader else None
 
     if user_id != expression.farmer_id and user_id != trader_user_id:
-        raise HTTPException(status_code=403, detail={"detail": "Not a participant", "code": "FORBIDDEN"})
+        raise HTTPException(
+            status_code=403, detail={"detail": "Not a participant", "code": "FORBIDDEN"}
+        )
 
     return expression
 
@@ -95,9 +105,7 @@ async def get_conversations(
 
     # Batch-load farmers
     unique_farmer_ids = list({e.farmer_id for e in expressions})
-    farmer_result = await db.execute(
-        select(User).where(User.id.in_(unique_farmer_ids))
-    )
+    farmer_result = await db.execute(select(User).where(User.id.in_(unique_farmer_ids)))
     farmers_by_id = {u.id: u for u in farmer_result.scalars().all()}
 
     # Batch-load last messages and unread counts
@@ -114,10 +122,13 @@ async def get_conversations(
     last_messages_result = await db.execute(
         select(Message)
         .options(joinedload(Message.sender), joinedload(Message.receiver))
-        .join(latest_msg_subq, and_(
-            Message.expression_id == latest_msg_subq.c.expression_id,
-            Message.created_at == latest_msg_subq.c.max_created,
-        ))
+        .join(
+            latest_msg_subq,
+            and_(
+                Message.expression_id == latest_msg_subq.c.expression_id,
+                Message.created_at == latest_msg_subq.c.max_created,
+            ),
+        )
     )
     last_msg_map = {}
     for m in last_messages_result.unique().scalars().all():
@@ -128,10 +139,12 @@ async def get_conversations(
             Message.expression_id,
             func.count(Message.id).label("cnt"),
         )
-        .where(and_(
-            Message.receiver_id == user_id,
-            Message.is_read == False,
-        ))
+        .where(
+            and_(
+                Message.receiver_id == user_id,
+                Message.is_read.is_(False),
+            )
+        )
         .group_by(Message.expression_id)
     )
     unread_map = {row.expression_id: row.cnt for row in unread_counts_result.all()}
@@ -153,17 +166,23 @@ async def get_conversations(
         if not other_user:
             continue
 
-        result.append({
-            "expression_id": str(expression.id),
-            "bid_id": str(expression.trader_bid_id),
-            "commodity": expression.trader_bid.commodity,
-            "other_user_id": str(other_user.id),
-            "other_user_name": other_user.name or other_user.email.split("@")[0],
-            "other_user_role": other_user.role,
-            "last_message": _message_to_dict(last_msg) if last_msg else None,
-            "unread_count": unread_map.get(expression.id, 0),
-            "updated_at": str(last_msg.created_at) if last_msg and last_msg.created_at else str(expression.created_at) if expression.created_at else None,
-        })
+        result.append(
+            {
+                "expression_id": str(expression.id),
+                "bid_id": str(expression.trader_bid_id),
+                "commodity": expression.trader_bid.commodity,
+                "other_user_id": str(other_user.id),
+                "other_user_name": other_user.name or other_user.email.split("@")[0],
+                "other_user_role": other_user.role,
+                "last_message": _message_to_dict(last_msg) if last_msg else None,
+                "unread_count": unread_map.get(expression.id, 0),
+                "updated_at": str(last_msg.created_at)
+                if last_msg and last_msg.created_at
+                else str(expression.created_at)
+                if expression.created_at
+                else None,
+            }
+        )
 
     return result
 
@@ -176,8 +195,11 @@ async def get_conversation_by_expression(
 ):
     try:
         eid = uuid.UUID(expression_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid expression ID", "code": "INVALID_ID"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid expression ID", "code": "INVALID_ID"},
+        ) from exc
 
     expression = await _check_participant(eid, current_user.id, db)
 
@@ -186,12 +208,12 @@ async def get_conversation_by_expression(
     )
     trader = trader_result.scalar_one_or_none()
     trader_user_id = trader.user_id if trader else None
-    trader_user_result = await db.execute(
-        select(User).where(User.id == trader_user_id)
-    )
+    trader_user_result = await db.execute(select(User).where(User.id == trader_user_id))
     trader_user = trader_user_result.scalar_one_or_none()
 
-    farmer_result = await db.execute(select(User).where(User.id == expression.farmer_id))
+    farmer_result = await db.execute(
+        select(User).where(User.id == expression.farmer_id)
+    )
     farmer = farmer_result.scalar_one_or_none()
 
     if current_user.id == expression.farmer_id:
@@ -200,7 +222,10 @@ async def get_conversation_by_expression(
         other_user = farmer
 
     if not other_user:
-        raise HTTPException(status_code=404, detail={"detail": "Other user not found", "code": "USER_NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Other user not found", "code": "USER_NOT_FOUND"},
+        )
 
     return {
         "expression_id": str(expression.id),
@@ -222,21 +247,31 @@ async def get_messages(
 ):
     try:
         eid = uuid.UUID(expression_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid expression ID", "code": "INVALID_ID"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid expression ID", "code": "INVALID_ID"},
+        ) from exc
 
     await _check_participant(eid, current_user.id, db)
 
-    query = select(Message).options(
-        joinedload(Message.sender),
-        joinedload(Message.receiver),
-    ).where(Message.expression_id == eid)
+    query = (
+        select(Message)
+        .options(
+            joinedload(Message.sender),
+            joinedload(Message.receiver),
+        )
+        .where(Message.expression_id == eid)
+    )
 
     if before:
         try:
             before_dt = datetime.fromisoformat(before.replace("Z", "+00:00"))
-        except ValueError:
-            raise HTTPException(status_code=400, detail={"detail": "Invalid before timestamp", "code": "INVALID_BEFORE"})
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"detail": "Invalid before timestamp", "code": "INVALID_BEFORE"},
+            ) from exc
         query = query.where(Message.created_at < before_dt)
 
     query = query.order_by(desc(Message.created_at)).limit(limit + 1)
@@ -248,8 +283,7 @@ async def get_messages(
         messages = messages[:-1]
 
     unread_ids = [
-        m.id for m in messages
-        if m.receiver_id == current_user.id and not m.is_read
+        m.id for m in messages if m.receiver_id == current_user.id and not m.is_read
     ]
     if unread_ids:
         await db.execute(
@@ -271,8 +305,11 @@ async def send_message(
 ):
     try:
         eid = uuid.UUID(expression_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid expression ID", "code": "INVALID_ID"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid expression ID", "code": "INVALID_ID"},
+        ) from exc
 
     expression = await _check_participant(eid, current_user.id, db)
 
@@ -287,7 +324,10 @@ async def send_message(
         receiver_id = expression.farmer_id
 
     if not receiver_id:
-        raise HTTPException(status_code=400, detail={"detail": "Cannot determine recipient", "code": "NO_RECIPIENT"})
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Cannot determine recipient", "code": "NO_RECIPIENT"},
+        )
 
     msg = Message(
         sender_id=current_user.id,
@@ -322,8 +362,10 @@ async def send_message(
             },
         )
         await send_chat_message(receiver_id, msg_dict)
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — message is already committed; best-effort
+        # side effects (notification push, socket emit) must not fail the
+        # request. Loud log so dropped deliveries are visible in ops.
+        logger.warning("Post-message side effect failed", exc_info=True)
 
     return msg_dict
 

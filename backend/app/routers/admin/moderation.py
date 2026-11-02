@@ -12,7 +12,7 @@ record or rewrite a bid's terms.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -21,7 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import AdminContext, require_permission
-from app.core.permissions import LISTINGS_MODERATE, LISTINGS_READ, TRADING_MANAGE, TRADING_READ
+from app.core.permissions import (
+    LISTINGS_MODERATE,
+    LISTINGS_READ,
+    TRADING_MANAGE,
+    TRADING_READ,
+)
 from app.models import AuditLog, BidExpression, Message, Trader, TraderBid, User
 from app.routers.admin.common import (
     Page,
@@ -43,11 +48,13 @@ router = APIRouter(tags=["admin"])
 _EXPRESSION_STATUSES = ("pending", "contacted", "transacted", "declined")
 
 
-def _bid_row(bid: TraderBid, trader: Trader | None, user: User | None, expression_count: int = 0) -> dict:
-    now = datetime.now(timezone.utc)
+def _bid_row(
+    bid: TraderBid, trader: Trader | None, user: User | None, expression_count: int = 0
+) -> dict:
+    now = datetime.now(UTC)
     active_until = bid.active_until
     if active_until is not None and active_until.tzinfo is None:
-        active_until = active_until.replace(tzinfo=timezone.utc)
+        active_until = active_until.replace(tzinfo=UTC)
     return {
         "id": str(bid.id),
         "public_id": bid.public_id,
@@ -92,7 +99,7 @@ async def list_listings(
     page_size: int = 25,
 ):
     page, page_size = pagination_params(page, page_size)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     query = (
         select(TraderBid, Trader, User)
@@ -143,7 +150,10 @@ async def list_listings(
         counts = {row[0]: int(row[1]) for row in counted.all()}
 
     return Page(page=page, page_size=page_size, total=total).envelope(
-        [_bid_row(bid, trader, user, counts.get(bid.id, 0)) for bid, trader, user in rows]
+        [
+            _bid_row(bid, trader, user, counts.get(bid.id, 0))
+            for bid, trader, user in rows
+        ]
     )
 
 
@@ -168,7 +178,9 @@ async def get_listing(
     expression_count = int(
         (
             await db.execute(
-                select(func.count(BidExpression.id)).where(BidExpression.trader_bid_id == bid.id)
+                select(func.count(BidExpression.id)).where(
+                    BidExpression.trader_bid_id == bid.id
+                )
             )
         ).scalar()
         or 0
@@ -177,14 +189,18 @@ async def get_listing(
 
     # Moderation history for this listing.
     history = (
-        await db.execute(
-            select(AuditLog)
-            .where(AuditLog.entity_type == "trader_bid")
-            .where(AuditLog.entity_id == str(bid.id))
-            .order_by(AuditLog.created_at.desc())
-            .limit(20)
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(AuditLog.entity_type == "trader_bid")
+                .where(AuditLog.entity_id == str(bid.id))
+                .order_by(AuditLog.created_at.desc())
+                .limit(20)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     payload["moderation_history"] = [
         {
             "id": str(h.id),
@@ -215,14 +231,16 @@ async def deactivate_listing(
     reason = require_reason(body.get("reason"), minimum=5)
     bid_uuid = parse_uuid(bid_id, "INVALID_BID_ID")
 
-    bid = (await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))).scalar_one_or_none()
+    bid = (
+        await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
+    ).scalar_one_or_none()
     if not bid:
         raise not_found("BID_NOT_FOUND", "That listing does not exist.")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     existing_until = bid.active_until
     if existing_until is not None and existing_until.tzinfo is None:
-        existing_until = existing_until.replace(tzinfo=timezone.utc)
+        existing_until = existing_until.replace(tzinfo=UTC)
     if existing_until is not None and existing_until <= now:
         raise conflict("ALREADY_INACTIVE", "That listing is already inactive.")
 
@@ -243,7 +261,11 @@ async def deactivate_listing(
         request=request,
     )
     await db.commit()
-    return {"id": str(bid.id), "is_active": False, "active_until": to_iso(bid.active_until)}
+    return {
+        "id": str(bid.id),
+        "is_active": False,
+        "active_until": to_iso(bid.active_until),
+    }
 
 
 @router.post("/listings/{bid_id}/restore")
@@ -261,24 +283,28 @@ async def restore_listing(
     one.
     """
     bid_uuid = parse_uuid(bid_id, "INVALID_BID_ID")
-    bid = (await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))).scalar_one_or_none()
+    bid = (
+        await db.execute(select(TraderBid).where(TraderBid.id == bid_uuid))
+    ).scalar_one_or_none()
     if not bid:
         raise not_found("BID_NOT_FOUND", "That listing does not exist.")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     existing_until = bid.active_until
     if existing_until is not None and existing_until.tzinfo is None:
-        existing_until = existing_until.replace(tzinfo=timezone.utc)
+        existing_until = existing_until.replace(tzinfo=UTC)
     if existing_until is None or existing_until > now:
         raise conflict("ALREADY_ACTIVE", "That listing is already active.")
 
     days = body.get("days", 7)
     try:
         days = int(days)
-    except (TypeError, ValueError):
-        raise bad_request("INVALID_DURATION", "Days must be a whole number.")
+    except (TypeError, ValueError) as exc:
+        raise bad_request("INVALID_DURATION", "Days must be a whole number.") from exc
     if not (1 <= days <= 365):
-        raise bad_request("INVALID_DURATION", "Restore duration must be between 1 and 365 days.")
+        raise bad_request(
+            "INVALID_DURATION", "Restore duration must be between 1 and 365 days."
+        )
 
     before = {"active_until": to_iso(bid.active_until)}
     bid.active_until = now + timedelta(days=days)
@@ -291,13 +317,18 @@ async def restore_listing(
         action=audit_service.ACTION_BID_RESTORED,
         entity_type="trader_bid",
         entity_id=bid.id,
-        reason=(body.get("reason") or "").strip() or f"Listing restored for {days} days",
+        reason=(body.get("reason") or "").strip()
+        or f"Listing restored for {days} days",
         before=before,
         after={"active_until": to_iso(bid.active_until)},
         request=request,
     )
     await db.commit()
-    return {"id": str(bid.id), "is_active": True, "active_until": to_iso(bid.active_until)}
+    return {
+        "id": str(bid.id),
+        "is_active": True,
+        "active_until": to_iso(bid.active_until),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -386,7 +417,10 @@ async def list_trading_activity(
         counts = {row[0]: int(row[1]) for row in counted.all()}
 
     return Page(page=page, page_size=page_size, total=total).envelope(
-        [_expression_row(expr, bid, farmer, counts.get(expr.id, 0)) for expr, bid, farmer in rows]
+        [
+            _expression_row(expr, bid, farmer, counts.get(expr.id, 0))
+            for expr, bid, farmer in rows
+        ]
     )
 
 
@@ -426,14 +460,18 @@ async def get_trading_record(
     )
 
     history = (
-        await db.execute(
-            select(AuditLog)
-            .where(AuditLog.entity_type == "bid_expression")
-            .where(AuditLog.entity_id == str(expr.id))
-            .order_by(AuditLog.created_at.desc())
-            .limit(20)
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(AuditLog.entity_type == "bid_expression")
+                .where(AuditLog.entity_id == str(expr.id))
+                .order_by(AuditLog.created_at.desc())
+                .limit(20)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     payload["moderation_history"] = [
         {
             "id": str(h.id),
@@ -463,7 +501,9 @@ async def decline_expression(
     reason = require_reason(body.get("reason"), minimum=5)
     eid = parse_uuid(expression_id, "INVALID_EXPRESSION_ID")
 
-    expr = (await db.execute(select(BidExpression).where(BidExpression.id == eid))).scalar_one_or_none()
+    expr = (
+        await db.execute(select(BidExpression).where(BidExpression.id == eid))
+    ).scalar_one_or_none()
     if not expr:
         raise not_found("EXPRESSION_NOT_FOUND", "That trading record does not exist.")
     if expr.status == "declined":

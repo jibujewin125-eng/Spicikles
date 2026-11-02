@@ -43,11 +43,17 @@ class EmergencyGateMiddleware(BaseHTTPMiddleware):
             except Exception:
                 # get_cached_states already fails open; this is a final guard so
                 # the gate can never itself take the API down.
-                logger.warning("Emergency gate bypassed: state lookup failed.", exc_info=True)
+                logger.warning(
+                    "Emergency gate bypassed: state lookup failed.", exc_info=True
+                )
                 return await call_next(request)
 
         maintenance = states.get(emergency.MAINTENANCE_MODE)
-        if maintenance and maintenance.is_effective and not emergency.maintenance_bypasses(path):
+        if (
+            maintenance
+            and maintenance.is_effective
+            and not emergency.maintenance_bypasses(path)
+        ):
             return JSONResponse(
                 status_code=503,
                 content={

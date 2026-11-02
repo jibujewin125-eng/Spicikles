@@ -41,8 +41,9 @@ _user_rooms: dict[str, set[str]] = {}
 
 @sio.event
 async def connect(sid, environ, auth):
-    from app.core.database import async_session_factory
     from sqlalchemy import select
+
+    from app.core.database import async_session_factory
     from app.models import User
 
     token = auth.get("token") if auth else None
@@ -62,9 +63,10 @@ async def connect(sid, environ, auth):
 
     try:
         payload = decode_token(token)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — untrusted token; all decode errors
+        # mean the same thing: refuse the connection.
         logger.warning(f"Socket connect with invalid token: {sid} ({e})")
-        raise socketio.exceptions.ConnectionRefusedError("Invalid token")
+        raise socketio.exceptions.ConnectionRefusedError("Invalid token") from e
 
     user_id = payload.get("sub")
     role = payload.get("role")
@@ -88,9 +90,13 @@ async def connect(sid, environ, auth):
                 raise socketio.exceptions.ConnectionRefusedError("Account suspended")
     except socketio.exceptions.ConnectionRefusedError:
         raise
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — DB/auth check can fail for many
+        # reasons (timeout, DB unavailable, malformed UUID) — all treated
+        # identically: refuse connection.
         logger.warning(f"Socket auth DB check failed: {sid} ({e})")
-        raise socketio.exceptions.ConnectionRefusedError("Authentication required")
+        raise socketio.exceptions.ConnectionRefusedError(
+            "Authentication required"
+        ) from e
 
     await sio.save_session(sid, {"user_id": user_id, "role": role})
     await sio.enter_room(sid, f"user:{user_id}")
@@ -141,6 +147,7 @@ async def typing_start(sid, data):
                 uuid.UUID(str(expression_id)), uuid.UUID(str(user_id)), db_session
             )
             from sqlalchemy import select
+
             from app.models import Trader
 
             trader = (
@@ -154,11 +161,15 @@ async def typing_start(sid, data):
             for recipient in recipients:
                 if recipient == str(user_id):
                     continue
-                await sio.emit("user_typing", {
-                    "user_id": user_id,
-                    "expression_id": str(expression_id),
-                }, room=f"user:{recipient}")
-    except Exception:
+                await sio.emit(
+                    "user_typing",
+                    {
+                        "user_id": user_id,
+                        "expression_id": str(expression_id),
+                    },
+                    room=f"user:{recipient}",
+                )
+    except Exception:  # noqa: BLE001 — socket emit best-effort; failure is non-critical.
         return
 
 
@@ -179,6 +190,7 @@ async def typing_stop(sid, data):
                 uuid.UUID(str(expression_id)), uuid.UUID(str(user_id)), db_session
             )
             from sqlalchemy import select
+
             from app.models import Trader
 
             trader = (
@@ -192,11 +204,15 @@ async def typing_stop(sid, data):
             for recipient in recipients:
                 if recipient == str(user_id):
                     continue
-                await sio.emit("user_typing_stop", {
-                    "user_id": user_id,
-                    "expression_id": str(expression_id),
-                }, room=f"user:{recipient}")
-    except Exception:
+                await sio.emit(
+                    "user_typing_stop",
+                    {
+                        "user_id": user_id,
+                        "expression_id": str(expression_id),
+                    },
+                    room=f"user:{recipient}",
+                )
+    except Exception:  # noqa: BLE001 — socket emit best-effort; failure is non-critical.
         return
 
 
@@ -217,6 +233,7 @@ async def mark_read(sid, data):
                 uuid.UUID(str(expression_id)), uuid.UUID(str(user_id)), db_session
             )
             from sqlalchemy import select
+
             from app.models import Trader
 
             trader = (
@@ -230,11 +247,15 @@ async def mark_read(sid, data):
             for recipient in recipients:
                 if recipient == str(user_id):
                     continue
-                await sio.emit("messages_read", {
-                    "reader_id": user_id,
-                    "expression_id": str(expression_id),
-                }, room=f"user:{recipient}")
-    except Exception:
+                await sio.emit(
+                    "messages_read",
+                    {
+                        "reader_id": user_id,
+                        "expression_id": str(expression_id),
+                    },
+                    room=f"user:{recipient}",
+                )
+    except Exception:  # noqa: BLE001 — socket emit best-effort; failure is non-critical.
         return
 
 
@@ -256,7 +277,9 @@ async def notify_trader_new_bid(trader_id: str, bid_data: dict):
     await sio.emit("new_bid", bid_data, room=f"trader:{trader_id}")
 
 
-async def notify_bid_status_update(expression_id: str, status: str, user_ids: list | None = None):
+async def notify_bid_status_update(
+    expression_id: str, status: str, user_ids: list | None = None
+):
     """Emit bid_status_updated scoped to participants (F-35).
 
     The legacy global broadcast leaked expression activity to every connected
@@ -264,10 +287,16 @@ async def notify_bid_status_update(expression_id: str, status: str, user_ids: li
     nothing is emitted.
     """
     if not user_ids:
-        logger.warning("notify_bid_status_update called without participants; not broadcasting")
+        logger.warning(
+            "notify_bid_status_update called without participants; not broadcasting"
+        )
         return
     for uid in user_ids:
-        await sio.emit("bid_status_updated", {
-            "expression_id": expression_id,
-            "status": status,
-        }, room=f"user:{uid}")
+        await sio.emit(
+            "bid_status_updated",
+            {
+                "expression_id": expression_id,
+                "status": status,
+            },
+            room=f"user:{uid}",
+        )

@@ -1,0 +1,49 @@
+﻿app\core\auth.py:47:12: BLE001 Do not catch blind exception: `Exception`
+app\core\database.py:38:20: BLE001 Do not catch blind exception: `Exception`
+app\core\redis.py:37:16: BLE001 Do not catch blind exception: `Exception`
+app\main.py:25:1: E402 Module level import not at top of file
+app\main.py:46:1: E402 Module level import not at top of file
+app\main.py:276:5: LOG004 `.exception()` call outside exception handlers
+app\routers\admin\announcements.py:126:9: PLC0206 Extracting value from dictionary without calling `.items()`
+app\routers\admin\audit.py:205:29: DTZ003 `datetime.datetime.utcnow()` used
+app\routers\admin\overview.py:223:12: BLE001 Do not catch blind exception: `Exception`
+app\routers\admin\overview.py:234:16: BLE001 Do not catch blind exception: `Exception`
+app\routers\admin\reports.py:134:12: BLE001 Do not catch blind exception: `Exception`
+app\routers\auth.py:270:17: E712 Avoid equality comparisons to `False`; use `not TotpBackupCode.used:` for false checks
+app\routers\auth.py:405:12: BLE001 Do not catch blind exception: `Exception`
+app\routers\rates.py:183:16: BLE001 Do not catch blind exception: `Exception`
+app\routers\rates.py:233:16: BLE001 Do not catch blind exception: `Exception`
+app\routers\settings.py:178:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+app\schemas\__init__.py:2:29: F401 `typing.Optional` imported but unused
+app\schemas\__init__.py:9:5: F401 `pydantic.field_validator` imported but unused
+app\scrapers\ipsta.py:42:20: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\ipsta.py:54:24: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\kisandeals.py:65:16: DTZ007 Naive datetime constructed using `datetime.datetime.strptime()` without %z
+app\scrapers\scheduler.py:57:25: B905 `zip()` without an explicit `strict=` parameter
+app\scrapers\scheduler.py:71:12: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\scheduler.py:78:12: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\scheduler.py:93:12: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\spices_board_scraper.py:101:19: DTZ007 Naive datetime constructed using `datetime.datetime.strptime()` without %z
+app\scrapers\spices_board_scraper.py:185:24: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\turmeric_scraper.py:42:20: BLE001 Do not catch blind exception: `Exception`
+app\scrapers\turmeric_scraper.py:56:24: BLE001 Do not catch blind exception: `Exception`
+app\services\admin_settings.py:99:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+app\services\ai_service.py:78:12: BLE001 Do not catch blind exception: `Exception`
+app\services\bid_identity.py:85:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+app\services\email_service.py:32:12: BLE001 Do not catch blind exception: `Exception`
+app\services\email_service.py:58:12: BLE001 Do not catch blind exception: `Exception`
+app\services\email_service.py:97:12: BLE001 Do not catch blind exception: `Exception`
+app\services\emergency.py:112:9: SIM103 Return the negated condition directly
+app\services\notification_service.py:65:16: BLE001 Do not catch blind exception: `Exception`
+app\services\scraper_service.py:52:9: SIM102 Use a single `if` statement instead of nested `if` statements
+app\services\scraper_service.py:169:16: BLE001 Do not catch blind exception: `Exception`
+app\services\scraper_service.py:284:16: BLE001 Do not catch blind exception: `Exception`
+app\services\socket_service.py:66:12: BLE001 Do not catch blind exception: `Exception`
+app\services\socket_service.py:68:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+app\services\socket_service.py:92:12: BLE001 Do not catch blind exception: `Exception`
+app\services\socket_service.py:94:9: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+app\services\socket_service.py:163:12: BLE001 Do not catch blind exception: `Exception`
+app\services\socket_service.py:202:12: BLE001 Do not catch blind exception: `Exception`
+app\services\socket_service.py:241:12: BLE001 Do not catch blind exception: `Exception`
+Found 47 errors.
+4 unsafe fixes available with `--fix --unsafe-fixes`.

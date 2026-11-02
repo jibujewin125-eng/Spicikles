@@ -1,10 +1,10 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from fastapi import Depends, HTTPException, status, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import decode_token
 from app.core.database import get_db
@@ -58,7 +58,10 @@ async def get_current_user(
         if not user_id or token_type != "access":
             last_error = HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={"detail": "Invalid or expired access token", "code": CODE_INVALID_TOKEN},
+                detail={
+                    "detail": "Invalid or expired access token",
+                    "code": CODE_INVALID_TOKEN,
+                },
                 headers={"WWW-Authenticate": "Bearer"},
             )
             continue
@@ -68,7 +71,10 @@ async def get_current_user(
         except (ValueError, TypeError):
             last_error = HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={"detail": "Invalid or expired access token", "code": CODE_INVALID_TOKEN},
+                detail={
+                    "detail": "Invalid or expired access token",
+                    "code": CODE_INVALID_TOKEN,
+                },
                 headers={"WWW-Authenticate": "Bearer"},
             )
             continue
@@ -93,7 +99,10 @@ async def get_current_user(
         if (user.token_version or 0) != token_ver:
             last_error = HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={"detail": "Session has been revoked. Please sign in again.", "code": CODE_INVALID_TOKEN},
+                detail={
+                    "detail": "Session has been revoked. Please sign in again.",
+                    "code": CODE_INVALID_TOKEN,
+                },
                 headers={"WWW-Authenticate": "Bearer"},
             )
             continue
@@ -127,11 +136,8 @@ async def get_current_user(
             # Normalize naive datetimes to UTC (F-26): comparing naive with
             # aware raises TypeError -> 500. Treat naive as UTC.
             if expires is not None and expires.tzinfo is None:
-                expires = expires.replace(tzinfo=timezone.utc)
-            expired = (
-                expires is not None
-                and expires <= datetime.now(timezone.utc)
-            )
+                expires = expires.replace(tzinfo=UTC)
+            expired = expires is not None and expires <= datetime.now(UTC)
             if not expired:
                 last_error = HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -139,11 +145,7 @@ async def get_current_user(
                         "detail": "This account is suspended.",
                         "code": CODE_ACCOUNT_SUSPENDED,
                         "reason": user.suspension_reason,
-                        "suspended_until": (
-                            expires.isoformat()
-                            if expires
-                            else None
-                        ),
+                        "suspended_until": (expires.isoformat() if expires else None),
                     },
                 )
                 continue
@@ -157,7 +159,10 @@ async def get_current_user(
 
     raise last_error or HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail={"detail": "Invalid or expired access token", "code": CODE_INVALID_TOKEN},
+        detail={
+            "detail": "Invalid or expired access token",
+            "code": CODE_INVALID_TOKEN,
+        },
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -169,6 +174,7 @@ def require_role(*roles: str):
     right guard for farmer/trader endpoints. Administrative capability is a
     separate concern — see ``require_permission``.
     """
+
     async def role_checker(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in roles:
             raise HTTPException(
@@ -179,6 +185,7 @@ def require_role(*roles: str):
                 },
             )
         return current_user
+
     return role_checker
 
 
@@ -241,6 +248,7 @@ def require_permission(*required: str):
     database on each request, revoking an assignment takes effect on the next
     call rather than at token expiry.
     """
+
     async def permission_checker(
         ctx: AdminContext = Depends(get_admin_context),
     ) -> AdminContext:
@@ -257,6 +265,7 @@ def require_permission(*required: str):
                 },
             )
         return ctx
+
     return permission_checker
 
 
@@ -276,6 +285,7 @@ def feature_gate(flag_key: str, *, message: str):
     setting, so a flag table that cannot be reached leaves the feature working
     rather than taking the endpoint down with it.
     """
+
     async def flag_checker() -> None:
         from app.services import runtime_config
 
@@ -288,4 +298,5 @@ def feature_gate(flag_key: str, *, message: str):
                     "feature": flag_key,
                 },
             )
+
     return flag_checker

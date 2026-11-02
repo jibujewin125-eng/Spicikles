@@ -10,22 +10,29 @@ that can drift from it.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
-from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.database import get_db
 from app.core.deps import AdminContext, require_permission
 from app.core.permissions import REPORTS_MANAGE, REPORTS_READ
-from app.models import AdminAssignment, BidExpression, ContentReport, ReportNote, Trader, TraderBid, User
+from app.models import (
+    AdminAssignment,
+    BidExpression,
+    ContentReport,
+    ReportNote,
+    Trader,
+    TraderBid,
+    User,
+)
 from app.routers.admin.common import (
     Page,
     bad_request,
-    conflict,
     count_rows,
     not_found,
     pagination_params,
@@ -50,7 +57,9 @@ _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
-async def _subject_summary(db: AsyncSession, subject_type: str, subject_id: str) -> dict | None:
+async def _subject_summary(
+    db: AsyncSession, subject_type: str, subject_id: str
+) -> dict | None:
     """Resolve a report's subject to something an investigator can act on.
 
     Returns a small, safe summary — never the full record, and never any
@@ -59,7 +68,9 @@ async def _subject_summary(db: AsyncSession, subject_type: str, subject_id: str)
     try:
         if subject_type == "user":
             user = (
-                await db.execute(select(User).where(User.id == parse_uuid(subject_id, "BAD_SUBJECT")))
+                await db.execute(
+                    select(User).where(User.id == parse_uuid(subject_id, "BAD_SUBJECT"))
+                )
             ).scalar_one_or_none()
             if not user:
                 return None
@@ -75,7 +86,11 @@ async def _subject_summary(db: AsyncSession, subject_type: str, subject_id: str)
 
         if subject_type == "trader":
             trader = (
-                await db.execute(select(Trader).where(Trader.id == parse_uuid(subject_id, "BAD_SUBJECT")))
+                await db.execute(
+                    select(Trader).where(
+                        Trader.id == parse_uuid(subject_id, "BAD_SUBJECT")
+                    )
+                )
             ).scalar_one_or_none()
             if not trader:
                 return None
@@ -90,7 +105,11 @@ async def _subject_summary(db: AsyncSession, subject_type: str, subject_id: str)
 
         if subject_type == "trader_bid":
             bid = (
-                await db.execute(select(TraderBid).where(TraderBid.id == parse_uuid(subject_id, "BAD_SUBJECT")))
+                await db.execute(
+                    select(TraderBid).where(
+                        TraderBid.id == parse_uuid(subject_id, "BAD_SUBJECT")
+                    )
+                )
             ).scalar_one_or_none()
             if not bid:
                 return None
@@ -107,7 +126,9 @@ async def _subject_summary(db: AsyncSession, subject_type: str, subject_id: str)
         if subject_type == "bid_expression":
             expr = (
                 await db.execute(
-                    select(BidExpression).where(BidExpression.id == parse_uuid(subject_id, "BAD_SUBJECT"))
+                    select(BidExpression).where(
+                        BidExpression.id == parse_uuid(subject_id, "BAD_SUBJECT")
+                    )
                 )
             ).scalar_one_or_none()
             if not expr:
@@ -123,13 +144,20 @@ async def _subject_summary(db: AsyncSession, subject_type: str, subject_id: str)
 
         # Messages are intentionally not resolved to content here: an
         # investigator opens the conversation through the record itself.
-        return {"type": subject_type, "id": subject_id, "label": subject_id, "href": None}
-    except Exception:
-        # A malformed identifier must not break the report list.
+        return {
+            "type": subject_type,
+            "id": subject_id,
+            "label": subject_id,
+            "href": None,
+        }
+    except Exception:  # noqa: BLE001 — a malformed target identifier must not
+        # break the report list; every failure degrades to "no detail row".
         return None
 
 
-def _report_row(report: ContentReport, reporter: User | None, assignee: User | None) -> dict:
+def _report_row(
+    report: ContentReport, reporter: User | None, assignee: User | None
+) -> dict:
     return {
         "id": str(report.id),
         "created_at": to_iso(report.created_at),
@@ -187,9 +215,7 @@ async def list_reports(
     total = await count_rows(db, query)
     query = query.order_by(ContentReport.created_at.desc())
 
-    result = await db.execute(
-        query.offset((page - 1) * page_size).limit(page_size)
-    )
+    result = await db.execute(query.offset((page - 1) * page_size).limit(page_size))
     rows = result.all()
 
     return Page(page=page, page_size=page_size, total=total).envelope(
@@ -280,15 +306,21 @@ async def get_report(
 
     report, reporter, assignee = row
     payload = _report_row(report, reporter, assignee)
-    payload["subject"] = await _subject_summary(db, report.subject_type, report.subject_id)
+    payload["subject"] = await _subject_summary(
+        db, report.subject_type, report.subject_id
+    )
 
     notes = (
-        await db.execute(
-            select(ReportNote)
-            .where(ReportNote.report_id == rid)
-            .order_by(ReportNote.created_at)
+        (
+            await db.execute(
+                select(ReportNote)
+                .where(ReportNote.report_id == rid)
+                .order_by(ReportNote.created_at)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     payload["notes"] = [
         {
             "id": str(note.id),
@@ -299,7 +331,9 @@ async def get_report(
         }
         for note in notes
     ]
-    payload["allowed_transitions"] = sorted(_ALLOWED_TRANSITIONS.get(report.status, set()))
+    payload["allowed_transitions"] = sorted(
+        _ALLOWED_TRANSITIONS.get(report.status, set())
+    )
     return payload
 
 
@@ -320,7 +354,9 @@ async def update_report_status(
     rid = parse_uuid(report_id, "INVALID_REPORT_ID")
     new_status = (body.get("status") or "").strip()
 
-    report = (await db.execute(select(ContentReport).where(ContentReport.id == rid))).scalar_one_or_none()
+    report = (
+        await db.execute(select(ContentReport).where(ContentReport.id == rid))
+    ).scalar_one_or_none()
     if not report:
         raise not_found("REPORT_NOT_FOUND", "That report does not exist.")
 
@@ -341,7 +377,7 @@ async def update_report_status(
     if resolution is not None:
         report.resolution = str(resolution).strip()
     if new_status in ("resolved", "closed"):
-        report.resolved_at = datetime.now(timezone.utc)
+        report.resolved_at = datetime.now(UTC)
     else:
         report.resolved_at = None
 
@@ -360,7 +396,11 @@ async def update_report_status(
         request=request,
     )
     await db.commit()
-    return {"id": str(report.id), "status": report.status, "resolution": report.resolution}
+    return {
+        "id": str(report.id),
+        "status": report.status,
+        "resolution": report.resolution,
+    }
 
 
 @router.post("/{report_id}/assign")
@@ -373,7 +413,9 @@ async def assign_report(
 ):
     """Assign the case to an administrator, or clear the assignment."""
     rid = parse_uuid(report_id, "INVALID_REPORT_ID")
-    report = (await db.execute(select(ContentReport).where(ContentReport.id == rid))).scalar_one_or_none()
+    report = (
+        await db.execute(select(ContentReport).where(ContentReport.id == rid))
+    ).scalar_one_or_none()
     if not report:
         raise not_found("REPORT_NOT_FOUND", "That report does not exist.")
 
@@ -386,7 +428,9 @@ async def assign_report(
         report.assigned_to = None
     else:
         target = parse_uuid(str(assignee_id), "INVALID_ASSIGNEE_ID")
-        target_user = (await db.execute(select(User).where(User.id == target))).scalar_one_or_none()
+        target_user = (
+            await db.execute(select(User).where(User.id == target))
+        ).scalar_one_or_none()
         if not target_user:
             raise not_found("USER_NOT_FOUND", "That administrator does not exist.")
         report.assigned_to = target
@@ -406,7 +450,10 @@ async def assign_report(
         request=request,
     )
     await db.commit()
-    return {"id": str(report.id), "assigned_to": str(report.assigned_to) if report.assigned_to else None}
+    return {
+        "id": str(report.id),
+        "assigned_to": str(report.assigned_to) if report.assigned_to else None,
+    }
 
 
 @router.post("/{report_id}/notes")
@@ -425,7 +472,9 @@ async def add_report_note(
     rid = parse_uuid(report_id, "INVALID_REPORT_ID")
     body_text = require_reason(body.get("body"), minimum=3)
 
-    report = (await db.execute(select(ContentReport).where(ContentReport.id == rid))).scalar_one_or_none()
+    report = (
+        await db.execute(select(ContentReport).where(ContentReport.id == rid))
+    ).scalar_one_or_none()
     if not report:
         raise not_found("REPORT_NOT_FOUND", "That report does not exist.")
 

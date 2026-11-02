@@ -7,8 +7,9 @@ behaves identically: the same envelope, the same error codes, the same bounds.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any
 
 from fastapi import HTTPException, Query, Request, status
 from sqlalchemy import func, select
@@ -89,8 +90,8 @@ def parse_uuid(value: str, code: str = "INVALID_ID"):
 
     try:
         return _uuid.UUID(value)
-    except (ValueError, TypeError):
-        raise bad_request(code, "That identifier is not valid.")
+    except (ValueError, TypeError) as exc:
+        raise bad_request(code, "That identifier is not valid.") from exc
 
 
 def require_reason(reason: str | None, *, minimum: int = 3) -> str:

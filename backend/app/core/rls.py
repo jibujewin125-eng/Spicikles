@@ -7,6 +7,7 @@ This module carries the user id in a contextvar set by middleware and applied
 as ``SET LOCAL`` at the start of each request transaction in ``get_db``.
 Anonymous requests leave the claim unset, so anon-only policies apply.
 """
+
 from __future__ import annotations
 
 import contextvars

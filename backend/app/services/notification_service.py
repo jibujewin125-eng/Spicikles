@@ -5,7 +5,6 @@ Routers call NotificationService.create_and_notify() instead of inlining notific
 """
 
 import logging
-import uuid
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +27,9 @@ def notification_to_dict(notification: Notification) -> dict:
         "body": notification.body,
         "metadata": meta,
         "is_read": notification.is_read,
-        "created_at": str(notification.created_at) if notification.created_at is not None else None,
+        "created_at": str(notification.created_at)
+        if notification.created_at is not None
+        else None,
     }
 
 
@@ -63,7 +64,10 @@ class NotificationService:
         try:
             notification_data = notification_to_dict(notification)
             await notify_user(notification.user_id, notification_data)
-        except Exception as exc:
-            logger.warning(f"Failed to emit notification {notification.id} via socket: {exc}")
+        except Exception as exc:  # noqa: BLE001 — Socket.IO emit best-effort:
+            # heterogeneous network/runtime errors should not abort notification.
+            logger.warning(
+                f"Failed to emit notification {notification.id} via socket: {exc}"
+            )
 
         return notification

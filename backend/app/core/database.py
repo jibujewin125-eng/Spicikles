@@ -1,5 +1,6 @@
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+
 from app.core.config import settings
 
 engine = create_async_engine(
@@ -20,14 +21,9 @@ class Base(DeclarativeBase):
     pass
 
 
-import uuid
-from fastapi import Request
-from sqlalchemy import text
-from app.core.auth import decode_token
-
 async def get_db() -> AsyncSession:
-    from sqlalchemy.ext.asyncio import AsyncSession
     from sqlalchemy import text as _text
+
     from app.core import rls as _rls
 
     async with async_session_factory() as session:
@@ -38,7 +34,9 @@ async def get_db() -> AsyncSession:
             try:
                 stmt, params = _rls.claims_sql(_rls.get_current_user_id())
                 await session.execute(_text(stmt), params)
-            except Exception:
+            except Exception:  # noqa: BLE001 — best-effort RLS binding (F-05):
+                # a claims helper defect must not 500 every request; the RLS
+                # policies still apply, just without the session-bound claims.
                 pass
             yield session
             await session.commit()
@@ -47,4 +45,3 @@ async def get_db() -> AsyncSession:
             raise
         finally:
             await session.close()
-

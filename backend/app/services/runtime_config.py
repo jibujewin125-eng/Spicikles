@@ -40,7 +40,9 @@ async def _read(key: str, default: Any) -> Any:
         async with async_session_factory() as session:
             return await admin_settings.get_setting(session, key, default)
     except Exception:
-        logger.debug("Runtime setting %r unavailable; using default.", key, exc_info=True)
+        logger.debug(
+            "Runtime setting %r unavailable; using default.", key, exc_info=True
+        )
         return default
 
 

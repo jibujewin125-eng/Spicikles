@@ -2,17 +2,17 @@ import asyncio
 import enum
 import logging
 import time
-from datetime import datetime, timedelta, timezone, date
-from typing import Optional, Callable, Awaitable
+from collections.abc import Awaitable, Callable
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, text, delete
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
+from sqlalchemy import delete, desc, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import LiveRate, ScrapeErrorLog, HistoricalRate
-from app.core.database import async_session_factory
 from app.core.config import settings
+from app.core.database import async_session_factory
+from app.models import HistoricalRate, LiveRate, ScrapeErrorLog
 
 logger = logging.getLogger("spicikles.scraper")
 
@@ -49,10 +49,12 @@ class CircuitBreaker:
 
     @property
     def state(self) -> CircuitState:
-        if self._state == CircuitState.OPEN:
-            if time.monotonic() - self._last_failure_time >= self.reset_timeout:
-                self._state = CircuitState.HALF_OPEN
-                self._half_open_calls = 0
+        if (
+            self._state == CircuitState.OPEN
+            and time.monotonic() - self._last_failure_time >= self.reset_timeout
+        ):
+            self._state = CircuitState.HALF_OPEN
+            self._half_open_calls = 0
         return self._state
 
     def allow_request(self) -> bool:
@@ -96,7 +98,7 @@ class CircuitBreaker:
             "failure_threshold": self.failure_threshold,
             "reset_timeout": self.reset_timeout,
             "last_failure_at": (
-                datetime.fromtimestamp(self._last_failure_time, tz=timezone.utc).isoformat()
+                datetime.fromtimestamp(self._last_failure_time, tz=UTC).isoformat()
                 if self._last_failure_time
                 else None
             ),
@@ -130,7 +132,7 @@ def get_scraper_health(name: str) -> dict:
 
 def record_scrape_result(name: str, success: bool, duration_ms: float):
     health = get_scraper_health(name)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if success:
         health["last_success_at"] = now.isoformat()
         health["consecutive_failures"] = 0
@@ -154,7 +156,11 @@ async def scrape_with_retry(
 
     if not cb.allow_request():
         logger.warning(f"{name}: Circuit breaker OPEN — skipping scrape")
-        return {"scrape_status": "failed", "name": name, "reason": "circuit_breaker_open"}
+        return {
+            "scrape_status": "failed",
+            "name": name,
+            "reason": "circuit_breaker_open",
+        }
 
     start = time.monotonic()
     for attempt in range(1, max_retries + 1):
@@ -165,8 +171,11 @@ async def scrape_with_retry(
                 record_scrape_result(name, True, duration_ms)
                 result["duration_ms"] = round(duration_ms, 1)
                 return result
-            logger.warning(f"{name} returned status=failed on attempt {attempt}/{max_retries}")
-        except Exception as e:
+            logger.warning(
+                f"{name} returned status=failed on attempt {attempt}/{max_retries}"
+            )
+        except Exception as e:  # noqa: BLE001 — any retry-level failure (timeout,
+            # network, server error, parse) must not abort the retry loop.
             logger.error(f"{name} attempt {attempt}/{max_retries} failed: {e}")
         if attempt < max_retries:
             delay = base_delay_seconds * (2 ** (attempt - 1))
@@ -176,7 +185,11 @@ async def scrape_with_retry(
     duration_ms = (time.monotonic() - start) * 1000
     record_scrape_result(name, False, duration_ms)
     logger.error(f"{name} failed after {max_retries} attempts ({duration_ms:.0f}ms)")
-    return {"scrape_status": "failed", "name": name, "duration_ms": round(duration_ms, 1)}
+    return {
+        "scrape_status": "failed",
+        "name": name,
+        "duration_ms": round(duration_ms, 1),
+    }
 
 
 class BaseScraper:
@@ -192,14 +205,16 @@ class BaseScraper:
         commodity: str,
         price_per_kg: float,
         unit: str = "kg",
-        source: Optional[str] = None,
+        source: str | None = None,
         is_indicative: bool = False,
-        max_price_per_kg: Optional[float] = None,
-        auction_date: Optional[date] = None,
+        max_price_per_kg: float | None = None,
+        auction_date: date | None = None,
     ):
-        effective_max = max_price_per_kg if max_price_per_kg is not None else price_per_kg
+        effective_max = (
+            max_price_per_kg if max_price_per_kg is not None else price_per_kg
+        )
         effective_source = source or self.source_url
-        effective_auction_date = auction_date or datetime.now(timezone.utc).date()
+        effective_auction_date = auction_date or datetime.now(UTC).date()
 
         await db.execute(
             text("""
@@ -276,29 +291,32 @@ class BaseScraper:
                     <p><strong>URL:</strong> {self.source_url}</p>
                     <p><strong>Error Type:</strong> {error_type}</p>
                     <p><strong>Message:</strong> {message}</p>
-                    <p><strong>Time:</strong> {datetime.now(timezone.utc).isoformat()}</p>
+                    <p><strong>Time:</strong> {datetime.now(UTC).isoformat()}</p>
                 """,
             )
             response = sg.send(mail)
             logger.info(f"Alert email sent, status: {response.status_code}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — SendGrid alert best-effort:
+            # any failure mode is non-critical (log only, don't abort pipeline).
             logger.error(f"Failed to send alert email: {e}")
 
 
 async def cleanup_old_scrape_errors(db: AsyncSession, retention_days: int = 90):
     """Delete scrape_error_logs older than retention_days."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    cutoff = datetime.now(UTC) - timedelta(days=retention_days)
     result = await db.execute(
         delete(ScrapeErrorLog).where(ScrapeErrorLog.occurred_at < cutoff)
     )
     if result.rowcount > 0:
-        logger.info(f"Cleaned up {result.rowcount} scrape error logs older than {retention_days} days")
+        logger.info(
+            f"Cleaned up {result.rowcount} scrape error logs older than {retention_days} days"
+        )
     await db.commit()
 
 
 async def check_data_freshness() -> dict:
     """Check if scraped data is stale (>24h old). Returns freshness status per commodity."""
-    stale_threshold = datetime.now(timezone.utc) - timedelta(hours=24)
+    stale_threshold = datetime.now(UTC) - timedelta(hours=24)
     freshness = {}
 
     async with async_session_factory() as db:
@@ -311,25 +329,37 @@ async def check_data_freshness() -> dict:
             is_indicative = row.is_indicative
 
             if scraped_at is None:
-                freshness[commodity] = {"status": "no_data", "scraped_at": None, "is_stale": True}
+                freshness[commodity] = {
+                    "status": "no_data",
+                    "scraped_at": None,
+                    "is_stale": True,
+                }
             elif scraped_at < stale_threshold:
                 freshness[commodity] = {
                     "status": "stale",
                     "scraped_at": scraped_at.isoformat(),
-                    "hours_since": round((datetime.now(timezone.utc) - scraped_at).total_seconds() / 3600, 1),
+                    "hours_since": round(
+                        (datetime.now(UTC) - scraped_at).total_seconds() / 3600, 1
+                    ),
                     "is_stale": True,
                 }
                 if not is_indicative:
                     await db.execute(
-                        text("UPDATE live_rates SET is_indicative = true WHERE commodity = :c"),
+                        text(
+                            "UPDATE live_rates SET is_indicative = true WHERE commodity = :c"
+                        ),
                         {"c": commodity},
                     )
-                    logger.warning(f"Commodity {commodity} is stale — marked as indicative")
+                    logger.warning(
+                        f"Commodity {commodity} is stale — marked as indicative"
+                    )
             else:
                 freshness[commodity] = {
                     "status": "fresh",
                     "scraped_at": scraped_at.isoformat(),
-                    "hours_since": round((datetime.now(timezone.utc) - scraped_at).total_seconds() / 3600, 1),
+                    "hours_since": round(
+                        (datetime.now(UTC) - scraped_at).total_seconds() / 3600, 1
+                    ),
                     "is_stale": False,
                 }
 

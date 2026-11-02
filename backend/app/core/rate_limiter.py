@@ -1,9 +1,9 @@
 import os
 import time
 from collections import defaultdict
-from datetime import datetime, timezone, timedelta
-from fastapi import HTTPException, status
+from datetime import UTC, datetime, timedelta
 
+from fastapi import HTTPException, status
 
 _attempts: dict[str, list[float]] = defaultdict(list)
 
@@ -27,19 +27,24 @@ def check_rate_limit(key: str, max_attempts: int = 10, window_seconds: int = 60)
         retry_after = int(window_seconds - (now - oldest)) + 1
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"detail": "Too many requests. Please try again later.", "code": "RATE_LIMITED"},
+            detail={
+                "detail": "Too many requests. Please try again later.",
+                "code": "RATE_LIMITED",
+            },
             headers={"Retry-After": str(max(retry_after, 1))},
         )
 
     _attempts[key].append(now)
 
 
-def check_cooldown(cooldown_timestamp: datetime | None, hours: int = 24) -> tuple[bool, int]:
+def check_cooldown(
+    cooldown_timestamp: datetime | None, hours: int = 24
+) -> tuple[bool, int]:
     """Check if a cool-off period has elapsed.
     Returns (allowed, remaining_seconds)."""
     if cooldown_timestamp is None:
         return True, 0
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     elapsed = now - cooldown_timestamp
     cooloff_duration = timedelta(hours=hours)
     if elapsed >= cooloff_duration:

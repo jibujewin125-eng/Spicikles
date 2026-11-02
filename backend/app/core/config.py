@@ -1,13 +1,17 @@
+import logging
 import secrets
-import os
+
 from pydantic_settings import BaseSettings
-from typing import List
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_SECRET = "change-this-to-a-random-256-bit-secret"
 
 
 class Settings(BaseSettings):
-    database_url: str = "postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles"
+    database_url: str = (
+        "postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles"
+    )
     redis_url: str = "redis://localhost:6379/0"
 
     jwt_secret_key: str = ""
@@ -42,23 +46,24 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
 
     @property
-    def cors_origin_list(self) -> List[str]:
+    def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",")]
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
     def validate_jwt_secret(self):
-        import logging
         secret = self.jwt_secret_key
         if not secret or secret == _DEFAULT_SECRET:
             if self.debug:
                 secret = secrets.token_hex(32)
                 self.jwt_secret_key = secret
-                logging.warning("SECURITY: JWT_SECRET_KEY was default/empty — auto-generated a random secret for this session. Set JWT_SECRET_KEY in .env for persistence.")
+                logger.warning(
+                    "SECURITY: JWT_SECRET_KEY was default/empty — auto-generated a random secret for this session. Set JWT_SECRET_KEY in .env for persistence."
+                )
             else:
                 raise RuntimeError(
                     "JWT_SECRET_KEY is not set. Generate one with:\n"
-                    "  python -c \"import secrets; print(secrets.token_hex(32))\"\n"
+                    '  python -c "import secrets; print(secrets.token_hex(32))"\n'
                     "Then add it to backend/.env as JWT_SECRET_KEY=<generated_value>"
                 )
 

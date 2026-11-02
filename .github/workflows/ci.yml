@@ -55,11 +55,19 @@ jobs:
       contents: read
     services:
       postgres:
-        image: timescale/timescaledb:2-pg15
+        # CI-repair (2026-02): the floating `2-pg15` tag does not exist on
+        # Docker Hub ("manifest unknown") and the service never started.
+        # Pinned to a verified existing release (PG 15.18 / TimescaleDB
+        # 2.28.3). Migrations use no TimescaleDB-specific SQL, so any
+        # PG15-compatible image works; the pinned tag keeps builds
+        # reproducible.
+        image: timescale/timescaledb:2.28.3-pg15
         env:
           POSTGRES_USER: spicikles
           POSTGRES_PASSWORD: spicikles_pass
-          POSTGRES_DB: spicikles
+          # conftest.py's isolation guard requires the disposable database
+          # name to contain "test" (TEST_DATABASE_URL database-name check).
+          POSTGRES_DB: spicikles_test
         ports:
           - 5432:5432
         options: >-
@@ -98,16 +106,48 @@ jobs:
           echo "CI_JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >> $GITHUB_ENV
           echo "CI_DB_PASS=$(python3 -c 'import secrets; print(secrets.token_hex(16))')" >> $GITHUB_ENV
 
+      # CI-repair (2026-02): 23 of 30 test files drive a LIVE backend over
+      # httpx (129 fixture usages). Starting the app here keeps every test
+      # running (none skipped/deleted) while conftest.py's safety guard still
+      # holds: the target is a disposable, ephemeral database whose name
+      # contains "test", explicitly opted in below. Secrets are session-local
+      # throwaways (F-13).
+      - name: Start disposable backend for live tests
+        env:
+          DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles_test
+          REDIS_URL: redis://localhost:6379/0
+          JWT_SECRET_KEY: ${{ env.CI_JWT_SECRET }}
+          DEBUG: "true"
+          TEST_MODE: "1"
+          RUN_MIGRATIONS_ON_STARTUP: "on"
+          ALLOW_LIVE_DB_TESTS: "1"
+          TEST_DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles_test
+        run: |
+          cd backend
+          nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > backend_test_server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health > /dev/null 2>&1; then
+              echo "Backend healthy after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Backend failed to become healthy within 60s"
+          tail -n 50 backend_test_server.log || true
+          exit 1
+
       - name: Run tests
         env:
           # F-13: CI-only throwaway values. The postgres service is ephemeral
           # (destroyed after the run) and these values MUST NOT be reused in
           # any real environment. No repo secrets are exposed to fork PR jobs.
-          DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles
+          DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles_test
           REDIS_URL: redis://localhost:6379/0
           JWT_SECRET_KEY: ${{ env.CI_JWT_SECRET }}
           DEBUG: "true"
           TEST_MODE: "1"
+          ALLOW_LIVE_DB_TESTS: "1"
+          TEST_DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles_test
         run: cd backend && python -m pytest tests/ -v --tb=short -x
 
   frontend-tests:

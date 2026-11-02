@@ -8,7 +8,7 @@ over an adjacent window.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -45,18 +45,29 @@ async def get_admin_stats(
     'active_traders' that were simply role counts — every farmer, whether or not
     they had ever signed in twice. They are named for what they measure here.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     week_ago = now - timedelta(days=7)
 
     total_users = int((await db.execute(select(func.count(User.id)))).scalar() or 0)
     farmers = int(
-        (await db.execute(select(func.count(User.id)).where(User.role == "farmer"))).scalar() or 0
+        (
+            await db.execute(select(func.count(User.id)).where(User.role == "farmer"))
+        ).scalar()
+        or 0
     )
     traders = int(
-        (await db.execute(select(func.count(User.id)).where(User.role == "trader"))).scalar() or 0
+        (
+            await db.execute(select(func.count(User.id)).where(User.role == "trader"))
+        ).scalar()
+        or 0
     )
     verified_traders = int(
-        (await db.execute(select(func.count(Trader.id)).where(Trader.verified.is_(True)))).scalar() or 0
+        (
+            await db.execute(
+                select(func.count(Trader.id)).where(Trader.verified.is_(True))
+            )
+        ).scalar()
+        or 0
     )
     pending_verifications = int(
         (
@@ -87,7 +98,9 @@ async def get_admin_stats(
     open_expressions = int(
         (
             await db.execute(
-                select(func.count(BidExpression.id)).where(BidExpression.status == "pending")
+                select(func.count(BidExpression.id)).where(
+                    BidExpression.status == "pending"
+                )
             )
         ).scalar()
         or 0
@@ -107,7 +120,9 @@ async def get_admin_stats(
     # value is verifiable rather than a plausible-looking percentage.
     new_users_7d = int(
         (
-            await db.execute(select(func.count(User.id)).where(User.created_at >= week_ago))
+            await db.execute(
+                select(func.count(User.id)).where(User.created_at >= week_ago)
+            )
         ).scalar()
         or 0
     )
@@ -142,7 +157,9 @@ async def get_admin_stats(
     new_expressions_7d = int(
         (
             await db.execute(
-                select(func.count(BidExpression.id)).where(BidExpression.created_at >= week_ago)
+                select(func.count(BidExpression.id)).where(
+                    BidExpression.created_at >= week_ago
+                )
             )
         ).scalar()
         or 0
@@ -220,18 +237,20 @@ async def get_system_health(
     try:
         await db.execute(text_select_one())
         database_healthy = True
-    except Exception as exc:  # pragma: no cover - depends on live database
+    except Exception as exc:  # noqa: BLE001 — health diagnostic: every failure
+        # mode (connect refused, DNS, auth, timeouts) must surface as its type
+        # name in the admin panel, not as a handler crash.
+        # pragma: no cover - depends on live database
         database_error = type(exc).__name__
 
     if database_healthy:
         try:
             result = await db.execute(select(func.count(LiveRate.id)))
             rate_count = int(result.scalar() or 0)
-            scrape_result = await db.execute(
-                select(func.max(LiveRate.scraped_at))
-            )
+            scrape_result = await db.execute(select(func.max(LiveRate.scraped_at)))
             last_scrape = to_iso(scrape_result.scalar_one_or_none())
-        except Exception:
+        except Exception:  # noqa: BLE001 — same health-diagnostic contract:
+            # any query failure degrades the panel to "query_failed".
             database_error = "query_failed"
 
     # Data freshness is derived from the last successful scrape rather than
@@ -243,8 +262,8 @@ async def get_system_health(
         try:
             scraped = datetime.fromisoformat(last_scrape)
             if scraped.tzinfo is None:
-                scraped = scraped.replace(tzinfo=timezone.utc)
-            hours_since = round((datetime.now(timezone.utc) - scraped).total_seconds() / 3600, 1)
+                scraped = scraped.replace(tzinfo=UTC)
+            hours_since = round((datetime.now(UTC) - scraped).total_seconds() / 3600, 1)
             stale = hours_since > 24
         except ValueError:
             pass
@@ -261,7 +280,7 @@ async def get_system_health(
         # True by construction: this handler is executing, so the API is up.
         # It says nothing about the dependencies above.
         "api_healthy": True,
-        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "checked_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -283,10 +302,14 @@ async def get_attention_items(
     an emergency.
     """
     items: list[dict] = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     pending = int(
-        (await db.execute(select(func.count(Trader.id)).where(Trader.verified.is_(False)))).scalar()
+        (
+            await db.execute(
+                select(func.count(Trader.id)).where(Trader.verified.is_(False))
+            )
+        ).scalar()
         or 0
     )
     if pending:
@@ -298,7 +321,7 @@ async def get_attention_items(
         age_days = None
         if oldest:
             if oldest.tzinfo is None:
-                oldest = oldest.replace(tzinfo=timezone.utc)
+                oldest = oldest.replace(tzinfo=UTC)
             age_days = (now - oldest).days
         items.append(
             {
@@ -307,7 +330,11 @@ async def get_attention_items(
                 "title": "Trader verifications awaiting review",
                 "description": (
                     f"{pending} trader{'s' if pending != 1 else ''} awaiting verification"
-                    + (f", oldest submitted {age_days} day{'s' if age_days != 1 else ''} ago" if age_days is not None else "")
+                    + (
+                        f", oldest submitted {age_days} day{'s' if age_days != 1 else ''} ago"
+                        if age_days is not None
+                        else ""
+                    )
                 ),
                 "count": pending,
                 "href": "/admin/verification",
@@ -329,7 +356,9 @@ async def get_attention_items(
         (
             await db.execute(
                 select(func.count(ContentReport.id)).where(
-                    ContentReport.status.in_(("open", "investigating", "awaiting_info")),
+                    ContentReport.status.in_(
+                        ("open", "investigating", "awaiting_info")
+                    ),
                     ContentReport.severity == "critical",
                 )
             )
@@ -344,7 +373,11 @@ async def get_attention_items(
                 "title": "Reports awaiting investigation",
                 "description": (
                     f"{open_reports} open report{'s' if open_reports != 1 else ''}"
-                    + (f", {critical_reports} marked critical" if critical_reports else "")
+                    + (
+                        f", {critical_reports} marked critical"
+                        if critical_reports
+                        else ""
+                    )
                 ),
                 "count": open_reports,
                 "href": "/admin/reports",
@@ -354,7 +387,9 @@ async def get_attention_items(
 
     suspended = int(
         (
-            await db.execute(select(func.count(User.id)).where(User.suspended_at.is_not(None)))
+            await db.execute(
+                select(func.count(User.id)).where(User.suspended_at.is_not(None))
+            )
         ).scalar()
         or 0
     )
@@ -390,7 +425,7 @@ async def get_attention_items(
         )
     else:
         if last_scrape.tzinfo is None:
-            last_scrape = last_scrape.replace(tzinfo=timezone.utc)
+            last_scrape = last_scrape.replace(tzinfo=UTC)
         hours = (now - last_scrape).total_seconds() / 3600
         if hours > 24:
             items.append(
@@ -455,8 +490,10 @@ async def get_activity_series(
     rows. Every series is a count of rows that exist, bucketed by ``created_at``
     in UTC; the client renders the day labels.
     """
-    now = datetime.now(timezone.utc)
-    start = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    now = datetime.now(UTC)
+    start = (now - timedelta(days=days - 1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
     async def series(model, date_column, *conditions):
         rows = (

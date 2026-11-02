@@ -21,8 +21,7 @@ guard against accidental double-click storms).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -46,11 +45,11 @@ _COMMENT_LIMIT = 1000
 
 class ReviewSubmitRequest(BaseModel):
     overall_rating: int = Field(ge=1, le=5)
-    comment: Optional[str] = Field(default=None, max_length=_COMMENT_LIMIT)
+    comment: str | None = Field(default=None, max_length=_COMMENT_LIMIT)
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _review_json(review: AppReview) -> dict:
@@ -63,7 +62,7 @@ def _review_json(review: AppReview) -> dict:
     }
 
 
-def _clean_comment(raw: Optional[str]) -> str | None:
+def _clean_comment(raw: str | None) -> str | None:
     comment = (raw or "").strip()
     return comment[:_COMMENT_LIMIT] or None
 
@@ -134,22 +133,29 @@ async def reviews_summary(
 ):
     """Administrative aggregate: totals, distribution and recent comments."""
     total = (await db.execute(select(func.count(AppReview.id)))).scalar_one()
-    average = (await db.execute(select(func.avg(AppReview.overall_rating)))).scalar_one()
+    average = (
+        await db.execute(select(func.avg(AppReview.overall_rating)))
+    ).scalar_one()
 
-    distribution = (await db.execute(
-        select(AppReview.overall_rating, func.count())
-        .group_by(AppReview.overall_rating)
-    )).all()
+    distribution = (
+        await db.execute(
+            select(AppReview.overall_rating, func.count()).group_by(
+                AppReview.overall_rating
+            )
+        )
+    ).all()
     by_rating = {rating: 0 for rating in (1, 2, 3, 4, 5)}
     for rating, count in distribution:
         by_rating[rating] = count
 
-    recent_rows = (await db.execute(
-        select(AppReview, User)
-        .join(User, AppReview.user_id == User.id)
-        .order_by(AppReview.updated_at.desc())
-        .limit(10)
-    )).all()
+    recent_rows = (
+        await db.execute(
+            select(AppReview, User)
+            .join(User, AppReview.user_id == User.id)
+            .order_by(AppReview.updated_at.desc())
+            .limit(10)
+        )
+    ).all()
     recent = [
         {
             "id": str(review.id),

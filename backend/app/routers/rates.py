@@ -1,18 +1,20 @@
 import json
-from datetime import datetime, timezone, timedelta, date
-from typing import Optional
+import logging
+from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import select, desc, func
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.redis import get_redis
-from app.models import LiveRate, HistoricalRate, User
-from app.schemas import LiveRateResponse, HistoricalRateResponse
+from app.models import HistoricalRate, LiveRate, User
+from app.schemas import HistoricalRateResponse, LiveRateResponse
 from app.services.ai_service import get_commodity_insight
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/rates", tags=["rates"])
 
@@ -34,9 +36,12 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
                     (r["scraped_at"] for r in rates_data),
                     default=None,
                 )
-                return {"rates": [LiveRateResponse(**r) for r in rates_data], "last_updated": last_updated}
+                return {
+                    "rates": [LiveRateResponse(**r) for r in rates_data],
+                    "last_updated": last_updated,
+                }
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stale_cutoff = now - timedelta(hours=_STALE_HOURS)
 
     # One row per commodity: latest scrape wins.
@@ -71,20 +76,26 @@ async def get_live_rates(db: AsyncSession = Depends(get_db)):
         if previous:
             change_percent = round((price - float(previous)) / float(previous) * 100, 1)
         stale = r.is_indicative or r.scraped_at < stale_cutoff
-        rates_serializable.append({
-            "id": str(r.id),
-            "commodity": r.commodity,
-            "price_per_kg": price,
-            "max_price_per_kg": float(r.max_price_per_kg) if r.max_price_per_kg is not None else price,
-            "unit": r.unit,
-            "source": r.source,
-            "is_indicative": r.is_indicative,
-            "scraped_at": r.scraped_at.isoformat() if r.scraped_at else now.isoformat(),
-            "auction_date": auction_date.isoformat(),
-            "previous_price_per_kg": float(previous) if previous else None,
-            "change_percent": change_percent,
-            "stale": stale,
-        })
+        rates_serializable.append(
+            {
+                "id": str(r.id),
+                "commodity": r.commodity,
+                "price_per_kg": price,
+                "max_price_per_kg": float(r.max_price_per_kg)
+                if r.max_price_per_kg is not None
+                else price,
+                "unit": r.unit,
+                "source": r.source,
+                "is_indicative": r.is_indicative,
+                "scraped_at": r.scraped_at.isoformat()
+                if r.scraped_at
+                else now.isoformat(),
+                "auction_date": auction_date.isoformat(),
+                "previous_price_per_kg": float(previous) if previous else None,
+                "change_percent": change_percent,
+                "stale": stale,
+            }
+        )
 
     if redis_conn:
         await redis_conn.setex("live_rates", 3600, json.dumps(rates_serializable))
@@ -102,7 +113,7 @@ async def get_rate_chart(
     days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
 ):
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
     result = await db.execute(
         select(HistoricalRate)
         .where(HistoricalRate.date >= cutoff.date())
@@ -111,10 +122,12 @@ async def get_rate_chart(
     rows = result.scalars().all()
     grouped: dict[str, list[dict]] = {}
     for r in rows:
-        grouped.setdefault(r.commodity, []).append({
-            "date": r.date.isoformat(),
-            "price_per_kg": float(r.price_per_kg),
-        })
+        grouped.setdefault(r.commodity, []).append(
+            {
+                "date": r.date.isoformat(),
+                "price_per_kg": float(r.price_per_kg),
+            }
+        )
     return {"series": grouped}
 
 
@@ -128,10 +141,13 @@ async def get_historical_rates(
     if commodity not in valid:
         raise HTTPException(
             status_code=400,
-            detail={"detail": f"Invalid commodity. Must be one of: {', '.join(valid)}", "code": "INVALID_COMMODITY"},
+            detail={
+                "detail": f"Invalid commodity. Must be one of: {', '.join(valid)}",
+                "code": "INVALID_COMMODITY",
+            },
         )
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
     result = await db.execute(
         select(HistoricalRate)
         .where(
@@ -149,7 +165,7 @@ class AIInsightRequest(BaseModel):
 
 
 class AIInsightResponse(BaseModel):
-    overview: Optional[str] = None
+    overview: str | None = None
     change_percent: float = 0
     trend: str = "stable"
     low: float = 0
@@ -167,10 +183,14 @@ async def get_ai_insight(
     from app.core.rate_limiter import check_rate_limit
 
     # F-18: LLM calls cost money — per-user rate limit + Redis cache.
-    check_rate_limit(f"ai-insight:{current_user.id}", max_attempts=10, window_seconds=3600)
+    check_rate_limit(
+        f"ai-insight:{current_user.id}", max_attempts=10, window_seconds=3600
+    )
     valid = {"cardamom", "black_pepper", "nutmeg", "turmeric"}
     if body.commodity not in valid:
-        raise HTTPException(status_code=400, detail={"detail": f"Invalid commodity: {body.commodity}"})
+        raise HTTPException(
+            status_code=400, detail={"detail": f"Invalid commodity: {body.commodity}"}
+        )
 
     redis_conn = await get_redis()
     cache_key = f"ai-insight:{body.commodity}"
@@ -179,12 +199,14 @@ async def get_ai_insight(
             cached = await redis_conn.get(cache_key)
             if cached:
                 import json as _json
+
                 data = _json.loads(cached)
                 return AIInsightResponse(**data)
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 — cache is best-effort; a deserialised
+            # or stale payload is worth skipping silently, not 500ing the route.
+            logger.warning("AI insight cache read failed", exc_info=True)
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    cutoff = datetime.now(UTC) - timedelta(days=30)
     result = await db.execute(
         select(HistoricalRate)
         .where(
@@ -213,7 +235,11 @@ async def get_ai_insight(
     low = min(prices) if prices else 0
     high = max(prices) if prices else 0
     avg = (sum(prices) / len(prices)) if prices else 0
-    change_pct = ((prices[-1] - prices[0]) / prices[0] * 100) if len(prices) > 1 and prices[0] != 0 else 0
+    change_pct = (
+        ((prices[-1] - prices[0]) / prices[0] * 100)
+        if len(prices) > 1 and prices[0] != 0
+        else 0
+    )
     trend = "up" if change_pct > 1 else "down" if change_pct < -1 else "stable"
 
     overview = await get_commodity_insight(body.commodity, current_price, historical)
@@ -231,6 +257,7 @@ async def get_ai_insight(
             import json as _json
 
             await redis_conn.setex(cache_key, 3600, _json.dumps(resp.model_dump()))
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 — cache write is best-effort; a failed
+            # write must not fail the response that was just computed.
+            logger.warning("AI insight cache write failed", exc_info=True)
     return resp

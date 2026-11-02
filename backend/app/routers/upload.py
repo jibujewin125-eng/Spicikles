@@ -1,10 +1,9 @@
 import io
-import uuid
 import logging
-from pathlib import Path
+import uuid
 
 import httpx
-from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from PIL import Image
 
 from app.core.config import settings
@@ -31,7 +30,10 @@ def _get_supabase_headers():
     if not settings.supabase_url or not settings.supabase_service_key:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail={"detail": "Image storage is not configured", "code": "STORAGE_NOT_CONFIGURED"},
+            detail={
+                "detail": "Image storage is not configured",
+                "code": "STORAGE_NOT_CONFIGURED",
+            },
         )
     return {
         "Authorization": f"Bearer {settings.supabase_service_key}",
@@ -59,7 +61,9 @@ def _make_thumbnail(contents: bytes) -> bytes:
     return buf.getvalue()
 
 
-async def _upload_to_supabase(bucket: str, path: str, data: bytes, content_type: str) -> str:
+async def _upload_to_supabase(
+    bucket: str, path: str, data: bytes, content_type: str
+) -> str:
     url = f"{settings.supabase_url}/storage/v1/object/{bucket}/{path}"
     async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.put(
@@ -68,7 +72,9 @@ async def _upload_to_supabase(bucket: str, path: str, data: bytes, content_type:
             headers={**_get_supabase_headers(), "Content-Type": content_type},
         )
         if resp.status_code not in (200, 201):
-            logger.error(f"Supabase upload failed: {resp.status_code} {resp.text[:200]}")
+            logger.error(
+                f"Supabase upload failed: {resp.status_code} {resp.text[:200]}"
+            )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail={"detail": "Image upload failed", "code": "UPLOAD_FAILED"},
@@ -98,10 +104,19 @@ async def upload_image(
 
     check_rate_limit(f"upload:{current_user.id}", max_attempts=20, window_seconds=3600)
     if bucket not in ("avatars", "listings"):
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bucket", "code": "INVALID_BUCKET"})
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid bucket", "code": "INVALID_BUCKET"},
+        )
 
     if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(status_code=400, detail={"detail": f"Allowed types: JPEG, PNG, WebP, GIF", "code": "INVALID_TYPE"})
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "Allowed types: JPEG, PNG, WebP, GIF",
+                "code": "INVALID_TYPE",
+            },
+        )
 
     # F-11: stream with running cap instead of buffering an unbounded body.
     chunks: list[bytes] = []
@@ -112,16 +127,27 @@ async def upload_image(
             break
         total += len(chunk)
         if total > MAX_FILE_SIZE:
-            raise HTTPException(status_code=400, detail={"detail": "Max file size is 5MB", "code": "FILE_TOO_LARGE"})
+            raise HTTPException(
+                status_code=400,
+                detail={"detail": "Max file size is 5MB", "code": "FILE_TOO_LARGE"},
+            )
         chunks.append(chunk)
     contents = b"".join(chunks)
 
     max_dim = AVATAR_MAX_DIMENSION if bucket == "avatars" else LISTING_MAX_DIMENSION
     try:
         processed = _process_image(contents, max_dim)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — image decode raises heterogeneous
+        # errors (PIL UnidentifiedImageError, truncated data, OOM) and every
+        # one maps to the same client-facing 400.
         logger.error(f"Image processing failed: {e}")
-        raise HTTPException(status_code=400, detail={"detail": "Corrupt or unreadable image file", "code": "INVALID_IMAGE"})
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "Corrupt or unreadable image file",
+                "code": "INVALID_IMAGE",
+            },
+        ) from e
 
     ext = "jpg"
     unique_id = uuid.uuid4().hex[:12]
@@ -148,19 +174,26 @@ async def delete_image(
     current_user: User = Depends(get_current_user),
 ):
     if bucket not in ("avatars", "listings"):
-        raise HTTPException(status_code=400, detail={"detail": "Invalid bucket", "code": "INVALID_BUCKET"})
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid bucket", "code": "INVALID_BUCKET"},
+        )
 
     expected_prefix = f"{'avatars' if bucket == 'avatars' else 'listings'}/"
     if not path.startswith(expected_prefix) or ".." in path:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid path", "code": "INVALID_PATH"})
+        raise HTTPException(
+            status_code=400, detail={"detail": "Invalid path", "code": "INVALID_PATH"}
+        )
 
     # F-12: bind the object path to the authenticated owner. Paths are
     # ``{folder}/{user_id}_{rand}.{ext}`` — the embedded user id must match.
     # Return 404 (not 403) to avoid existence probing.
-    remainder = path[len(expected_prefix):]
+    remainder = path[len(expected_prefix) :]
     owner_prefix = f"{current_user.id}_"
     if not remainder.startswith(owner_prefix):
-        raise HTTPException(status_code=404, detail={"detail": "Image not found", "code": "NOT_FOUND"})
+        raise HTTPException(
+            status_code=404, detail={"detail": "Image not found", "code": "NOT_FOUND"}
+        )
 
     await _delete_from_supabase(bucket, path)
     return {"deleted": True}

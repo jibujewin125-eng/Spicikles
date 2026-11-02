@@ -40,7 +40,9 @@ router = APIRouter(
 )
 
 
-def _response_from_record(record: ProfitAnalysis, result: dict) -> ProfitAnalyseResponse:
+def _response_from_record(
+    record: ProfitAnalysis, result: dict
+) -> ProfitAnalyseResponse:
     return ProfitAnalyseResponse(
         id=str(record.id),
         spice=record.spice,
@@ -48,8 +50,12 @@ def _response_from_record(record: ProfitAnalysis, result: dict) -> ProfitAnalyse
         processed_weight_kg=float(record.processed_weight_kg),
         raw_cost_per_kg=float(record.raw_cost_per_kg),
         selling_price_per_kg=float(record.selling_price_per_kg),
-        expected_min_yield=float(record.expected_min_yield) if record.expected_min_yield is not None else None,
-        expected_max_yield=float(record.expected_max_yield) if record.expected_max_yield is not None else None,
+        expected_min_yield=float(record.expected_min_yield)
+        if record.expected_min_yield is not None
+        else None,
+        expected_max_yield=float(record.expected_max_yield)
+        if record.expected_max_yield is not None
+        else None,
         created_at=record.created_at,
         **result,
     )
@@ -60,11 +66,11 @@ async def _get_owned_or_404(
 ) -> ProfitAnalysis:
     try:
         aid = uuid.UUID(analysis_id)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid analysis ID", "code": "INVALID_ID"},
-        )
+        ) from exc
     result = await db.execute(
         select(ProfitAnalysis).where(
             ProfitAnalysis.id == aid,
@@ -109,7 +115,7 @@ async def analyse_batch(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e),
-        )
+        ) from e
 
     record = ProfitAnalysis(
         farmer_id=current_user.id,
@@ -191,7 +197,9 @@ async def get_trends(
         older_yields = yields[1:5]
         older_profits = profits[1:5]
         resp["yield_delta_last5"] = yields[0] - sum(older_yields) / len(older_yields)
-        resp["profit_delta_last5"] = profits[0] - sum(older_profits) / len(older_profits)
+        resp["profit_delta_last5"] = profits[0] - sum(older_profits) / len(
+            older_profits
+        )
     return ProfitTrendsResponse(**resp)
 
 
@@ -212,8 +220,12 @@ async def get_analysis(
         processing_cost=float(record.processing_cost),
         advanced_costs=advanced,
         selling_price_per_kg=float(record.selling_price_per_kg),
-        expected_min_yield=float(record.expected_min_yield) if record.expected_min_yield is not None else None,
-        expected_max_yield=float(record.expected_max_yield) if record.expected_max_yield is not None else None,
+        expected_min_yield=float(record.expected_min_yield)
+        if record.expected_min_yield is not None
+        else None,
+        expected_max_yield=float(record.expected_max_yield)
+        if record.expected_max_yield is not None
+        else None,
     )
     return _response_from_record(record, result)
 

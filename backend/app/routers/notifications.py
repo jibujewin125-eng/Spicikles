@@ -12,16 +12,20 @@ Endpoints:
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, update, func, delete
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import AdminContext, get_current_user, require_permission, require_role
+from app.core.deps import (
+    AdminContext,
+    get_current_user,
+    require_permission,
+)
 from app.core.permissions import NOTIFICATIONS_MANAGE
-from app.models import User, Notification, NotificationPreference
+from app.models import Notification, NotificationPreference, User
 from app.schemas import NotificationPreferenceUpdate
 from app.services.notification_service import notification_to_dict
 
@@ -34,7 +38,9 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 @router.get("")
 async def list_notifications(
     limit: int = Query(20, ge=1, le=50),
-    before: str | None = Query(None, description="ISO timestamp cursor — fetch notifications older than this"),
+    before: str | None = Query(
+        None, description="ISO timestamp cursor — fetch notifications older than this"
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -49,11 +55,11 @@ async def list_notifications(
         try:
             cursor_dt = datetime.fromisoformat(before.replace("Z", "+00:00"))
             query = query.where(Notification.created_at < cursor_dt)
-        except ValueError:
+        except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"detail": "Invalid cursor format", "code": "INVALID_CURSOR"},
-            )
+            ) from exc
 
     result = await db.execute(query)
     notifications = list(result.scalars().all())
@@ -97,11 +103,11 @@ async def mark_read(
 ):
     try:
         nid = uuid.UUID(notification_id)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid notification ID", "code": "INVALID_ID"},
-        )
+        ) from exc
 
     result = await db.execute(
         select(Notification).where(
@@ -113,7 +119,10 @@ async def mark_read(
     if not notification:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"detail": "Notification not found", "code": "NOTIFICATION_NOT_FOUND"},
+            detail={
+                "detail": "Notification not found",
+                "code": "NOTIFICATION_NOT_FOUND",
+            },
         )
 
     if not notification.is_read:
@@ -155,11 +164,11 @@ async def delete_notification(
 ):
     try:
         nid = uuid.UUID(notification_id)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid notification ID", "code": "INVALID_ID"},
-        )
+        ) from exc
 
     result = await db.execute(
         select(Notification).where(
@@ -171,7 +180,10 @@ async def delete_notification(
     if not notification:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"detail": "Notification not found", "code": "NOTIFICATION_NOT_FOUND"},
+            detail={
+                "detail": "Notification not found",
+                "code": "NOTIFICATION_NOT_FOUND",
+            },
         )
 
     await db.delete(notification)
@@ -209,7 +221,9 @@ async def get_preferences(
         "push_enabled": pref.push_enabled,
         "email_enabled": pref.email_enabled,
         "sound_enabled": pref.sound_enabled,
-        "quiet_hours_start": str(pref.quiet_hours_start) if pref.quiet_hours_start else None,
+        "quiet_hours_start": str(pref.quiet_hours_start)
+        if pref.quiet_hours_start
+        else None,
         "quiet_hours_end": str(pref.quiet_hours_end) if pref.quiet_hours_end else None,
         "per_type": pref.per_type if pref.per_type else {},
     }
@@ -244,14 +258,18 @@ async def update_preferences(
                 setattr(pref, field, None)
             else:
                 from datetime import time
+
                 try:
                     parts = value.split(":")
                     setattr(pref, field, time(int(parts[0]), int(parts[1])))
-                except (ValueError, IndexError):
+                except (ValueError, IndexError) as exc:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={"detail": f"Invalid time format for {field}. Use HH:MM", "code": "INVALID_TIME"},
-                    )
+                        detail={
+                            "detail": f"Invalid time format for {field}. Use HH:MM",
+                            "code": "INVALID_TIME",
+                        },
+                    ) from exc
 
     if "per_type" in update_data and update_data["per_type"] is not None:
         existing = pref.per_type if pref.per_type else {}
@@ -272,7 +290,8 @@ async def cleanup_old_notifications(
     db: AsyncSession = Depends(get_db),
     ctx: AdminContext = Depends(require_permission(NOTIFICATIONS_MANAGE)),
 ):
-    from datetime import timedelta, timezone
+    from datetime import timedelta
+
     from app.services import audit as audit_service
 
     # F-08: role-only guard replaced with assignment-backed permission, plus
@@ -280,9 +299,12 @@ async def cleanup_old_notifications(
     if not confirm:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Pass confirm=true to delete old notifications.", "code": "CONFIRM_REQUIRED"},
+            detail={
+                "detail": "Pass confirm=true to delete old notifications.",
+                "code": "CONFIRM_REQUIRED",
+            },
         )
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
     stmt = delete(Notification).where(Notification.created_at < cutoff)
     result = await db.execute(stmt)
     deleted = result.rowcount or 0

@@ -9,9 +9,9 @@ Writes are validated, version-checked, and audited with before/after state.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -24,7 +24,6 @@ from app.core.permissions import (
     SETTINGS_UPDATE,
     SYSTEM_MAINTENANCE,
 )
-from app.models import User
 from app.routers.admin.common import (
     bad_request,
     conflict,
@@ -32,9 +31,11 @@ from app.routers.admin.common import (
     require_reason,
     to_iso,
 )
-from app.services import admin_settings as settings_service
-from app.services import audit as audit_service
-from app.services import emergency as emergency_service
+from app.services import (
+    admin_settings as settings_service,
+    audit as audit_service,
+    emergency as emergency_service,
+)
 
 router = APIRouter(tags=["admin"])
 
@@ -89,8 +90,10 @@ async def update_setting(
     if expected_version is not None:
         try:
             expected_version = int(expected_version)
-        except (TypeError, ValueError):
-            raise bad_request("INVALID_VERSION", "expected_version must be a whole number.")
+        except (TypeError, ValueError) as exc:
+            raise bad_request(
+                "INVALID_VERSION", "expected_version must be a whole number."
+            ) from exc
 
     try:
         row, before, after = await settings_service.set_setting(
@@ -101,9 +104,9 @@ async def update_setting(
             expected_version=expected_version,
         )
     except settings_service.SettingValidationError as exc:
-        raise bad_request("INVALID_SETTING_VALUE", str(exc))
+        raise bad_request("INVALID_SETTING_VALUE", str(exc)) from exc
     except settings_service.StaleSettingError as exc:
-        raise conflict("STALE_SETTING", str(exc))
+        raise conflict("STALE_SETTING", str(exc)) from exc
 
     await audit_service.record_audit(
         db,
@@ -179,7 +182,7 @@ async def update_feature(
             actor_id=ctx.user.id,
         )
     except settings_service.SettingValidationError as exc:
-        raise not_found("UNKNOWN_FEATURE", str(exc))
+        raise not_found("UNKNOWN_FEATURE", str(exc)) from exc
 
     await audit_service.record_audit(
         db,
@@ -195,7 +198,11 @@ async def update_feature(
     )
     await db.commit()
 
-    return {"key": row.key, "enabled": row.enabled, "updated_at": to_iso(row.updated_at)}
+    return {
+        "key": row.key,
+        "enabled": row.enabled,
+        "updated_at": to_iso(row.updated_at),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -239,7 +246,9 @@ async def set_emergency_control(
     fact and the operator's intent must be recoverable from the audit trail.
     """
     if key not in emergency_service.ALL_CONTROLS:
-        raise not_found("UNKNOWN_CONTROL", "That is not a recognised emergency control.")
+        raise not_found(
+            "UNKNOWN_CONTROL", "That is not a recognised emergency control."
+        )
 
     if "active" not in body:
         raise bad_request("MISSING_ACTIVE", "An 'active' value is required.")
@@ -247,21 +256,27 @@ async def set_emergency_control(
 
     # Enabling always needs a reason. Clearing one is an operational action, so a
     # reason is still recorded but not mandated.
-    reason = require_reason(body.get("reason"), minimum=5) if active else (
-        (body.get("reason") or "").strip() or "Control cleared"
+    reason = (
+        require_reason(body.get("reason"), minimum=5)
+        if active
+        else ((body.get("reason") or "").strip() or "Control cleared")
     )
 
     expires_at = None
     if active and body.get("expires_in_minutes") is not None:
         try:
             minutes = int(body["expires_in_minutes"])
-        except (TypeError, ValueError):
-            raise bad_request("INVALID_EXPIRY", "expires_in_minutes must be a whole number.")
+        except (TypeError, ValueError) as exc:
+            raise bad_request(
+                "INVALID_EXPIRY", "expires_in_minutes must be a whole number."
+            ) from exc
         if not (1 <= minutes <= 10080):
-            raise bad_request("INVALID_EXPIRY", "Expiry must be between 1 minute and 7 days.")
-        from datetime import timedelta, timezone
+            raise bad_request(
+                "INVALID_EXPIRY", "Expiry must be between 1 minute and 7 days."
+            )
+        from datetime import timedelta
 
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+        expires_at = datetime.now(UTC) + timedelta(minutes=minutes)
 
     try:
         row, before, after = await emergency_service.set_control(
@@ -273,7 +288,7 @@ async def set_emergency_control(
             expires_at=expires_at,
         )
     except ValueError as exc:
-        raise not_found("UNKNOWN_CONTROL", str(exc))
+        raise not_found("UNKNOWN_CONTROL", str(exc)) from exc
 
     await audit_service.record_audit(
         db,

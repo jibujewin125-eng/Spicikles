@@ -1,12 +1,12 @@
 import logging
 import re
 
-from httpx import AsyncClient
 from bs4 import BeautifulSoup
+from httpx import AsyncClient
 
-from app.services.scraper_service import BaseScraper
 from app.core.database import async_session_factory
 from app.scrapers import kisandeals
+from app.services.scraper_service import BaseScraper
 
 logger = logging.getLogger("spicikles.scraper.ipsta")
 
@@ -26,7 +26,11 @@ class IpstaScraper(BaseScraper):
     source_url = kisandeals.url_for(KISANDEALS_BLACK_PEPPER_SLUG)
 
     async def run(self, db=None) -> dict:
-        result = {"commodities": [], "source": self.source_name, "scrape_status": "failed"}
+        result = {
+            "commodities": [],
+            "source": self.source_name,
+            "scrape_status": "failed",
+        }
         price = None
         source_url = None
 
@@ -38,20 +42,27 @@ class IpstaScraper(BaseScraper):
                 if price:
                     source_url = self.source_url
                 else:
-                    logger.warning("KisanDeals black pepper page carried no usable price")
-            except Exception as e:
+                    logger.warning(
+                        "KisanDeals black pepper page carried no usable price"
+                    )
+            except Exception as e:  # noqa: BLE001 — external site scrape:
+                # heterogeneous failure modes (timeout, markup change, rate-limit,
+                # SSL, parse error) all mean the same thing — no price today.
                 logger.warning(f"KisanDeals black pepper scrape failed: {e}")
 
             if not price:
                 try:
-                    resp = await client.get(CML_BLACK_PEPPER_URL, headers=kisandeals.HEADERS)
+                    resp = await client.get(
+                        CML_BLACK_PEPPER_URL, headers=kisandeals.HEADERS
+                    )
                     resp.raise_for_status()
                     price = self._extract_cml_price(BeautifulSoup(resp.text, "lxml"))
                     if price:
                         source_url = CML_BLACK_PEPPER_URL
                     else:
                         logger.warning("No black pepper prices found from CML")
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001 — external CML fallback
+                    # scrape: same heterogeneous-failure surface as primary.
                     logger.warning(f"CML black pepper fallback failed: {e}")
 
         if not price:
@@ -71,7 +82,9 @@ class IpstaScraper(BaseScraper):
             )
             await db.commit()
 
-        result["commodities"].append({"commodity": commodity, "price": price, "source": source_url})
+        result["commodities"].append(
+            {"commodity": commodity, "price": price, "source": source_url}
+        )
         result["scrape_status"] = "success"
         logger.info(f"Black pepper: Rs.{price}/kg (source: {source_url})")
         return result

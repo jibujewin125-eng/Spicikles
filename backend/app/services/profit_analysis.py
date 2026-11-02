@@ -5,8 +5,6 @@ MUST stay in sync with `frontend/lib/profitAnalysis.ts`:
 same formulas, same thresholds, same assessment rules.
 """
 
-from typing import Optional
-
 ASSESSMENTS = (
     "JACKPOT",
     "EXCELLENT",
@@ -29,7 +27,7 @@ FINANCIAL_THRESHOLDS = {
 ADVANCED_COST_KEYS = ("labour", "drying", "energy", "transport", "packaging", "other")
 
 
-def sum_advanced_costs(costs: Optional[dict] = None) -> float:
+def sum_advanced_costs(costs: dict | None = None) -> float:
     if not costs:
         return 0.0
     return float(sum(max(float(costs.get(k) or 0), 0.0) for k in ADVANCED_COST_KEYS))
@@ -37,8 +35,8 @@ def sum_advanced_costs(costs: Optional[dict] = None) -> float:
 
 def classify_yield(
     yield_percent: float,
-    expected_min: Optional[float],
-    expected_max: Optional[float],
+    expected_min: float | None,
+    expected_max: float | None,
 ) -> str:
     """Yield classification — EXACT spec thresholds, do not adjust silently."""
     if expected_min is None or expected_max is None:
@@ -73,7 +71,10 @@ def classify_financial(
     if profit_margin >= t["healthy_margin"]:
         return "GOOD"
     if profit > 0:
-        if break_even_price > 0 and selling_price_per_kg < break_even_price * t["near_break_even_multiple"]:
+        if (
+            break_even_price > 0
+            and selling_price_per_kg < break_even_price * t["near_break_even_multiple"]
+        ):
             return "BAD"
         return "AVERAGE"
     return "BAD"
@@ -93,7 +94,9 @@ def combine_overall(
 
     # No benchmark: follow the financial axis only, capped at EXCELLENT.
     if yield_assessment == "INVALID":
-        return "EXCELLENT" if financial_assessment == "JACKPOT" else financial_assessment
+        return (
+            "EXCELLENT" if financial_assessment == "JACKPOT" else financial_assessment
+        )
 
     strong_yield = yield_assessment in ("JACKPOT", "EXCELLENT")
     good_yield = strong_yield or yield_assessment == "GOOD"
@@ -105,7 +108,12 @@ def combine_overall(
         or selling_price_per_kg >= break_even_price * t["comfort_multiple"]
     )
 
-    if strong_yield and strong_finance and profit_margin >= t["strong_margin"] and comfortably_above:
+    if (
+        strong_yield
+        and strong_finance
+        and profit_margin >= t["strong_margin"]
+        and comfortably_above
+    ):
         return "JACKPOT"
     if (strong_yield and good_finance) or (
         yield_assessment not in ("AVERAGE", "BAD") and strong_finance
@@ -123,9 +131,9 @@ def _profit_for(
     base_processing_cost: float,
     base_price: float,
     base_processed: float,
-    processed_weight: Optional[float] = None,
-    processing_cost: Optional[float] = None,
-    selling_price: Optional[float] = None,
+    processed_weight: float | None = None,
+    processing_cost: float | None = None,
+    selling_price: float | None = None,
 ) -> dict:
     pw = base_processed if processed_weight is None else processed_weight
     pc = base_processing_cost if processing_cost is None else processing_cost
@@ -149,32 +157,59 @@ def build_scenarios(
     current_yield = (processed_weight / raw_weight) * 100
     defs = [
         ("Current", current_yield, selling_price_per_kg, processing_cost),
-        ("Better yield (+10%)",
-         (min(processed_weight * 1.1, raw_weight) / raw_weight) * 100,
-         selling_price_per_kg, processing_cost),
-        ("Lower yield (−10%)",
-         ((processed_weight * 0.9) / raw_weight) * 100,
-         selling_price_per_kg, processing_cost),
-        ("Higher price (+10%)", current_yield, selling_price_per_kg * 1.1, processing_cost),
-        ("Lower price (−10%)", current_yield, selling_price_per_kg * 0.9, processing_cost),
-        ("Higher processing cost (+10%)", current_yield, selling_price_per_kg, processing_cost * 1.1),
+        (
+            "Better yield (+10%)",
+            (min(processed_weight * 1.1, raw_weight) / raw_weight) * 100,
+            selling_price_per_kg,
+            processing_cost,
+        ),
+        (
+            "Lower yield (−10%)",
+            ((processed_weight * 0.9) / raw_weight) * 100,
+            selling_price_per_kg,
+            processing_cost,
+        ),
+        (
+            "Higher price (+10%)",
+            current_yield,
+            selling_price_per_kg * 1.1,
+            processing_cost,
+        ),
+        (
+            "Lower price (−10%)",
+            current_yield,
+            selling_price_per_kg * 0.9,
+            processing_cost,
+        ),
+        (
+            "Higher processing cost (+10%)",
+            current_yield,
+            selling_price_per_kg,
+            processing_cost * 1.1,
+        ),
     ]
     out = []
     for label, yld, price, cost in defs:
         p = _profit_for(
-            raw_material_cost, processing_cost, selling_price_per_kg, processed_weight,
+            raw_material_cost,
+            processing_cost,
+            selling_price_per_kg,
+            processed_weight,
             processed_weight=(yld / 100) * raw_weight,
-            processing_cost=cost, selling_price=price,
+            processing_cost=cost,
+            selling_price=price,
         )
-        out.append({
-            "label": label,
-            "yield_percent": yld,
-            "selling_price_per_kg": price,
-            "processing_cost": cost,
-            "revenue": p["revenue"],
-            "profit": p["profit"],
-            "profit_margin": p["profit_margin"],
-        })
+        out.append(
+            {
+                "label": label,
+                "yield_percent": yld,
+                "selling_price_per_kg": price,
+                "processing_cost": cost,
+                "revenue": p["revenue"],
+                "profit": p["profit"],
+                "profit_margin": p["profit_margin"],
+            }
+        )
     return out
 
 
@@ -188,18 +223,36 @@ def build_opportunity(
 ) -> dict:
     current_yield = (processed_weight / raw_weight) * 100
     plus_one_pw = min(((current_yield + 1) / 100) * raw_weight, raw_weight)
-    yield_gain = _profit_for(
-        raw_material_cost, processing_cost, selling_price_per_kg, processed_weight,
-        processed_weight=plus_one_pw,
-    )["profit"] - profit
-    price_gain = _profit_for(
-        raw_material_cost, processing_cost, selling_price_per_kg, processed_weight,
-        selling_price=selling_price_per_kg * 1.05,
-    )["profit"] - profit
-    cost_gain = _profit_for(
-        raw_material_cost, processing_cost, selling_price_per_kg, processed_weight,
-        processing_cost=processing_cost * 0.95,
-    )["profit"] - profit
+    yield_gain = (
+        _profit_for(
+            raw_material_cost,
+            processing_cost,
+            selling_price_per_kg,
+            processed_weight,
+            processed_weight=plus_one_pw,
+        )["profit"]
+        - profit
+    )
+    price_gain = (
+        _profit_for(
+            raw_material_cost,
+            processing_cost,
+            selling_price_per_kg,
+            processed_weight,
+            selling_price=selling_price_per_kg * 1.05,
+        )["profit"]
+        - profit
+    )
+    cost_gain = (
+        _profit_for(
+            raw_material_cost,
+            processing_cost,
+            selling_price_per_kg,
+            processed_weight,
+            processing_cost=processing_cost * 0.95,
+        )["profit"]
+        - profit
+    )
     candidates = [
         ("yield", yield_gain),
         ("price", price_gain),
@@ -226,8 +279,8 @@ def build_takeaway(
     financial_assessment: str,
     overall_assessment: str,
     has_benchmark: bool,
-    expected_min: Optional[float],
-    expected_max: Optional[float],
+    expected_min: float | None,
+    expected_max: float | None,
     profit: float,
     break_even_gap_per_kg: float,
     processing_cost: float,
@@ -323,10 +376,10 @@ def analyze(
     processed_weight: float,
     raw_cost_per_kg: float,
     processing_cost: float,
-    advanced_costs: Optional[dict],
+    advanced_costs: dict | None,
     selling_price_per_kg: float,
-    expected_min_yield: Optional[float],
-    expected_max_yield: Optional[float],
+    expected_min_yield: float | None,
+    expected_max_yield: float | None,
 ) -> dict:
     """Full batch analysis. Assumes inputs already validated by schemas."""
     advanced_total = sum_advanced_costs(advanced_costs)
@@ -349,25 +402,34 @@ def analyze(
     break_even_gap = selling_price_per_kg - break_even_price
 
     has_benchmark = expected_min_yield is not None and expected_max_yield is not None
-    midpoint: Optional[float] = None
+    midpoint: float | None = None
     if expected_min_yield is not None and expected_max_yield is not None:
         midpoint = (expected_min_yield + expected_max_yield) / 2
     deviation = (yield_percent - midpoint) if midpoint is not None else None
 
-    yield_assessment = classify_yield(yield_percent, expected_min_yield, expected_max_yield)
+    yield_assessment = classify_yield(
+        yield_percent, expected_min_yield, expected_max_yield
+    )
     financial_assessment = classify_financial(
         profit, profit_margin, selling_price_per_kg, break_even_price
     )
     overall_assessment = combine_overall(
-        yield_assessment, financial_assessment, profit_margin,
-        selling_price_per_kg, break_even_price,
+        yield_assessment,
+        financial_assessment,
+        profit_margin,
+        selling_price_per_kg,
+        break_even_price,
     )
 
     cost_breakdown = [{"label": "Raw material", "amount": raw_material_cost}]
     if advanced_costs and advanced_total > 0:
         labels = {
-            "labour": "Labour", "drying": "Drying", "energy": "Energy / fuel",
-            "transport": "Transport", "packaging": "Packaging", "other": "Other",
+            "labour": "Labour",
+            "drying": "Drying",
+            "energy": "Energy / fuel",
+            "transport": "Transport",
+            "packaging": "Packaging",
+            "other": "Other",
         }
         for key in ADVANCED_COST_KEYS:
             amount = float(advanced_costs.get(key) or 0)
@@ -377,17 +439,33 @@ def analyze(
         cost_breakdown.append({"label": "Processing", "amount": processing_total})
 
     scenarios = build_scenarios(
-        raw_weight, processed_weight, raw_material_cost,
-        processing_total, selling_price_per_kg,
+        raw_weight,
+        processed_weight,
+        raw_material_cost,
+        processing_total,
+        selling_price_per_kg,
     )
     opportunity = build_opportunity(
-        raw_weight, processed_weight, raw_material_cost,
-        processing_total, selling_price_per_kg, profit,
+        raw_weight,
+        processed_weight,
+        raw_material_cost,
+        processing_total,
+        selling_price_per_kg,
+        profit,
     )
     takeaway = build_takeaway(
-        yield_percent, yield_assessment, financial_assessment, overall_assessment,
-        has_benchmark, expected_min_yield, expected_max_yield, profit,
-        break_even_gap, processing_total, total_cost, opportunity,
+        yield_percent,
+        yield_assessment,
+        financial_assessment,
+        overall_assessment,
+        has_benchmark,
+        expected_min_yield,
+        expected_max_yield,
+        profit,
+        break_even_gap,
+        processing_total,
+        total_cost,
+        opportunity,
     )
 
     return {

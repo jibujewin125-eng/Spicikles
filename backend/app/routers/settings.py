@@ -1,24 +1,35 @@
 import uuid
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from sqlalchemy import select, func as sqlfunc, delete
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import verify_password
 from app.core.database import get_db
-from app.core.auth import verify_password, hash_password
 from app.core.deps import get_current_user
 from app.models import (
-    User, UserSettings, PrivacySettings, ActiveSession, TotpBackupCode,
-    NotificationPreference,
+    ActiveSession,
+    PrivacySettings,
+    TotpBackupCode,
+    User,
+    UserSettings,
 )
 from app.schemas import (
-    UserSettingsUpdate, PrivacySettingsUpdate,
-    TwoFactorSetupResponse, TwoFactorVerifyRequest,
-    AccountDeactivationRequest, AccountDeletionRequest,
+    AccountDeactivationRequest,
+    AccountDeletionRequest,
+    PrivacySettingsUpdate,
+    TwoFactorSetupResponse,
+    TwoFactorVerifyRequest,
+    UserSettingsUpdate,
 )
 from app.services.totp_service import (
-    generate_secret, get_qr_uri, verify_code,
-    generate_backup_codes, hash_code, verify_backup_code,
+    generate_backup_codes,
+    generate_secret,
+    get_qr_uri,
+    hash_code,
+    verify_backup_code,
+    verify_code,
 )
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -26,12 +37,15 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 
 # ── User Settings ──────────────────────────────────────────
 
+
 @router.get("/user")
 async def get_user_settings(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserSettings).where(UserSettings.user_id == current_user.id))
+    result = await db.execute(
+        select(UserSettings).where(UserSettings.user_id == current_user.id)
+    )
     settings_row = result.scalar_one_or_none()
     if not settings_row:
         settings_row = UserSettings(user_id=current_user.id)
@@ -58,7 +72,9 @@ async def update_user_settings(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserSettings).where(UserSettings.user_id == current_user.id))
+    result = await db.execute(
+        select(UserSettings).where(UserSettings.user_id == current_user.id)
+    )
     settings_row = result.scalar_one_or_none()
     if not settings_row:
         settings_row = UserSettings(user_id=current_user.id)
@@ -68,19 +84,22 @@ async def update_user_settings(
     update_data = body.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(settings_row, field, value)
-    settings_row.updated_at = datetime.now(timezone.utc)
+    settings_row.updated_at = datetime.now(UTC)
     await db.commit()
     return {"updated": True}
 
 
 # ── Privacy Settings ───────────────────────────────────────
 
+
 @router.get("/privacy")
 async def get_privacy_settings(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(PrivacySettings).where(PrivacySettings.user_id == current_user.id))
+    result = await db.execute(
+        select(PrivacySettings).where(PrivacySettings.user_id == current_user.id)
+    )
     row = result.scalar_one_or_none()
     if not row:
         row = PrivacySettings(user_id=current_user.id)
@@ -100,7 +119,9 @@ async def update_privacy_settings(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(PrivacySettings).where(PrivacySettings.user_id == current_user.id))
+    result = await db.execute(
+        select(PrivacySettings).where(PrivacySettings.user_id == current_user.id)
+    )
     row = result.scalar_one_or_none()
     if not row:
         row = PrivacySettings(user_id=current_user.id)
@@ -110,12 +131,13 @@ async def update_privacy_settings(
     update_data = body.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(row, field, value)
-    row.updated_at = datetime.now(timezone.utc)
+    row.updated_at = datetime.now(UTC)
     await db.commit()
     return {"updated": True}
 
 
 # ── Active Sessions ────────────────────────────────────────
+
 
 @router.get("/sessions")
 async def list_sessions(
@@ -138,7 +160,9 @@ async def list_sessions(
         rt = request.cookies.get("refresh_token")
         if rt:
             current_jti = decode_token(rt).get("jti")
-    except Exception:
+    except Exception:  # noqa: BLE001 — untrusted cookie: heterogeneous JWT
+        # errors (signature/expiry/malformed) all mean "unusable session",
+        # mapped to None deliberately.
         current_jti = None
     return [
         {
@@ -161,11 +185,13 @@ async def revoke_session(
 ):
     try:
         sid = uuid.UUID(session_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid session ID")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid session ID") from exc
 
     result = await db.execute(
-        select(ActiveSession).where(ActiveSession.id == sid, ActiveSession.user_id == current_user.id)
+        select(ActiveSession).where(
+            ActiveSession.id == sid, ActiveSession.user_id == current_user.id
+        )
     )
     session = result.scalar_one_or_none()
     if not session:
@@ -193,7 +219,9 @@ async def revoke_all_sessions(
         rt = request.cookies.get("refresh_token")
         if rt:
             keep_jti = decode_token(rt).get("jti")
-    except Exception:
+    except Exception:  # noqa: BLE001 — untrusted cookie: heterogeneous JWT
+        # errors (signature/expiry/malformed) all mean "unusable session",
+        # mapped to None deliberately.
         keep_jti = None
 
     q = select(ActiveSession).where(
@@ -211,6 +239,7 @@ async def revoke_all_sessions(
 
 
 # ── 2FA ────────────────────────────────────────────────────
+
 
 @router.post("/2fa/setup", response_model=TwoFactorSetupResponse)
 async def setup_2fa(
@@ -243,9 +272,7 @@ async def verify_2fa(
     if not current_user.two_factor_secret:
         raise HTTPException(status_code=400, detail="Run /settings/2fa/setup first")
 
-    result = await db.execute(
-        select(User).where(User.id == current_user.id)
-    )
+    result = await db.execute(select(User).where(User.id == current_user.id))
     user = result.scalar_one()
 
     code = body.code.strip()
@@ -257,7 +284,7 @@ async def verify_2fa(
         backup_result = await db.execute(
             select(TotpBackupCode).where(
                 TotpBackupCode.user_id == current_user.id,
-                TotpBackupCode.used == False,
+                TotpBackupCode.used.is_(False),
             )
         )
         for bc in backup_result.scalars().all():
@@ -272,7 +299,10 @@ async def verify_2fa(
     user.two_factor_enabled = True
     # Enabling a second factor changes the authentication contract:
     # invalidate sessions minted before it existed.
-    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+    from app.services.session_service import (
+        bump_token_version,
+        revoke_all_user_sessions,
+    )
 
     bump_token_version(user)
     await revoke_all_user_sessions(db, user.id)
@@ -286,7 +316,10 @@ async def disable_2fa(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+    from app.services.session_service import (
+        bump_token_version,
+        revoke_all_user_sessions,
+    )
 
     if not current_user.two_factor_enabled:
         raise HTTPException(status_code=400, detail="2FA is not enabled")
@@ -299,7 +332,9 @@ async def disable_2fa(
 
     current_user.two_factor_enabled = False
     current_user.two_factor_secret = None
-    await db.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == current_user.id))
+    await db.execute(
+        delete(TotpBackupCode).where(TotpBackupCode.user_id == current_user.id)
+    )
     # F-02: 2FA changes invalidate prior sessions.
     bump_token_version(current_user)
     await revoke_all_user_sessions(db, current_user.id)
@@ -309,13 +344,17 @@ async def disable_2fa(
 
 # ── Account Management ─────────────────────────────────────
 
+
 @router.post("/account/deactivate")
 async def deactivate_account(
     body: AccountDeactivationRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+    from app.services.session_service import (
+        bump_token_version,
+        revoke_all_user_sessions,
+    )
 
     if not verify_password(body.password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Invalid password")
@@ -334,7 +373,10 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
 ):
     from app.models import Trader, TraderBid
-    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+    from app.services.session_service import (
+        bump_token_version,
+        revoke_all_user_sessions,
+    )
 
     if body.confirmation != "DELETE":
         raise HTTPException(status_code=400, detail="Type DELETE to confirm")
@@ -344,7 +386,7 @@ async def delete_account(
     # F-06: full scrub + deletion marker. PII is nulled, precise location is
     # cleared, live bids are expired, 2FA secrets and backup codes are purged,
     # and the token epoch is bumped so every issued JWT dies immediately.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     current_user.is_active = False
     current_user.deleted_at = now
     current_user.email = f"deleted_{current_user.id}@deleted.local"
@@ -354,10 +396,14 @@ async def delete_account(
     current_user.two_factor_enabled = False
     current_user.two_factor_secret = None
     bump_token_version(current_user)
-    await db.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == current_user.id))
+    await db.execute(
+        delete(TotpBackupCode).where(TotpBackupCode.user_id == current_user.id)
+    )
     await revoke_all_user_sessions(db, current_user.id)
 
-    trader_result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader_result = await db.execute(
+        select(Trader).where(Trader.user_id == current_user.id)
+    )
     trader = trader_result.scalar_one_or_none()
     if trader:
         trader.store_name = "Deleted account"

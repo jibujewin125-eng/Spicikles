@@ -18,7 +18,7 @@ copy of them.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -77,7 +77,7 @@ class StatusRequest(BaseModel):
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 async def _replies_count(db: AsyncSession, ticket_ids) -> dict:
@@ -144,7 +144,9 @@ async def tickets_summary(
     ctx: AdminContext = Depends(require_permission(SUPPORT_READ)),
 ):
     by_status = (
-        await db.execute(select(HelpTicket.status, func.count()).group_by(HelpTicket.status))
+        await db.execute(
+            select(HelpTicket.status, func.count()).group_by(HelpTicket.status)
+        )
     ).all()
     return {"by_status": {name: int(n) for name, n in by_status}}
 
@@ -187,7 +189,9 @@ async def get_ticket(
         }
         for reply in replies
     ]
-    payload["allowed_status_transitions"] = sorted(_ALLOWED_STATUS_TRANSITIONS.get(ticket.status, set()))
+    payload["allowed_status_transitions"] = sorted(
+        _ALLOWED_STATUS_TRANSITIONS.get(ticket.status, set())
+    )
 
     if ticket.user_id:
         user = (

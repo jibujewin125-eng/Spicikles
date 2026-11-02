@@ -6,7 +6,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from app.core.database import async_session_factory
-from app.services.scraper_service import scrape_with_retry, check_data_freshness
+from app.services.scraper_service import check_data_freshness, scrape_with_retry
 
 logger = logging.getLogger("spicikles.scheduler")
 scheduler = AsyncIOScheduler()
@@ -14,11 +14,13 @@ scheduler = AsyncIOScheduler()
 
 async def scrape_spices_board():
     from app.scrapers.spices_board_scraper import run_spices_board_scrape
+
     return await run_spices_board_scrape()
 
 
 async def scrape_black_pepper():
     from app.scrapers.ipsta import IpstaScraper
+
     scraper = IpstaScraper()
     async with async_session_factory() as db:
         return await scraper.run(db)
@@ -26,6 +28,7 @@ async def scrape_black_pepper():
 
 async def scrape_turmeric():
     from app.scrapers.turmeric_scraper import TurmericScraper
+
     scraper = TurmericScraper()
     async with async_session_factory() as db:
         return await scraper.run(db)
@@ -33,6 +36,7 @@ async def scrape_turmeric():
 
 async def scrape_nutmeg():
     from app.scrapers.nutmeg_scraper import NutmegScraper
+
     scraper = NutmegScraper()
     async with async_session_factory() as db:
         return await scraper.run(db)
@@ -48,13 +52,10 @@ async def daily_scrape():
         ("nutmeg", scrape_nutmeg),
     ]
 
-    tasks = [
-        scrape_with_retry(name, fn)
-        for name, fn in scrapers
-    ]
+    tasks = [scrape_with_retry(name, fn) for name, fn in scrapers]
     results = await asyncio.gather(*tasks)
 
-    for name, result in zip([n for n, _ in scrapers], results):
+    for name, result in zip([n for n, _ in scrapers], results, strict=False):
         status = result.get("scrape_status", "unknown")
         duration = result.get("duration_ms", 0)
         if status == "failed":
@@ -64,18 +65,22 @@ async def daily_scrape():
 
     try:
         from app.core.redis import get_redis
+
         redis_conn = await get_redis()
         if redis_conn:
             await redis_conn.delete("live_rates")
             logger.info("Cleared live_rates cache")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — redis is best-effort; failure must not
+        # stop the scrape pipeline.
         logger.warning(f"Failed to clear Redis cache: {e}")
 
     try:
         from app.services.scraper_service import cleanup_old_scrape_errors
+
         async with async_session_factory() as db:
             await cleanup_old_scrape_errors(db, retention_days=90)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — cleanup is best-effort; failure must
+        # not crash the pipeline.
         logger.warning(f"Failed to cleanup old scrape errors: {e}")
 
     logger.info("Daily scrape run completed")
@@ -90,7 +95,8 @@ async def hourly_health_check():
             logger.warning(f"Stale commodities detected: {stale}")
         else:
             logger.info("All commodities have fresh data")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — health check must not crash; any
+        # failure mode is surfaced in the log only.
         logger.error(f"Health check failed: {e}")
 
 
@@ -113,4 +119,6 @@ def start_scheduler():
     )
 
     scheduler.start()
-    logger.info("Scheduler started — daily scrape at 06:00/18:00 IST, hourly health check")
+    logger.info(
+        "Scheduler started — daily scrape at 06:00/18:00 IST, hourly health check"
+    )

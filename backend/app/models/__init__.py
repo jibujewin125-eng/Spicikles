@@ -2,11 +2,24 @@ import secrets
 import string
 import uuid
 
-from sqlalchemy import Column, String, Integer, Numeric, Boolean, DateTime, Date, Time, Text, ForeignKey, Computed, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from geoalchemy2 import Geography
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Computed,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from geoalchemy2 import Geography
 
 from app.core.database import Base
 
@@ -41,7 +54,9 @@ class User(Base):
     suspended_at = Column(DateTime(timezone=True), nullable=True)
     suspension_reason = Column(Text, nullable=True)
     suspension_expires_at = Column(DateTime(timezone=True), nullable=True)
-    suspended_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    suspended_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
     # ``Trader`` has two foreign keys to ``users``: ``user_id`` (the account that
     # owns the profile) and ``verified_by`` (the administrator who made the
@@ -55,7 +70,10 @@ class User(Base):
         foreign_keys="Trader.user_id",
     )
     admin_assignment = relationship(
-        "AdminAssignment", back_populates="user", uselist=False, foreign_keys="AdminAssignment.user_id"
+        "AdminAssignment",
+        back_populates="user",
+        uselist=False,
+        foreign_keys="AdminAssignment.user_id",
     )
 
 
@@ -82,14 +100,27 @@ class AdminAssignment(Base):
 
     __tablename__ = "admin_assignments"
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     admin_role = Column(String(40), nullable=False)
-    granted_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    granted_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    granted_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    granted_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
     note = Column(Text, nullable=True)
 
-    user = relationship("User", back_populates="admin_assignment", foreign_keys=[user_id])
+    user = relationship(
+        "User", back_populates="admin_assignment", foreign_keys=[user_id]
+    )
 
 
 class AuditLog(Base):
@@ -108,7 +139,9 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     actor_id = Column(UUID(as_uuid=True), nullable=True)
     actor_email = Column(String(255), nullable=True)
     actor_role = Column(String(40), nullable=True)
@@ -141,8 +174,15 @@ class PlatformSetting(Base):
     description = Column(Text, nullable=False)
     is_public = Column(Boolean, nullable=False, default=False)
     version = Column(Integer, nullable=False, default=1)
-    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    updated_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
 
 
 class FeatureFlag(Base):
@@ -159,8 +199,15 @@ class FeatureFlag(Base):
     name = Column(String(120), nullable=False)
     description = Column(Text, nullable=False)
     category = Column(String(40), nullable=False)
-    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    updated_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
 
 
 class EmergencyControl(Base):
@@ -176,7 +223,9 @@ class EmergencyControl(Base):
     key = Column(String(60), primary_key=True)
     active = Column(Boolean, nullable=False, default=False)
     reason = Column(Text, nullable=True)
-    activated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    activated_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     activated_at = Column(DateTime(timezone=True), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
 
@@ -187,20 +236,33 @@ class ContentReport(Base):
     __tablename__ = "content_reports"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
-    reporter_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+    reporter_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     category = Column(String(40), nullable=False)
     subject_type = Column(String(40), nullable=False)
     subject_id = Column(String(120), nullable=False)
     description = Column(Text, nullable=False)
     status = Column(String(20), nullable=False, default="open")
     severity = Column(String(20), nullable=False, default="normal")
-    assigned_to = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    assigned_to = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     resolution = Column(Text, nullable=True)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
 
-    notes = relationship("ReportNote", back_populates="report", cascade="all, delete-orphan")
+    notes = relationship(
+        "ReportNote", back_populates="report", cascade="all, delete-orphan"
+    )
 
 
 class ReportNote(Base):
@@ -209,11 +271,19 @@ class ReportNote(Base):
     __tablename__ = "report_notes"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    report_id = Column(UUID(as_uuid=True), ForeignKey("content_reports.id", ondelete="CASCADE"), nullable=False)
-    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    report_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("content_reports.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    author_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     body = Column(Text, nullable=False)
     is_internal = Column(Boolean, nullable=False, default=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
     report = relationship("ContentReport", back_populates="notes")
 
@@ -231,7 +301,9 @@ class Announcement(Base):
     __tablename__ = "announcements"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     title = Column(String(200), nullable=False)
     body = Column(Text, nullable=False)
     audience = Column(String(30), nullable=False)
@@ -239,14 +311,21 @@ class Announcement(Base):
     published = Column(Boolean, nullable=False, default=False)
     published_at = Column(DateTime(timezone=True), nullable=True)
     recipient_count = Column(Integer, nullable=False, default=0)
-    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class Trader(Base):
     __tablename__ = "traders"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+    )
     store_name = Column(String(255), nullable=False)
     verified = Column(Boolean, nullable=False, default=False)
     location = Column(Geography(geometry_type="POINT", srid=4326))
@@ -272,7 +351,9 @@ class Trader(Base):
     verification_status = Column(String(20), nullable=False, default="pending")
     verification_note = Column(Text, nullable=True)
     verified_at = Column(DateTime(timezone=True), nullable=True)
-    verified_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
     user = relationship("User", back_populates="trader", foreign_keys="Trader.user_id")
     bids = relationship("TraderBid", back_populates="trader")
@@ -280,19 +361,17 @@ class Trader(Base):
 
 class LiveRate(Base):
     __tablename__ = "live_rates"
-    __table_args__ = (
-        UniqueConstraint("commodity", name="uq_live_rates_commodity"),
-    )
+    __table_args__ = (UniqueConstraint("commodity", name="uq_live_rates_commodity"),)
 
-    id               = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    commodity        = Column(String(50), nullable=False, index=True)
-    price_per_kg     = Column(Numeric(12, 2), nullable=False)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    commodity = Column(String(50), nullable=False, index=True)
+    price_per_kg = Column(Numeric(12, 2), nullable=False)
     max_price_per_kg = Column(Numeric(12, 2), nullable=True)
-    unit             = Column(String(20), nullable=False, default="kg")
-    source           = Column(String(255), nullable=False)
-    is_indicative    = Column(Boolean, nullable=False, default=False)
-    scraped_at       = Column(DateTime(timezone=True), server_default=func.now())
-    auction_date     = Column(Date, nullable=True, index=True)
+    unit = Column(String(20), nullable=False, default="kg")
+    source = Column(String(255), nullable=False)
+    is_indicative = Column(Boolean, nullable=False, default=False)
+    scraped_at = Column(DateTime(timezone=True), server_default=func.now())
+    auction_date = Column(Date, nullable=True, index=True)
 
 
 class HistoricalRate(Base):
@@ -325,8 +404,12 @@ class TraderBid(Base):
     __tablename__ = "trader_bids"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    public_id = Column(String(16), unique=True, nullable=False, default=generate_public_id, index=True)
-    trader_id = Column(UUID(as_uuid=True), ForeignKey("traders.id", ondelete="CASCADE"), nullable=False)
+    public_id = Column(
+        String(16), unique=True, nullable=False, default=generate_public_id, index=True
+    )
+    trader_id = Column(
+        UUID(as_uuid=True), ForeignKey("traders.id", ondelete="CASCADE"), nullable=False
+    )
     commodity = Column(String(50), nullable=False, index=True)
     bid_price_per_kg = Column(Numeric(12, 2), nullable=False)
     image_url = Column(String(500), nullable=True)
@@ -334,33 +417,53 @@ class TraderBid(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     trader = relationship("Trader", back_populates="bids")
-    expressions = relationship("BidExpression", back_populates="trader_bid", passive_deletes=True)
+    expressions = relationship(
+        "BidExpression", back_populates="trader_bid", passive_deletes=True
+    )
 
 
 class BidExpression(Base):
     __tablename__ = "bid_expressions"
     __table_args__ = (
-        UniqueConstraint("farmer_id", "trader_bid_id", name="uq_bid_expression_farmer_bid"),
+        UniqueConstraint(
+            "farmer_id", "trader_bid_id", name="uq_bid_expression_farmer_bid"
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    farmer_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    trader_bid_id = Column(UUID(as_uuid=True), ForeignKey("trader_bids.id", ondelete="CASCADE"), nullable=False)
+    farmer_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    trader_bid_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("trader_bids.id", ondelete="CASCADE"),
+        nullable=False,
+    )
     yield_qty_kg = Column(Numeric(12, 2), nullable=False)
     status = Column(String(20), nullable=False, default="pending")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     trader_bid = relationship("TraderBid", back_populates="expressions")
-    messages = relationship("Message", back_populates="expression", order_by="Message.created_at")
+    messages = relationship(
+        "Message", back_populates="expression", order_by="Message.created_at"
+    )
 
 
 class Message(Base):
     __tablename__ = "messages"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    sender_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    receiver_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    expression_id = Column(UUID(as_uuid=True), ForeignKey("bid_expressions.id", ondelete="CASCADE"), nullable=False)
+    sender_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    receiver_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    expression_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bid_expressions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
     content = Column(Text, nullable=False)
     is_read = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -374,7 +477,9 @@ class TransactionLog(Base):
     __tablename__ = "transaction_logs"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    farmer_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    farmer_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     commodity = Column(String(50), nullable=False)
     qty_kg = Column(Numeric(12, 2), nullable=False)
     price_per_kg = Column(Numeric(12, 2), nullable=False)
@@ -426,7 +531,12 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     type = Column(String(50), nullable=False)
     title = Column(String(255), nullable=False)
     body = Column(Text, nullable=False)
@@ -438,7 +548,9 @@ class Notification(Base):
 class NotificationPreference(Base):
     __tablename__ = "notification_preferences"
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     push_enabled = Column(Boolean, nullable=False, default=True)
     email_enabled = Column(Boolean, nullable=False, default=True)
     sound_enabled = Column(Boolean, nullable=False, default=True)
@@ -446,13 +558,17 @@ class NotificationPreference(Base):
     quiet_hours_end = Column(Time(timezone=True))
     per_type = Column(JSONB, nullable=False, default={})
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class UserSettings(Base):
     __tablename__ = "user_settings"
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     preferred_commodities = Column(JSONB, nullable=False, default=list)
     preferred_unit = Column(String(10), nullable=False, default="kg")
     preferred_payment_method = Column(String(50), nullable=False, default="")
@@ -464,25 +580,33 @@ class UserSettings(Base):
     language = Column(String(10), nullable=False, default="en")
     currency = Column(String(10), nullable=False, default="INR")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class PrivacySettings(Base):
     __tablename__ = "privacy_settings"
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     profile_discoverable = Column(Boolean, nullable=False, default=True)
     show_approximate_location = Column(Boolean, nullable=False, default=True)
     contact_permissions = Column(String(50), nullable=False, default="relevant")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class ActiveSession(Base):
     __tablename__ = "active_sessions"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     device_info = Column(Text, nullable=False, default="")
     ip_address = Column(String(45), nullable=False, default="")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -501,7 +625,9 @@ class TotpBackupCode(Base):
     __tablename__ = "totp_backup_codes"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     code_hash = Column(Text, nullable=False)
     used = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -511,7 +637,12 @@ class RecoveryRequest(Base):
     __tablename__ = "recovery_requests"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     recovery_code = Column(String(8), nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     used = Column(Boolean, nullable=False, default=False)
@@ -530,7 +661,12 @@ class ProfitAnalysis(Base):
     __tablename__ = "profit_analyses"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    farmer_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    farmer_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     spice = Column(String(50), nullable=False)
     raw_weight_kg = Column(Numeric(12, 2), nullable=False)
     processed_weight_kg = Column(Numeric(12, 2), nullable=False)
@@ -573,13 +709,19 @@ class HelpTicket(Base):
     __tablename__ = "help_tickets"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
     # The account the ticket is about, when it can be resolved. No ON DELETE:
     # keeping the row is deliberately impossible to reconcile silently — see
     # TicketDeleted handling in the routers instead.
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     # The reply-to address, always present: even when the ticket is linked to an
     # account this may differ from the account's own address.
     contact_email = Column(String(255), nullable=False, index=True)
@@ -608,11 +750,20 @@ class HelpReply(Base):
     __tablename__ = "help_replies"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    ticket_id = Column(UUID(as_uuid=True), ForeignKey("help_tickets.id", ondelete="CASCADE"), nullable=False, index=True)
-    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    ticket_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("help_tickets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    author_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     body = Column(Text, nullable=False)
     email_sent = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
     ticket = relationship("HelpTicket", back_populates="replies")
 
@@ -635,11 +786,17 @@ class AppReview(Base):
     __tablename__ = "app_reviews"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
     overall_rating = Column(Integer, nullable=False)
     comment = Column(Text, nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-
-
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

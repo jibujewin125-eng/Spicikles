@@ -1,6 +1,6 @@
-import httpx
 import logging
-from typing import Optional
+
+import httpx
 
 from app.core.config import settings
 
@@ -14,7 +14,7 @@ async def get_commodity_insight(
     commodity: str,
     current_price: float,
     historical_prices: list[dict],
-) -> Optional[str]:
+) -> str | None:
     api_key = settings.openrouter_api_key
     if not api_key:
         logger.warning("OPENROUTER_API_KEY not set — skipping AI insight")
@@ -74,8 +74,11 @@ async def get_commodity_insight(
             content = data["choices"][0]["message"]["content"].strip()
             return content
     except httpx.HTTPStatusError as e:
-        logger.error(f"OpenRouter API error: {e.response.status_code} {e.response.text[:200]}")
-    except Exception as e:
+        logger.error(
+            f"OpenRouter API error: {e.response.status_code} {e.response.text[:200]}"
+        )
+    except Exception as e:  # noqa: BLE001 — external AI provider call
+        # raises heterogeneous errors (rate-limit, timeout, auth, parse, 503).
         logger.error(f"OpenRouter request failed: {e}")
 
     return None

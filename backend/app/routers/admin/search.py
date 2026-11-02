@@ -27,7 +27,7 @@ from app.core.permissions import (
     USERS_READ,
     permissions_for_role,
 )
-from app.models import AdminAssignment, AuditLog, BidExpression, Trader, TraderBid, User
+from app.models import AdminAssignment, AuditLog, Trader, TraderBid, User
 from app.routers.admin.common import to_iso
 
 router = APIRouter(prefix="/search", tags=["admin"])
@@ -75,7 +75,9 @@ async def global_search(
                 # the query above, not a column on User. Reading ``user.admin_role``
                 # raises AttributeError because the model has no such attribute.
                 "badge": admin_role or user.role,
-                "status": "suspended" if user.suspended_at else ("active" if user.is_active else "deactivated"),
+                "status": "suspended"
+                if user.suspended_at
+                else ("active" if user.is_active else "deactivated"),
                 "href": f"/admin/users/{user.id}",
             }
             for user, admin_role in result.all()
@@ -158,12 +160,16 @@ async def global_search(
                 "subtitle": entry.actor_email or "Unknown actor",
                 "badge": entry.outcome,
                 "created_at": to_iso(entry.created_at),
-                "href": f"/admin/audit?entity_id={entry.entity_id}" if entry.entity_id else "/admin/audit",
+                "href": f"/admin/audit?entity_id={entry.entity_id}"
+                if entry.entity_id
+                else "/admin/audit",
             }
             for entry in result.scalars().all()
         ]
         if items:
-            groups.append({"type": "audit_log", "label": "Audit records", "items": items})
+            groups.append(
+                {"type": "audit_log", "label": "Audit records", "items": items}
+            )
 
     return {
         "query": term,

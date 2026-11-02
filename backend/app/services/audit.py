@@ -17,9 +17,10 @@ accidentally leak a secret by passing an ORM object.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -131,7 +132,9 @@ def redact(value: Any, _depth: int = 0) -> Any:
         out: dict[str, Any] = {}
         for key, item in value.items():
             key_str = str(key)
-            out[key_str] = _REDACTED if _is_sensitive(key_str) else redact(item, _depth + 1)
+            out[key_str] = (
+                _REDACTED if _is_sensitive(key_str) else redact(item, _depth + 1)
+            )
         return out
 
     if isinstance(value, (list, tuple, set, frozenset)):
@@ -199,9 +202,13 @@ async def record_audit(
         before_state=redact(before) if before is not None else None,
         after_state=redact(after) if after is not None else None,
         context=redact(dict(context)) if context else None,
-        request_id=(request.headers.get("x-request-id", "")[:64] or None) if request else None,
+        request_id=(request.headers.get("x-request-id", "")[:64] or None)
+        if request
+        else None,
         ip_address=_client_ip(request),
-        user_agent=(request.headers.get("user-agent", "")[:400] or None) if request else None,
+        user_agent=(request.headers.get("user-agent", "")[:400] or None)
+        if request
+        else None,
     )
     db.add(entry)
     await db.flush()

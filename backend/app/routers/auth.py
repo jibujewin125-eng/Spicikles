@@ -1,29 +1,44 @@
-import uuid
+import logging
 import secrets as _secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import bcrypt as _bcrypt
-from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
-from sqlalchemy import select, delete
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.auth import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
 from app.core.deps import get_current_user
-from app.core.rate_limiter import check_rate_limit, check_cooldown
-from app.models import User, Trader, TotpBackupCode, RecoveryRequest
-from app.services import runtime_config
-from pydantic import BaseModel
-
+from app.core.rate_limiter import check_cooldown, check_rate_limit
+from app.models import RecoveryRequest, TotpBackupCode, Trader, User
 from app.schemas import (
-    RegisterRequest, LoginRequest, TokenResponse, RefreshRequest, UserResponse,
-    PasswordChangeRequest, ChangeUsernameRequest,
-    TwoFactorLoginRequest, RecoveryRequestSchema, RecoveryVerifyRequest,
+    ChangeUsernameRequest,
+    LoginRequest,
+    PasswordChangeRequest,
+    RecoveryRequestSchema,
+    RecoveryVerifyRequest,
+    RegisterRequest,
+    TokenResponse,
+    TwoFactorLoginRequest,
 )
+from app.services import runtime_config
 
 
 class RoleUpdateRequest(BaseModel):
     role: str
+
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -47,8 +62,8 @@ def _assert_account_usable(user: User) -> None:
     if user.suspended_at is not None:
         until = user.suspension_expires_at
         if until is not None and until.tzinfo is None:
-            until = until.replace(tzinfo=timezone.utc)
-        if until is None or until > datetime.now(timezone.utc):
+            until = until.replace(tzinfo=UTC)
+        if until is None or until > datetime.now(UTC):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={
@@ -92,7 +107,9 @@ def clear_auth_cookies(response: Response):
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-async def register(body: RegisterRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def register(
+    body: RegisterRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
     client_ip = request.client.host if request.client else "unknown"
     check_rate_limit(f"register:{client_ip}", max_attempts=5, window_seconds=18000)
 
@@ -129,7 +146,7 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
             store_name=body.name or "",
             verified=auto_approve,
             verification_status="approved" if auto_approve else "pending",
-            verified_at=datetime.now(timezone.utc) if auto_approve else None,
+            verified_at=datetime.now(UTC) if auto_approve else None,
         )
         db.add(trader)
 
@@ -143,11 +160,18 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
+async def login(
+    body: LoginRequest,
+    response: Response,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     from app.services.session_service import create_session
 
     client_ip = request.client.host if request.client else "unknown"
-    check_rate_limit(f"login:{body.email}:{client_ip}", max_attempts=5, window_seconds=18000)
+    check_rate_limit(
+        f"login:{body.email}:{client_ip}", max_attempts=5, window_seconds=18000
+    )
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
 
@@ -160,19 +184,27 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
         else:
             try:
                 verify_password("dummy-password-for-timing", _DUMMY_HASH)
-            except Exception:
+            except Exception:  # noqa: BLE001 — timing-equalisation dummy call:
+                # by construction it succeeds; any failure means a corrupt
+                # server-side dummy hash must not surface on a loginattempt.
                 pass
             password_valid = False
-    except (ValueError, _bcrypt.exceptions.InvalidHashError):
+    except (ValueError, _bcrypt.exceptions.InvalidHashError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
-        )
+            detail={
+                "detail": "Invalid email or password",
+                "code": "INVALID_CREDENTIALS",
+            },
+        ) from exc
 
     if not password_valid or user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
+            detail={
+                "detail": "Invalid email or password",
+                "code": "INVALID_CREDENTIALS",
+            },
         )
 
     # Account status is checked before any token is issued. Previously nothing
@@ -185,12 +217,20 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
         # F-01: pending token carries type=2fa_pending (preserved by
         # create_access_token) and ver so it can never be used as a session.
         temp_token = create_access_token(
-            {"sub": str(user.id), "type": "2fa_pending", "ver": user.token_version or 0},
+            {
+                "sub": str(user.id),
+                "type": "2fa_pending",
+                "ver": user.token_version or 0,
+            },
             expires_delta=timedelta(minutes=5),
         )
         return {"access_token": temp_token, "refresh_token": "", "requires_2fa": True}
 
-    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    token_data = {
+        "sub": str(user.id),
+        "role": user.role,
+        "ver": user.token_version or 0,
+    }
     # Lifetime comes from platform settings so an administrator can tighten it
     # without a deploy. Falls back to the configured default.
     lifetime_minutes = await runtime_config.access_token_lifetime_minutes()
@@ -199,7 +239,11 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
     )
     refresh_payload_jti = __import__("uuid").uuid4().hex
     refresh_token = create_refresh_token(
-        {"sub": str(user.id), "ver": user.token_version or 0, "jti": refresh_payload_jti}
+        {
+            "sub": str(user.id),
+            "ver": user.token_version or 0,
+            "jti": refresh_payload_jti,
+        }
     )
     await create_session(
         db,
@@ -218,32 +262,55 @@ async def login(body: LoginRequest, response: Response, request: Request, db: As
 
 
 @router.post("/login/2fa")
-async def login_2fa(body: TwoFactorLoginRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
+async def login_2fa(
+    body: TwoFactorLoginRequest,
+    response: Response,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     from app.services.session_service import create_session
 
     payload = decode_token(body.temp_token)
     if not payload or payload.get("type") != "2fa_pending":
-        raise HTTPException(status_code=401, detail={"detail": "Invalid or expired 2FA session", "code": "INVALID_2FA_SESSION"})
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "detail": "Invalid or expired 2FA session",
+                "code": "INVALID_2FA_SESSION",
+            },
+        )
 
     user_id = payload.get("sub")
     try:
         uid = uuid.UUID(user_id)
-    except (ValueError, TypeError):
-        raise HTTPException(status_code=401, detail={"detail": "Invalid 2FA session", "code": "INVALID_2FA_SESSION"})
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=401,
+            detail={"detail": "Invalid 2FA session", "code": "INVALID_2FA_SESSION"},
+        ) from exc
 
     result = await db.execute(select(User).where(User.id == uid))
     user = result.scalar_one_or_none()
     if not user:
-        raise HTTPException(status_code=401, detail={"detail": "User not found", "code": "USER_NOT_FOUND"})
+        raise HTTPException(
+            status_code=401,
+            detail={"detail": "User not found", "code": "USER_NOT_FOUND"},
+        )
 
     # The second factor must not become a way around a suspension: this path
     # issues a full session, so it checks account status exactly as /login does.
     _assert_account_usable(user)
 
     if not user.two_factor_enabled or not user.two_factor_secret:
-        raise HTTPException(status_code=400, detail={"detail": "2FA is not enabled for this account", "code": "2FA_NOT_ENABLED"})
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "2FA is not enabled for this account",
+                "code": "2FA_NOT_ENABLED",
+            },
+        )
 
-    from app.services.totp_service import verify_code, verify_backup_code
+    from app.services.totp_service import verify_backup_code, verify_code
 
     code = body.code.strip()
     code_valid = False
@@ -254,7 +321,7 @@ async def login_2fa(body: TwoFactorLoginRequest, response: Response, request: Re
         backup_result = await db.execute(
             select(TotpBackupCode).where(
                 TotpBackupCode.user_id == user.id,
-                TotpBackupCode.used == False,
+                TotpBackupCode.used.is_(False),
             )
         )
         for bc in backup_result.scalars().all():
@@ -264,18 +331,29 @@ async def login_2fa(body: TwoFactorLoginRequest, response: Response, request: Re
                 break
 
     if not code_valid:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid 2FA code", "code": "INVALID_2FA_CODE"})
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid 2FA code", "code": "INVALID_2FA_CODE"},
+        )
 
     _assert_account_usable(user)
 
     # F-02: 2FA completion mints versioned tokens and a bound session.
-    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    token_data = {
+        "sub": str(user.id),
+        "role": user.role,
+        "ver": user.token_version or 0,
+    }
     access_token = create_access_token(
         token_data,
-        expires_delta=timedelta(minutes=await runtime_config.access_token_lifetime_minutes()),
+        expires_delta=timedelta(
+            minutes=await runtime_config.access_token_lifetime_minutes()
+        ),
     )
     _jti = __import__("uuid").uuid4().hex
-    refresh_token = create_refresh_token({"sub": str(user.id), "ver": user.token_version or 0, "jti": _jti})
+    refresh_token = create_refresh_token(
+        {"sub": str(user.id), "ver": user.token_version or 0, "jti": _jti}
+    )
     await create_session(
         db,
         user_id=user.id,
@@ -293,72 +371,108 @@ async def login_2fa(body: TwoFactorLoginRequest, response: Response, request: Re
 
 
 @router.post("/2fa/recovery-request")
-async def request_recovery(body: RecoveryRequestSchema, db: AsyncSession = Depends(get_db)):
+async def request_recovery(
+    body: RecoveryRequestSchema, db: AsyncSession = Depends(get_db)
+):
     check_rate_limit(f"recovery:{body.email}", max_attempts=3, window_seconds=3600)
 
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
     if not user:
-        return {"message": "If an account with that email exists, a recovery request has been sent to admin."}
+        return {
+            "message": "If an account with that email exists, a recovery request has been sent to admin."
+        }
 
     if not user.two_factor_enabled:
-        return {"message": "If an account with that email exists, a recovery request has been sent to admin."}
+        return {
+            "message": "If an account with that email exists, a recovery request has been sent to admin."
+        }
 
     from app.services.email_service import send_recovery_request_email
+
     await send_recovery_request_email(user.email, user.name or user.email.split("@")[0])
 
-    return {"message": "If an account with that email exists, a recovery request has been sent to admin."}
+    return {
+        "message": "If an account with that email exists, a recovery request has been sent to admin."
+    }
 
 
 @router.post("/2fa/recovery-verify")
-async def verify_recovery(body: RecoveryVerifyRequest, response: Response, request: Request, db: AsyncSession = Depends(get_db)):
+async def verify_recovery(
+    body: RecoveryVerifyRequest,
+    response: Response,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     from app.services.session_service import bump_token_version, create_session
+
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
     if not user:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid recovery code", "code": "INVALID_RECOVERY"})
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid recovery code", "code": "INVALID_RECOVERY"},
+        )
 
     recovery_result = await db.execute(
         select(RecoveryRequest).where(
             RecoveryRequest.user_id == user.id,
-            RecoveryRequest.used == False,
-            RecoveryRequest.expires_at > datetime.now(timezone.utc),
+            RecoveryRequest.used.is_(False),
+            RecoveryRequest.expires_at > datetime.now(UTC),
         )
     )
     recovery = recovery_result.scalar_one_or_none()
     if not recovery:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid or expired recovery code", "code": "INVALID_RECOVERY"})
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "Invalid or expired recovery code",
+                "code": "INVALID_RECOVERY",
+            },
+        )
     # Recovery codes are stored hashed; accept legacy plaintext rows once.
     import hashlib
-    import secrets as _secrets
 
     presented = body.code.strip()
     expected = hashlib.sha256(presented.encode()).hexdigest()
-    if not _secrets.compare_digest(recovery.recovery_code, expected):
-        if not _secrets.compare_digest(recovery.recovery_code, presented):
-            raise HTTPException(status_code=400, detail={"detail": "Invalid or expired recovery code", "code": "INVALID_RECOVERY"})
+    if not _secrets.compare_digest(
+        recovery.recovery_code, expected
+    ) and not _secrets.compare_digest(recovery.recovery_code, presented):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "Invalid or expired recovery code",
+                "code": "INVALID_RECOVERY",
+            },
+        )
 
     recovery.used = True
     user.two_factor_enabled = False
     user.two_factor_secret = None
     # Recovery replaces the second factor: invalidate all prior sessions.
     bump_token_version(user)
-    await db.execute(
-        delete(TotpBackupCode).where(TotpBackupCode.user_id == user.id)
-    )
+    await db.execute(delete(TotpBackupCode).where(TotpBackupCode.user_id == user.id))
 
     # Status is re-checked here too: recovering the second factor must not
     # restore access to an account an administrator has suspended.
     _assert_account_usable(user)
     await db.commit()
 
-    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    token_data = {
+        "sub": str(user.id),
+        "role": user.role,
+        "ver": user.token_version or 0,
+    }
     access_token = create_access_token(
         token_data,
-        expires_delta=timedelta(minutes=await runtime_config.access_token_lifetime_minutes()),
+        expires_delta=timedelta(
+            minutes=await runtime_config.access_token_lifetime_minutes()
+        ),
     )
     _jti = __import__("uuid").uuid4().hex
-    refresh_token = create_refresh_token({"sub": str(user.id), "ver": user.token_version or 0, "jti": _jti})
+    refresh_token = create_refresh_token(
+        {"sub": str(user.id), "ver": user.token_version or 0, "jti": _jti}
+    )
     await create_session(
         db,
         user_id=user.id,
@@ -376,8 +490,10 @@ async def verify_recovery(body: RecoveryVerifyRequest, response: Response, reque
 
 
 @router.post("/logout")
-async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    from app.services.session_service import get_session_by_jti, revoke_session_by_jti
+async def logout(
+    request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
+    from app.services.session_service import revoke_session_by_jti
 
     # F-02/F-07: revoke the presented refresh session server-side so replay
     # after logout fails. Access tokens expire shortly and carry ver.
@@ -389,14 +505,18 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
             if jti:
                 await revoke_session_by_jti(db, jti)
                 await db.commit()
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — logout must always succeed for the user;
+        # a failed refresh-revoke is a cleanup miss (residual session row) not
+        # a reason to strand the session. Logged for ops visibility.
+        logger.warning("Refresh-token revoke during logout failed", exc_info=True)
     clear_auth_cookies(response)
     return {"detail": "Logged out successfully"}
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+async def refresh(
+    request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
     from app.services.session_service import (
         create_session,
         get_session_by_jti,
@@ -421,13 +541,18 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     if not user_id or token_type != "refresh" or not jti:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
+            detail={
+                "detail": "Invalid or expired refresh token",
+                "code": "INVALID_REFRESH_TOKEN",
+            },
         )
 
     try:
         uid = uuid.UUID(user_id)
-    except ValueError:
-        raise HTTPException(status_code=401, detail={"detail": "Invalid user ID in token"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=401, detail={"detail": "Invalid user ID in token"}
+        ) from exc
 
     result = await db.execute(select(User).where(User.id == uid))
     user = result.scalar_one_or_none()
@@ -441,15 +566,21 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 
     try:
         token_ver = int(token_ver)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
-        )
+            detail={
+                "detail": "Invalid or expired refresh token",
+                "code": "INVALID_REFRESH_TOKEN",
+            },
+        ) from exc
     if (user.token_version or 0) != token_ver:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Session has been revoked. Please sign in again.", "code": "INVALID_REFRESH_TOKEN"},
+            detail={
+                "detail": "Session has been revoked. Please sign in again.",
+                "code": "INVALID_REFRESH_TOKEN",
+            },
         )
 
     # One-time refresh rotation (F-02): the presented session must exist,
@@ -459,36 +590,54 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     if not session_row or session_row.user_id != user.id or session_row.revoked:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
+            detail={
+                "detail": "Invalid or expired refresh token",
+                "code": "INVALID_REFRESH_TOKEN",
+            },
         )
     if session_row.expires_at is not None:
         exp = session_row.expires_at
         if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        if exp <= datetime.now(timezone.utc):
+            exp = exp.replace(tzinfo=UTC)
+        if exp <= datetime.now(UTC):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={"detail": "Invalid or expired refresh token", "code": "INVALID_REFRESH_TOKEN"},
+                detail={
+                    "detail": "Invalid or expired refresh token",
+                    "code": "INVALID_REFRESH_TOKEN",
+                },
             )
     if session_row.refresh_token_hash != hash_refresh_token(refresh_token):
         # Possible theft: kill the whole family.
-        from app.services.session_service import bump_token_version, revoke_all_user_sessions
+        from app.services.session_service import (
+            bump_token_version,
+            revoke_all_user_sessions,
+        )
 
         await revoke_all_user_sessions(db, user.id)
         bump_token_version(user)
         await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"detail": "Session has been revoked. Please sign in again.", "code": "INVALID_REFRESH_TOKEN"},
+            detail={
+                "detail": "Session has been revoked. Please sign in again.",
+                "code": "INVALID_REFRESH_TOKEN",
+            },
         )
 
     # Rotate: invalidate the presented refresh token, issue a new pair.
     await revoke_session_by_jti(db, jti)
 
-    token_data = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0}
+    token_data = {
+        "sub": str(user.id),
+        "role": user.role,
+        "ver": user.token_version or 0,
+    }
     access_token = create_access_token(
         token_data,
-        expires_delta=timedelta(minutes=await runtime_config.access_token_lifetime_minutes()),
+        expires_delta=timedelta(
+            minutes=await runtime_config.access_token_lifetime_minutes()
+        ),
     )
     new_jti = __import__("uuid").uuid4().hex
     new_refresh = create_refresh_token(
@@ -512,7 +661,9 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 
 
 @router.get("/me")
-async def get_me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def get_me(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     # PAYMENT_GATE_REMOVED — tier and tokens_remaining removed from /auth/me response.
     # To reinstate: add "tier": current_user.tier, "tokens_remaining": current_user.tokens_remaining
     #
@@ -544,11 +695,18 @@ async def change_password(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    from app.services.session_service import bump_token_version, revoke_all_user_sessions
+    from app.services.session_service import (
+        bump_token_version,
+        revoke_all_user_sessions,
+    )
+
     if body.new_password != body.confirm_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "New passwords do not match", "code": "PASSWORD_MISMATCH"},
+            detail={
+                "detail": "New passwords do not match",
+                "code": "PASSWORD_MISMATCH",
+            },
         )
 
     allowed, remaining = check_cooldown(current_user.password_changed_at, hours=24)
@@ -557,21 +715,30 @@ async def change_password(
         minutes = (remaining % 3600) // 60
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"detail": f"Password change cool-off active. Try again in {hours}h {minutes}m", "code": "COOLDOWN_ACTIVE"},
+            detail={
+                "detail": f"Password change cool-off active. Try again in {hours}h {minutes}m",
+                "code": "COOLDOWN_ACTIVE",
+            },
         )
 
     if not verify_password(body.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Current password is incorrect", "code": "INVALID_PASSWORD"},
+            detail={
+                "detail": "Current password is incorrect",
+                "code": "INVALID_PASSWORD",
+            },
         )
     if body.new_password == body.current_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "New password must be different from the current one", "code": "PASSWORD_UNCHANGED"},
+            detail={
+                "detail": "New password must be different from the current one",
+                "code": "PASSWORD_UNCHANGED",
+            },
         )
     current_user.password_hash = hash_password(body.new_password)
-    current_user.password_changed_at = datetime.now(timezone.utc)
+    current_user.password_changed_at = datetime.now(UTC)
     # F-02: password change revokes all other sessions.
     bump_token_version(current_user)
     await revoke_all_user_sessions(db, current_user.id)
@@ -591,11 +758,14 @@ async def change_username(
         minutes = (remaining % 3600) // 60
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"detail": f"Username change cool-off active. Try again in {hours}h {minutes}m", "code": "COOLDOWN_ACTIVE"},
+            detail={
+                "detail": f"Username change cool-off active. Try again in {hours}h {minutes}m",
+                "code": "COOLDOWN_ACTIVE",
+            },
         )
 
     current_user.name = body.new_name
-    current_user.username_changed_at = datetime.now(timezone.utc)
+    current_user.username_changed_at = datetime.now(UTC)
     await db.commit()
     return {"id": str(current_user.id), "name": current_user.name, "updated": True}
 
@@ -605,8 +775,9 @@ async def get_security_status(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.models import ActiveSession
     from sqlalchemy import func as sqlfunc
+
+    from app.models import ActiveSession
 
     password_remaining = None
     if current_user.password_changed_at:
@@ -621,7 +792,9 @@ async def get_security_status(
             username_remaining = remaining
 
     session_count = await db.execute(
-        select(sqlfunc.count()).select_from(ActiveSession).where(ActiveSession.user_id == current_user.id)
+        select(sqlfunc.count())
+        .select_from(ActiveSession)
+        .where(ActiveSession.user_id == current_user.id)
     )
 
     return {
@@ -629,7 +802,9 @@ async def get_security_status(
         "username_cooldown_remaining": username_remaining,
         "two_factor_enabled": current_user.two_factor_enabled,
         "active_sessions_count": session_count.scalar() or 0,
-        "last_password_change": current_user.password_changed_at.isoformat() if current_user.password_changed_at else None,
+        "last_password_change": current_user.password_changed_at.isoformat()
+        if current_user.password_changed_at
+        else None,
     }
 
 
@@ -642,12 +817,18 @@ async def update_role(
     if body.role not in ("farmer", "trader"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Invalid role. Must be farmer or trader.", "code": "INVALID_ROLE"},
+            detail={
+                "detail": "Invalid role. Must be farmer or trader.",
+                "code": "INVALID_ROLE",
+            },
         )
     if current_user.role == "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"detail": "Admin role cannot be changed", "code": "ADMIN_ROLE_FIXED"},
+            detail={
+                "detail": "Admin role cannot be changed",
+                "code": "ADMIN_ROLE_FIXED",
+            },
         )
     if body.role == current_user.role:
         return {"id": str(current_user.id), "role": current_user.role}

@@ -1,34 +1,45 @@
+import logging
+import os
 import re
 import uuid
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
-from sqlalchemy import select, desc, func, and_
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.deps import feature_gate, get_current_user, require_role
 from app.core.rate_limiter import check_rate_limit
-from app.models import User, Trader, TraderBid, BidExpression, PrivacySettings
+from app.models import BidExpression, PrivacySettings, Trader, TraderBid, User
 from app.schemas import (
-    TraderResponse, TraderDetailPremium, TraderBidCreate, TraderBidUpdate, TraderBidResponse,
-    BidExpressionCreate, BidExpressionResponse, TraderLocationUpdate, TraderBusinessTypeUpdate, TraderProfileUpdate,
+    BidExpressionCreate,
+    BidExpressionResponse,
+    TraderBidCreate,
+    TraderBidResponse,
+    TraderBidUpdate,
+    TraderBusinessTypeUpdate,
     TraderCityLocationUpdate,
-)
-# PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
-from app.services.geo_service import (
-    find_nearby_traders,
-    calculate_distance,
-    resolve_city,
-    coarse_point,
-    CityLookupError,
-    CityNotFoundError,
+    TraderDetailPremium,
+    TraderLocationUpdate,
+    TraderProfileUpdate,
 )
 from app.services.admin_settings import FLAG_TRADER_DISCOVERY_MAP
 from app.services.bid_identity import require_bid
+
+# PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
+from app.services.geo_service import (
+    CityLookupError,
+    CityNotFoundError,
+    calculate_distance,
+    coarse_point,
+    find_nearby_traders,
+    resolve_city,
+)
 from app.services.notification_service import NotificationService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/traders", tags=["traders"])
 
@@ -55,7 +66,10 @@ async def get_nearby_traders(
         nearby = await find_nearby_traders(db, lat, lng, radius, commodity)
     except Exception as e:
         import logging
-        logging.getLogger("spicikles.traders").error(f"Nearby traders query failed: {e}", exc_info=True)
+
+        logging.getLogger("spicikles.traders").error(
+            f"Nearby traders query failed: {e}", exc_info=True
+        )
         return []
     # PAYMENT_GATE_REMOVED — is_premium tier check removed. All farmers get full trader data.
     result = []
@@ -65,10 +79,16 @@ async def get_nearby_traders(
             "trader_id": str(t["id"]),
             "store_name": t["store_name"],
             "commodity": t.get("commodity"),
-            "bid_price_per_kg": float(t["bid_price_per_kg"]) if t.get("bid_price_per_kg") else None,
+            "bid_price_per_kg": float(t["bid_price_per_kg"])
+            if t.get("bid_price_per_kg")
+            else None,
             "bid_active": bool(t.get("bid_active")),
-            "distance_km": round(float(t["distance_km"]), 1) if t.get("distance_km") is not None else None,
-            "active_until": t["active_until"].isoformat() if t.get("active_until") else None,
+            "distance_km": round(float(t["distance_km"]), 1)
+            if t.get("distance_km") is not None
+            else None,
+            "active_until": t["active_until"].isoformat()
+            if t.get("active_until")
+            else None,
             "zone": t.get("zone") or "Unknown",
             "address": t.get("address"),
             "verified": t.get("verified", False),
@@ -102,7 +122,10 @@ async def get_nearby_traders(
         if method == "city":
             place_label = ", ".join(
                 part
-                for part in (t.get("manual_city") or t.get("zone"), t.get("manual_state"))
+                for part in (
+                    t.get("manual_city") or t.get("zone"),
+                    t.get("manual_state"),
+                )
                 if part
             )
             trader_data.update(
@@ -111,7 +134,9 @@ async def get_nearby_traders(
                     "landmark_note": t.get("manual_landmark_note"),
                     "approximate": True,
                     "location_updated_at": (
-                        t["location_updated_at"].isoformat() if t.get("location_updated_at") else None
+                        t["location_updated_at"].isoformat()
+                        if t.get("location_updated_at")
+                        else None
                     ),
                 }
             )
@@ -153,7 +178,9 @@ async def get_my_profile(
             "landmark_note": trader.manual_landmark_note,
             "has_location": trader.location_method is not None,
             "updated_at": (
-                trader.location_updated_at.isoformat() if trader.location_updated_at else None
+                trader.location_updated_at.isoformat()
+                if trader.location_updated_at
+                else None
             ),
         },
     }
@@ -172,11 +199,10 @@ async def get_trader_stats(
             detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     active_bids_result = await db.execute(
-        select(func.count(TraderBid.id))
-        .where(
+        select(func.count(TraderBid.id)).where(
             TraderBid.trader_id == trader.id,
             (TraderBid.active_until.is_(None)) | (TraderBid.active_until > now),
         )
@@ -184,8 +210,7 @@ async def get_trader_stats(
     active_bids = active_bids_result.scalar() or 0
 
     all_bids_result = await db.execute(
-        select(func.count(TraderBid.id))
-        .where(TraderBid.trader_id == trader.id)
+        select(func.count(TraderBid.id)).where(TraderBid.trader_id == trader.id)
     )
     total_bids = all_bids_result.scalar() or 0
 
@@ -213,7 +238,9 @@ async def get_trader_stats(
     )
     total_volume = float(volume_result.scalar() or 0)
 
-    conversion = round((accepted_count / total_expressions * 100) if total_expressions > 0 else 0)
+    conversion = round(
+        (accepted_count / total_expressions * 100) if total_expressions > 0 else 0
+    )
 
     return {
         "active_bids": active_bids,
@@ -235,11 +262,11 @@ async def get_trader_detail(
 ):
     try:
         tid = uuid.UUID(trader_id)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid trader ID format", "code": "INVALID_ID"},
-        )
+        ) from exc
 
     result = await db.execute(select(Trader).where(Trader.id == tid))
     trader = result.scalar_one_or_none()
@@ -258,7 +285,11 @@ async def get_trader_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
         )
-    if not trader.verified and owner.id != current_user.id and current_user.role != "admin":
+    if (
+        not trader.verified
+        and owner.id != current_user.id
+        and current_user.role != "admin"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
@@ -272,7 +303,12 @@ async def get_trader_detail(
         select(PrivacySettings).where(PrivacySettings.user_id == trader.user_id)
     )
     ps = ps_result.scalar_one_or_none()
-    if ps and ps.profile_discoverable is False and current_user.id != owner.id and current_user.role != "admin":
+    if (
+        ps
+        and ps.profile_discoverable is False
+        and current_user.id != owner.id
+        and current_user.role != "admin"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Trader not found", "code": "TRADER_NOT_FOUND"},
@@ -282,10 +318,12 @@ async def get_trader_detail(
     distance = await calculate_distance(db, lat, lng, tid)
 
     bids_result = await db.execute(
-        select(TraderBid).where(
+        select(TraderBid)
+        .where(
             TraderBid.trader_id == tid,
-            TraderBid.active_until > datetime.now(timezone.utc),
-        ).order_by(desc(TraderBid.created_at))
+            TraderBid.active_until > datetime.now(UTC),
+        )
+        .order_by(desc(TraderBid.created_at))
     )
     bids = bids_result.scalars().all()
 
@@ -322,12 +360,18 @@ async def create_bid(
     if not trader:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"detail": "Trader profile not found. Contact admin.", "code": "TRADER_PROFILE_NOT_FOUND"},
+            detail={
+                "detail": "Trader profile not found. Contact admin.",
+                "code": "TRADER_PROFILE_NOT_FOUND",
+            },
         )
     if not trader.verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"detail": "Trader account not yet verified by admin", "code": "TRADER_NOT_VERIFIED"},
+            detail={
+                "detail": "Trader account not yet verified by admin",
+                "code": "TRADER_NOT_VERIFIED",
+            },
         )
 
     # The bid's active window is bounded by platform configuration.
@@ -344,9 +388,9 @@ async def create_bid(
 
     requested_until = body.active_until
     if requested_until is not None and requested_until.tzinfo is None:
-        requested_until = requested_until.replace(tzinfo=timezone.utc)
+        requested_until = requested_until.replace(tzinfo=UTC)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if requested_until is None:
         active_until = now + timedelta(days=default_days)
     elif requested_until <= now:
@@ -396,11 +440,19 @@ async def upload_bid_photo(
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader.scalar_one_or_none()
     if not trader or bid.trader_id != trader.id:
-        raise HTTPException(status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"})
+        raise HTTPException(
+            status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"}
+        )
 
     allowed_types = {"image/jpeg", "image/png", "image/webp", "image/gif"}
     if file.content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail={"detail": "File must be JPEG, PNG, WebP, or GIF", "code": "INVALID_FILE_TYPE"})
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "File must be JPEG, PNG, WebP, or GIF",
+                "code": "INVALID_FILE_TYPE",
+            },
+        )
 
     # F-11: stream in chunks with a running cap — never buffer an unbounded
     # body before the size check.
@@ -413,11 +465,19 @@ async def upload_bid_photo(
             break
         total += len(chunk)
         if total > max_size:
-            raise HTTPException(status_code=400, detail={"detail": "File must be under 5MB", "code": "FILE_TOO_LARGE"})
+            raise HTTPException(
+                status_code=400,
+                detail={"detail": "File must be under 5MB", "code": "FILE_TOO_LARGE"},
+            )
         chunks.append(chunk)
     contents = b"".join(chunks)
 
-    ext_map = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
+    ext_map = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+    }
     ext = ext_map.get(file.content_type, "jpg")
     # The public reference, never the internal UUID: this filename is served
     # as a public static asset and ends up in logs, caches and Referer headers.
@@ -442,6 +502,7 @@ async def update_bid(
     current_user: User = Depends(require_role("trader")),
 ):
     from datetime import timedelta
+
     from app.services import runtime_config
 
     bid = await require_bid(bid_id, db)
@@ -449,14 +510,19 @@ async def update_bid(
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader.scalar_one_or_none()
     if not trader or bid.trader_id != trader.id:
-        raise HTTPException(status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"})
+        raise HTTPException(
+            status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"}
+        )
 
     # F-09/F-33: same gates as create_bid — verified trader, future
     # active_until within max window, UTC-normalized.
     if not trader.verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"detail": "Trader account not yet verified by admin", "code": "TRADER_NOT_VERIFIED"},
+            detail={
+                "detail": "Trader account not yet verified by admin",
+                "code": "TRADER_NOT_VERIFIED",
+            },
         )
 
     if body.bid_price_per_kg is not None:
@@ -464,18 +530,25 @@ async def update_bid(
     if body.active_until is not None:
         requested = body.active_until
         if requested.tzinfo is None:
-            requested = requested.replace(tzinfo=timezone.utc)
-        now = datetime.now(timezone.utc)
+            requested = requested.replace(tzinfo=UTC)
+        now = datetime.now(UTC)
         max_days = await runtime_config.bid_max_active_days()
         if requested <= now:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"detail": "The active-until date must be in the future.", "code": "INVALID_ACTIVE_UNTIL"},
+                detail={
+                    "detail": "The active-until date must be in the future.",
+                    "code": "INVALID_ACTIVE_UNTIL",
+                },
             )
         if requested > now + timedelta(days=max_days):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"detail": f"A listing may stay active for at most {max_days} days.", "code": "ACTIVE_UNTIL_TOO_FAR", "max_days": max_days},
+                detail={
+                    "detail": f"A listing may stay active for at most {max_days} days.",
+                    "code": "ACTIVE_UNTIL_TOO_FAR",
+                    "max_days": max_days,
+                },
             )
         bid.active_until = requested
     if body.commodity is not None:
@@ -497,7 +570,9 @@ async def delete_bid(
     trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = trader.scalar_one_or_none()
     if not trader or bid.trader_id != trader.id:
-        raise HTTPException(status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"})
+        raise HTTPException(
+            status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"}
+        )
 
     await db.delete(bid)
     await db.commit()
@@ -512,7 +587,10 @@ async def get_incoming_bids(
     result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = result.scalar_one_or_none()
     if not trader:
-        raise HTTPException(status_code=404, detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
 
     expressions = await db.execute(
         select(BidExpression, User.name.label("farmer_name"))
@@ -539,24 +617,43 @@ async def update_bid_status(
 ):
     try:
         eid = uuid.UUID(expression_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail={"detail": "Invalid expression ID", "code": "INVALID_ID"})
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid expression ID", "code": "INVALID_ID"},
+        ) from exc
 
     result = await db.execute(select(BidExpression).where(BidExpression.id == eid))
     expression = result.scalar_one_or_none()
     if not expression:
-        raise HTTPException(status_code=404, detail={"detail": "Bid expression not found", "code": "EXPRESSION_NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "detail": "Bid expression not found",
+                "code": "EXPRESSION_NOT_FOUND",
+            },
+        )
 
-    trader_result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader_result = await db.execute(
+        select(Trader).where(Trader.user_id == current_user.id)
+    )
     trader = trader_result.scalar_one_or_none()
     if not trader:
-        raise HTTPException(status_code=404, detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
 
-    bid_result = await db.execute(select(TraderBid).where(TraderBid.id == expression.trader_bid_id))
+    bid_result = await db.execute(
+        select(TraderBid).where(TraderBid.id == expression.trader_bid_id)
+    )
     bid = bid_result.scalar_one_or_none()
 
     if not bid or bid.trader_id != trader.id:
-        raise HTTPException(status_code=403, detail={"detail": "Not your bid expression", "code": "NOT_OWNER"})
+        raise HTTPException(
+            status_code=403,
+            detail={"detail": "Not your bid expression", "code": "NOT_OWNER"},
+        )
 
     # F-10: moderation-terminal states are immutable from the trader path;
     # idempotent no-ops skip notifications and audit noise.
@@ -564,7 +661,10 @@ async def update_bid_status(
     if expression.status in TERMINAL_FROM_TRADER:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"detail": "This expression has a final moderation outcome and cannot be changed.", "code": "EXPRESSION_TERMINAL"},
+            detail={
+                "detail": "This expression has a final moderation outcome and cannot be changed.",
+                "code": "EXPRESSION_TERMINAL",
+            },
         )
     if expression.status == status:
         return {"expression_id": expression_id, "status": status}
@@ -576,30 +676,46 @@ async def update_bid_status(
     # Audit every real transition (actor, from, to).
     try:
         from app.models import AuditLog
-        db.add(AuditLog(
-            actor_id=current_user.id,
-            actor_email=current_user.email,
-            actor_role=current_user.role,
-            action="bid_expression.status_changed",
-            entity_type="bid_expression",
-            entity_id=expression_id,
-            outcome="success",
-            before_state={"status": old_status},
-            after_state={"status": status},
-        ))
+
+        db.add(
+            AuditLog(
+                actor_id=current_user.id,
+                actor_email=current_user.email,
+                actor_role=current_user.role,
+                action="bid_expression.status_changed",
+                entity_type="bid_expression",
+                entity_id=expression_id,
+                outcome="success",
+                before_state={"status": old_status},
+                after_state={"status": status},
+            )
+        )
         await db.commit()
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — audit trail is best-effort bookkeeping;
+        # a failed audit write must not fail the user-facing status change.
+        logger.warning("Audit trail write failed", exc_info=True)
 
     # Send notifications based on status change
     try:
-        farmer_result = await db.execute(select(User).where(User.id == expression.farmer_id))
+        farmer_result = await db.execute(
+            select(User).where(User.id == expression.farmer_id)
+        )
         farmer_user = farmer_result.scalar_one_or_none()
-        trader_user_result = await db.execute(select(User).where(User.id == current_user.id))
+        trader_user_result = await db.execute(
+            select(User).where(User.id == current_user.id)
+        )
         trader_user = trader_user_result.scalar_one_or_none()
 
-        farmer_name = farmer_user.name or farmer_user.email.split("@")[0] if farmer_user else "A farmer"
-        trader_name = trader_user.name or trader_user.email.split("@")[0] if trader_user else "A trader"
+        farmer_name = (
+            farmer_user.name or farmer_user.email.split("@")[0]
+            if farmer_user
+            else "A farmer"
+        )
+        trader_name = (
+            trader_user.name or trader_user.email.split("@")[0]
+            if trader_user
+            else "A trader"
+        )
 
         notification_svc = NotificationService(db)
 
@@ -609,7 +725,11 @@ async def update_bid_status(
                 type="trader_contacted",
                 title="Trader Reached Out",
                 body=f"{trader_name} has contacted you about your {bid.commodity} expression",
-                metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
+                metadata={
+                    "bid_id": bid.public_id,
+                    "expression_id": expression_id,
+                    "commodity": bid.commodity,
+                },
             )
 
         elif status == "declined" and farmer_user:
@@ -618,7 +738,11 @@ async def update_bid_status(
                 type="bid_declined",
                 title="Expression Declined",
                 body=f"{trader_name} declined your expression for {bid.commodity}",
-                metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
+                metadata={
+                    "bid_id": bid.public_id,
+                    "expression_id": expression_id,
+                    "commodity": bid.commodity,
+                },
             )
 
         elif status == "transacted":
@@ -628,7 +752,11 @@ async def update_bid_status(
                     type="bid_completed",
                     title="Deal Completed!",
                     body=f"Your {bid.commodity} deal with {trader_name} was completed successfully!",
-                    metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
+                    metadata={
+                        "bid_id": bid.public_id,
+                        "expression_id": expression_id,
+                        "commodity": bid.commodity,
+                    },
                 )
             if trader_user:
                 await notification_svc.create_and_notify(
@@ -636,10 +764,15 @@ async def update_bid_status(
                     type="bid_completed",
                     title="Deal Completed!",
                     body=f"Your {bid.commodity} deal with {farmer_name} was completed successfully!",
-                    metadata={"bid_id": bid.public_id, "expression_id": expression_id, "commodity": bid.commodity},
+                    metadata={
+                        "bid_id": bid.public_id,
+                        "expression_id": expression_id,
+                        "commodity": bid.commodity,
+                    },
                 )
-    except Exception:
-        pass  # Don't fail the status update if notification fails
+    except Exception:  # noqa: BLE001 — notification push is best-effort; the
+        # status update itself is already committed.
+        logger.warning("Status-change notification failed", exc_info=True)
 
     return {"expression_id": expression_id, "status": status}
 
@@ -652,7 +785,10 @@ async def get_my_bids(
     result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = result.scalar_one_or_none()
     if not trader:
-        raise HTTPException(status_code=404, detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"})
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Trader profile not found", "code": "TRADER_NOT_FOUND"},
+        )
 
     bids_result = await db.execute(
         select(TraderBid)
@@ -669,13 +805,17 @@ async def express_interest(
     current_user: User = Depends(require_role("farmer")),
 ):
     from sqlalchemy.exc import IntegrityError
+
     from app.core.rate_limiter import check_rate_limit
 
     check_rate_limit(f"express:{current_user.id}", max_attempts=20, window_seconds=3600)
     bid = await require_bid(body.trader_bid_id, db)
 
-    if bid.active_until and bid.active_until < datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail={"detail": "This bid has expired", "code": "BID_EXPIRED"})
+    if bid.active_until and bid.active_until < datetime.now(UTC):
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "This bid has expired", "code": "BID_EXPIRED"},
+        )
 
     # Prevent duplicate expressions from the same farmer on the same bid
     existing_result = await db.execute(
@@ -685,7 +825,13 @@ async def express_interest(
         )
     )
     if existing_result.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail={"detail": "You have already expressed interest in this bid", "code": "DUPLICATE_EXPRESSION"})
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "detail": "You have already expressed interest in this bid",
+                "code": "DUPLICATE_EXPRESSION",
+            },
+        )
 
     # PAYMENT_GATE_REMOVED — Previously deducted a token for free-tier users expressing interest.
     # To reinstate: restore the deduct_token("trader_bid_info") check above this line.
@@ -698,16 +844,25 @@ async def express_interest(
     db.add(expression)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         # F-22: concurrent double-submit race — unique constraint wins.
         await db.rollback()
-        raise HTTPException(status_code=409, detail={"detail": "You have already expressed interest in this bid", "code": "DUPLICATE_EXPRESSION"})
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "detail": "You have already expressed interest in this bid",
+                "code": "DUPLICATE_EXPRESSION",
+            },
+        ) from exc
     await db.refresh(expression)
 
     # Notify the trader who owns this bid
     try:
         from sqlalchemy import select as sa_select
-        trader_result = await db.execute(sa_select(Trader).where(Trader.id == bid.trader_id))
+
+        trader_result = await db.execute(
+            sa_select(Trader).where(Trader.id == bid.trader_id)
+        )
         trader = trader_result.scalar_one_or_none()
         if trader:
             trader_user_result = await db.execute(
@@ -729,8 +884,9 @@ async def express_interest(
                         "farmer_name": farmer_name,
                     },
                 )
-    except Exception:
-        pass  # Don't fail the expression if notification fails
+    except Exception:  # noqa: BLE001 — notification push is best-effort; the
+        # expression is already committed.
+        logger.warning("Expression notification failed", exc_info=True)
 
     return {
         "expression_id": str(expression.id),
@@ -810,6 +966,7 @@ async def update_store_location(
         )
 
     from sqlalchemy import text
+
     # Legacy precise-pin entry. Bookkeeping mirrors the city flow: method tag,
     # timestamp, and curated city names cleared — so switching between methods
     # never mixes stories. The response is the trader's OWN row, so echoing
@@ -851,7 +1008,9 @@ async def update_city_location(
     database holds no fine coordinates at all. Rate-limited like every other
     user write: 5 changes an hour.
     """
-    check_rate_limit(f"trader_cityloc:{current_user.id}", max_attempts=5, window_seconds=3600)
+    check_rate_limit(
+        f"trader_cityloc:{current_user.id}", max_attempts=5, window_seconds=3600
+    )
 
     result = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
     trader = result.scalar_one_or_none()
@@ -870,27 +1029,28 @@ async def update_city_location(
 
     try:
         city = await resolve_city(body.city_query)
-    except CityNotFoundError:
+    except CityNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "detail": "We could not find a city with that name. Try the nearest larger town.",
                 "code": "CITY_NOT_FOUND",
             },
-        )
-    except CityLookupError:
+        ) from exc
+    except CityLookupError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "detail": "The geocoding service is temporarily unavailable. Try again shortly.",
                 "code": "GEO_UNAVAILABLE",
             },
-        )
+        ) from exc
 
     lat, lng = coarse_point(city["lat"], city["lon"])
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     from sqlalchemy import text
+
     # Write the coarse centroid over `location` itself — existing maps and
     # distance queries keep working unchanged, and the fine pin (if any) is
     # replaced rather than retained.
@@ -943,6 +1103,7 @@ async def clear_store_location(
         )
 
     from sqlalchemy import text
+
     await db.execute(
         text(
             "UPDATE traders SET location = NULL, location_method = NULL,"
@@ -980,14 +1141,19 @@ async def get_map_farmers(
         )
     ),
 ):
-    from sqlalchemy import text as sa_text
     from fastapi import status as _status
+    from sqlalchemy import text as sa_text
 
     # F-04: authenticated, verified-only, bounded bbox. Anonymous enumeration
     # of names + exact coordinates (incl. unverified) is closed.
     # F-31: advertised filters are no longer silently ignored — unsupported
     # filters are rejected so the contract is honest.
-    if spices is not None or minRating is not None or organic is not None or export_ready is not None:
+    if (
+        spices is not None
+        or minRating is not None
+        or organic is not None
+        or export_ready is not None
+    ):
         raise HTTPException(
             status_code=_status.HTTP_400_BAD_REQUEST,
             detail={
@@ -999,7 +1165,10 @@ async def get_map_farmers(
     if abs(maxLat - minLat) > 2 or abs(maxLng - minLng) > 2:
         raise HTTPException(
             status_code=_status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Bounding box too large. Zoom in to search.", "code": "BBOX_TOO_LARGE"},
+            detail={
+                "detail": "Bounding box too large. Zoom in to search.",
+                "code": "BBOX_TOO_LARGE",
+            },
         )
 
     sql = """
@@ -1024,7 +1193,12 @@ async def get_map_farmers(
           AND ST_Y(t.location::geometry) BETWEEN :min_lat AND :max_lat
           AND ST_X(t.location::geometry) BETWEEN :min_lng AND :max_lng
     """
-    params = {"min_lat": minLat, "min_lng": minLng, "max_lat": maxLat, "max_lng": maxLng}
+    params = {
+        "min_lat": minLat,
+        "min_lng": minLng,
+        "max_lat": maxLat,
+        "max_lng": maxLng,
+    }
 
     if query:
         sql += " AND u.name ILIKE :q"
@@ -1041,20 +1215,22 @@ async def get_map_farmers(
         # disclosed; street address is never returned (F-04).
         lat = round(float(row[7]), 3) if row[7] else None
         lng = round(float(row[8]), 3) if row[8] else None
-        data.append({
-            "id": str(row[0]),
-            "name": row[1] or "Unknown",
-            "profile_image": None,
-            "is_verified": row[2],
-            "is_premium": row[3],
-            "is_organic": row[4],
-            "is_export_ready": row[5],
-            "rating": row[6],
-            "latitude": lat,
-            "longitude": lng,
-            "village": row[9],
-            "district": row[10],
-            "inventory": row[11] if row[11] else [],
-        })
+        data.append(
+            {
+                "id": str(row[0]),
+                "name": row[1] or "Unknown",
+                "profile_image": None,
+                "is_verified": row[2],
+                "is_premium": row[3],
+                "is_organic": row[4],
+                "is_export_ready": row[5],
+                "rating": row[6],
+                "latitude": lat,
+                "longitude": lng,
+                "village": row[9],
+                "district": row[10],
+                "inventory": row[11] if row[11] else [],
+            }
+        )
 
     return {"data": data}

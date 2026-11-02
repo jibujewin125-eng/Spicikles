@@ -12,18 +12,24 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import AdminContext, require_permission
 from app.core.permissions import AUDIT_READ, REPORTS_EXPORT
 from app.models import AuditLog
-from app.routers.admin.common import Page, count_rows, csv_safe, pagination_params, to_iso
+from app.routers.admin.common import (
+    Page,
+    count_rows,
+    csv_safe,
+    pagination_params,
+    to_iso,
+)
 from app.services import audit as audit_service
 
 router = APIRouter(prefix="/audit", tags=["admin"])
@@ -196,7 +202,7 @@ async def export_audit_logs(
     await db.commit()
 
     buffer.seek(0)
-    filename = f"audit-log-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.csv"
+    filename = f"audit-log-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}.csv"
     return StreamingResponse(
         iter([buffer.getvalue()]),
         media_type="text/csv",

@@ -12,10 +12,10 @@ reviewed before it reaches anyone.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -92,9 +92,8 @@ async def list_announcements(
 ):
     page, page_size = pagination_params(page, page_size)
 
-    query = (
-        select(Announcement, User)
-        .outerjoin(User, User.id == Announcement.created_by)
+    query = select(Announcement, User).outerjoin(
+        User, User.id == Announcement.created_by
     )
     if status == "draft":
         query = query.where(Announcement.published.is_(False))
@@ -123,14 +122,16 @@ async def list_audiences(
     people it will reach rather than discovering it afterwards.
     """
     counts = {}
-    for key in AUDIENCE_LABELS:
+    for key, label in AUDIENCE_LABELS.items():
         predicate = _audience_filter(key)
-        query = select(func.count(User.id)).where(User.is_active.is_(True), User.suspended_at.is_(None))
+        query = select(func.count(User.id)).where(
+            User.is_active.is_(True), User.suspended_at.is_(None)
+        )
         if predicate is not None:
             query = query.where(predicate)
         counts[key] = {
             "audience": key,
-            "label": AUDIENCE_LABELS[key],
+            "label": label,
             "recipient_count": int((await db.execute(query)).scalar() or 0),
         }
     return {"items": list(counts.values())}
@@ -152,13 +153,17 @@ async def create_announcement(
     if not title:
         raise bad_request("TITLE_REQUIRED", "A title is required.")
     if len(title) > 200:
-        raise bad_request("TITLE_TOO_LONG", "The title must be 200 characters or fewer.")
+        raise bad_request(
+            "TITLE_TOO_LONG", "The title must be 200 characters or fewer."
+        )
     if not text:
         raise bad_request("BODY_REQUIRED", "A message body is required.")
     if audience not in AUDIENCE_LABELS:
         raise bad_request("INVALID_AUDIENCE", "That is not a recognised audience.")
     if severity not in ("info", "warning", "critical"):
-        raise bad_request("INVALID_SEVERITY", "Severity must be info, warning or critical.")
+        raise bad_request(
+            "INVALID_SEVERITY", "Severity must be info, warning or critical."
+        )
 
     announcement = Announcement(
         title=title,
@@ -245,7 +250,7 @@ async def publish_announcement(
         )
 
     announcement.published = True
-    announcement.published_at = datetime.now(timezone.utc)
+    announcement.published_at = datetime.now(UTC)
     announcement.recipient_count = len(recipient_ids)
     await db.flush()
 

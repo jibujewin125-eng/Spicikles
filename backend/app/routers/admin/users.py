@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -31,16 +31,20 @@ from app.core.permissions import (
     USERS_RESTORE,
     USERS_SUSPEND,
     USERS_UPDATE,
-    is_valid_admin_role,
 )
-from app.models import AdminAssignment, AuditLog, BidExpression, Trader, TraderBid, User, UserSettings
+from app.models import (
+    AdminAssignment,
+    AuditLog,
+    BidExpression,
+    Trader,
+    TraderBid,
+    User,
+)
 from app.routers.admin.common import (
     Page,
-    actor_from,
     bad_request,
     conflict,
     count_rows,
-    csv_row,
     not_found,
     pagination_params,
     require_reason,
@@ -106,9 +110,11 @@ async def list_users(
     """
     page, page_size = pagination_params(page, page_size)
 
-    query = select(User, AdminAssignment.admin_role, Trader).outerjoin(
-        AdminAssignment, AdminAssignment.user_id == User.id
-    ).outerjoin(Trader, Trader.user_id == User.id)
+    query = (
+        select(User, AdminAssignment.admin_role, Trader)
+        .outerjoin(AdminAssignment, AdminAssignment.user_id == User.id)
+        .outerjoin(Trader, Trader.user_id == User.id)
+    )
 
     if search:
         pattern = f"%{search.strip().lower()}%"
@@ -178,7 +184,9 @@ async def get_user(
         payload["trader"]["bid_count"] = int(
             (
                 await db.execute(
-                    select(func.count(TraderBid.id)).where(TraderBid.trader_id == trader.id)
+                    select(func.count(TraderBid.id)).where(
+                        TraderBid.trader_id == trader.id
+                    )
                 )
             ).scalar()
             or 0
@@ -186,7 +194,9 @@ async def get_user(
     payload["expression_count"] = int(
         (
             await db.execute(
-                select(func.count(BidExpression.id)).where(BidExpression.farmer_id == user.id)
+                select(func.count(BidExpression.id)).where(
+                    BidExpression.farmer_id == user.id
+                )
             )
         ).scalar()
         or 0
@@ -195,18 +205,22 @@ async def get_user(
     # This account's own administrative history, so a reviewer can see whether
     # a suspension follows a pattern.
     history = (
-        await db.execute(
-            select(AuditLog)
-            .where(
-                or_(
-                    AuditLog.entity_id == str(user.id),
-                    AuditLog.actor_id == user.id,
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(
+                    or_(
+                        AuditLog.entity_id == str(user.id),
+                        AuditLog.actor_id == user.id,
+                    )
                 )
+                .order_by(AuditLog.created_at.desc())
+                .limit(20)
             )
-            .order_by(AuditLog.created_at.desc())
-            .limit(20)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     payload["history"] = [
         {
             "id": str(h.id),
@@ -245,10 +259,14 @@ async def suspend_user(
     if duration_days is not None:
         try:
             duration_days = int(duration_days)
-        except (TypeError, ValueError):
-            raise bad_request("INVALID_DURATION", "Duration must be a whole number of days.")
+        except (TypeError, ValueError) as exc:
+            raise bad_request(
+                "INVALID_DURATION", "Duration must be a whole number of days."
+            ) from exc
         if not (1 <= duration_days <= 3650):
-            raise bad_request("INVALID_DURATION", "Duration must be between 1 and 3650 days.")
+            raise bad_request(
+                "INVALID_DURATION", "Duration must be between 1 and 3650 days."
+            )
 
     # An administrator must not be able to suspend themselves: it would lock
     # them out mid-task and could strand the platform if they are the only
@@ -279,7 +297,7 @@ async def suspend_user(
         "is_active": user.is_active,
     }
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     user.suspended_at = now
     user.suspension_reason = reason
     user.suspension_expires_at = (
@@ -301,7 +319,12 @@ async def suspend_user(
         reason=reason,
         before=before,
         after=audit_service.snapshot(
-            fields=["suspended_at", "suspension_reason", "suspension_expires_at", "is_active"],
+            fields=[
+                "suspended_at",
+                "suspension_reason",
+                "suspension_expires_at",
+                "is_active",
+            ],
             obj=user,
         ),
         context={"duration_days": duration_days},
@@ -380,7 +403,12 @@ async def restore_user(
         reason=reason or "Suspension lifted",
         before=before,
         after=audit_service.snapshot(
-            fields=["suspended_at", "suspension_reason", "suspension_expires_at", "is_active"],
+            fields=[
+                "suspended_at",
+                "suspension_reason",
+                "suspension_expires_at",
+                "is_active",
+            ],
             obj=user,
         ),
         request=request,
@@ -412,7 +440,9 @@ async def deactivate_user(
     reason = require_reason(body.get("reason"), minimum=5)
 
     if uid == ctx.user.id:
-        raise bad_request("CANNOT_DEACTIVATE_SELF", "You cannot deactivate your own account.")
+        raise bad_request(
+            "CANNOT_DEACTIVATE_SELF", "You cannot deactivate your own account."
+        )
 
     result = await db.execute(select(User).where(User.id == uid))
     user = result.scalar_one_or_none()
@@ -449,7 +479,11 @@ async def deactivate_user(
     )
     await db.commit()
 
-    return {"id": str(user.id), "is_active": False, "suspended": user.suspended_at is not None}
+    return {
+        "id": str(user.id),
+        "is_active": False,
+        "suspended": user.suspended_at is not None,
+    }
 
 
 @router.get("/{user_id}/export")
@@ -482,7 +516,17 @@ async def export_user_record(
 
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
-    headers = ["id", "name", "email", "role", "admin_role", "is_active", "suspended", "two_factor", "created_at"]
+    headers = [
+        "id",
+        "name",
+        "email",
+        "role",
+        "admin_role",
+        "is_active",
+        "suspended",
+        "two_factor",
+        "created_at",
+    ]
     writer.writerow(headers)
     writer.writerow(
         [
@@ -545,6 +589,7 @@ async def send_recovery_code(
 
     from app.core.rate_limiter import check_rate_limit
     from app.models import RecoveryRequest
+    from app.routers.admin.common import parse_uuid
 
     uid = parse_uuid(user_id, "INVALID_USER_ID")
     check_rate_limit(f"admin:recovery:{uid}", max_attempts=5, window_seconds=3600)
@@ -553,14 +598,17 @@ async def send_recovery_code(
     if not user:
         raise not_found("USER_NOT_FOUND", "That user does not exist.")
     if not user.two_factor_enabled:
-        raise bad_request("2FA_NOT_ENABLED", "That user does not have two-factor authentication enabled.")
+        raise bad_request(
+            "2FA_NOT_ENABLED",
+            "That user does not have two-factor authentication enabled.",
+        )
     if not user.is_active:
         raise bad_request("ACCOUNT_DISABLED", "That account is deactivated.")
     if user.deleted_at is not None:
         raise bad_request("ACCOUNT_DISABLED", "That account is deactivated.")
 
     recovery_code = f"{secrets.randbelow(1_000_000):06d}"
-    expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+    expires_at = datetime.now(UTC) + timedelta(hours=24)
 
     db.add(
         RecoveryRequest(
@@ -587,7 +635,9 @@ async def send_recovery_code(
 
     from app.services.email_service import send_recovery_code_email
 
-    await send_recovery_code_email(user.email, user.name or user.email.split("@")[0], recovery_code)
+    await send_recovery_code_email(
+        user.email, user.name or user.email.split("@")[0], recovery_code
+    )
     await db.commit()
 
     return {

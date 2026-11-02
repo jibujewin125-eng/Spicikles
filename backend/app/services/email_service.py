@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
@@ -23,13 +23,14 @@ async def send_recovery_request_email(user_email: str, user_name: str):
                 <h3>Account Recovery Request</h3>
                 <p><strong>User:</strong> {user_name} ({user_email})</p>
                 <p><strong>Request Type:</strong> 2FA Recovery</p>
-                <p><strong>Time:</strong> {datetime.now(timezone.utc).isoformat()}</p>
+                <p><strong>Time:</strong> {datetime.now(UTC).isoformat()}</p>
                 <p>To send a recovery code, go to the Admin Console and use the "Send Recovery Code" action for this user.</p>
             """,
         )
         response = sg.send(mail)
         logger.info(f"Recovery request email sent, status: {response.status_code}")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — SendGrid external API call:
+        # raises heterogeneous errors (auth, rate-limit, 5xx, network, parse).
         logger.error(f"Failed to send recovery request email: {e}")
 
 
@@ -54,8 +55,11 @@ async def send_recovery_code_email(user_email: str, user_name: str, recovery_cod
             """,
         )
         response = sg.send(mail)
-        logger.info(f"Recovery code email sent to {user_email}, status: {response.status_code}")
-    except Exception as e:
+        logger.info(
+            f"Recovery code email sent to {user_email}, status: {response.status_code}"
+        )
+    except Exception as e:  # noqa: BLE001 — SendGrid external API call:
+        # heterogeneous errors (auth, network, rate-limit, parse) all map to failure.
         logger.error(f"Failed to send recovery code email: {e}")
 
 
@@ -73,7 +77,9 @@ async def send_support_reply_email(
     potentially harmful characters replaced first.
     """
     if not settings.sendgrid_api_key:
-        logger.warning("SendGrid not configured, support reply stored without email delivery")
+        logger.warning(
+            "SendGrid not configured, support reply stored without email delivery"
+        )
         return False
     try:
         from html import escape
@@ -94,6 +100,7 @@ async def send_support_reply_email(
         response = sg.send(mail)
         logger.info(f"Support reply email sent, status: {response.status_code}")
         return 200 <= response.status_code < 300
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — SendGrid external API:
+        # heterogeneous errors (auth, network, 5xx, rate-limit) mapped to failure.
         logger.error(f"Failed to send support reply email: {e}")
         return False

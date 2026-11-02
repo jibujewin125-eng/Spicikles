@@ -1,12 +1,12 @@
 import logging
 import re
 
-from httpx import AsyncClient
 from bs4 import BeautifulSoup
+from httpx import AsyncClient
 
-from app.services.scraper_service import BaseScraper
 from app.core.database import async_session_factory
 from app.scrapers import kisandeals
+from app.services.scraper_service import BaseScraper
 
 logger = logging.getLogger("spicikles.scraper.turmeric")
 
@@ -26,7 +26,11 @@ class TurmericScraper(BaseScraper):
     source_url = kisandeals.url_for(KISANDEALS_TURMERIC_SLUG)
 
     async def run(self, db=None) -> dict:
-        result = {"commodities": [], "source": self.source_name, "scrape_status": "failed"}
+        result = {
+            "commodities": [],
+            "source": self.source_name,
+            "scrape_status": "failed",
+        }
         price = None
         source_url = None
 
@@ -39,12 +43,15 @@ class TurmericScraper(BaseScraper):
                     source_url = self.source_url
                 else:
                     logger.warning("KisanDeals turmeric page carried no usable price")
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — KisanDeals turmeric scrape
+                # failure modes (timeout, 403, HTML change, parse error) all mean no price.
                 logger.warning(f"KisanDeals turmeric scrape failed: {e}")
 
             if not price:
                 try:
-                    resp = await client.get(CML_TURMERIC_URL, headers=kisandeals.HEADERS)
+                    resp = await client.get(
+                        CML_TURMERIC_URL, headers=kisandeals.HEADERS
+                    )
                     resp.raise_for_status()
                     price = self._extract_cml_price(
                         BeautifulSoup(resp.text, "lxml"), resp.text
@@ -53,7 +60,8 @@ class TurmericScraper(BaseScraper):
                         source_url = CML_TURMERIC_URL
                     else:
                         logger.warning("Could not find turmeric price from CML")
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001 — CML turmeric fallback
+                    # scrape: network/timeout/parse failures all recoverable.
                     logger.warning(f"CML turmeric fallback failed: {e}")
 
         if price:
@@ -61,7 +69,11 @@ class TurmericScraper(BaseScraper):
             if db is None:
                 async with async_session_factory() as session:
                     await self.upsert_live_rate(
-                        session, commodity, price, max_price_per_kg=price, source=source_url
+                        session,
+                        commodity,
+                        price,
+                        max_price_per_kg=price,
+                        source=source_url,
                     )
                     await session.commit()
             else:
@@ -70,7 +82,9 @@ class TurmericScraper(BaseScraper):
                 )
                 await db.commit()
 
-            result["commodities"].append({"commodity": commodity, "price": price, "source": source_url})
+            result["commodities"].append(
+                {"commodity": commodity, "price": price, "source": source_url}
+            )
             result["scrape_status"] = "success"
             logger.info(f"Turmeric: Rs.{price}/kg (source: {source_url})")
         else:
@@ -89,45 +103,52 @@ class TurmericScraper(BaseScraper):
                     row_text = row.get_text(strip=True).lower()
                     if "turmeric" in row_text:
                         for col in cols:
-                            m = re.search(r'(\d+(?:\.\d+)?)', col.get_text(strip=True).replace(",", ""))
+                            m = re.search(
+                                r"(\d+(?:\.\d+)?)",
+                                col.get_text(strip=True).replace(",", ""),
+                            )
                             if m:
                                 val = float(m.group(1))
                                 if 20 < val < 20000:
                                     return val
 
         # Strategy 2: Price in structured element like <span class="price">
-        price_el = soup.select_one("[class*='price'], [class*='Price'], #price, .rate, .amount")
+        price_el = soup.select_one(
+            "[class*='price'], [class*='Price'], #price, .rate, .amount"
+        )
         if price_el:
             text = price_el.get_text(strip=True)
-            m = re.search(r'(?:Rs\.?|₹)?\s*(\d+(?:\.\d+)?)', text)
+            m = re.search(r"(?:Rs\.?|₹)?\s*(\d+(?:\.\d+)?)", text)
             if m:
                 val = float(m.group(1))
                 if 20 < val < 20000:
                     return val
 
         # Strategy 3: Look for "Rs. xxx" pattern near "turmeric" in raw text
-        turmeric_section = re.split(r'(?:turmeric|हल्दी)', raw_text, flags=re.IGNORECASE)
+        turmeric_section = re.split(r"(?:turmeric|हल्दी)", raw_text, flags=re.IGNORECASE)
         if len(turmeric_section) > 1:
             for section in turmeric_section[1:3]:
-                m = re.search(r'(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)', section[:500])
+                m = re.search(r"(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)", section[:500])
                 if m:
                     val = float(m.group(1))
                     if 20 < val < 20000:
                         return val
 
         # Strategy 4: Any "Rs. xxx" pattern in the full text (fallback)
-        for match in re.finditer(r'(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)', raw_text):
+        for match in re.finditer(r"(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)", raw_text):
             val = float(match.group(1))
             if 20 < val < 20000:
                 return val
 
         # Strategy 5: Iterate all text elements for price + turmeric proximity
-        for tag in soup.find_all(["div", "span", "td", "strong", "h1", "h2", "h3", "p"]):
+        for tag in soup.find_all(
+            ["div", "span", "td", "strong", "h1", "h2", "h3", "p"]
+        ):
             tag_text = tag.get_text(strip=True).lower()
             if "turmeric" in tag_text or "हल्दी" in tag_text:
                 parent = tag.parent
                 if parent:
-                    m = re.search(r'(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)', parent.get_text())
+                    m = re.search(r"(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)", parent.get_text())
                     if m:
                         val = float(m.group(1))
                         if 20 < val < 20000:

@@ -2,7 +2,6 @@ import logging
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional
 
 from app.core.rate_limiter import check_rate_limit
 
@@ -14,7 +13,7 @@ router = APIRouter(prefix="/contact", tags=["contact"])
 class ContactMessage(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    subject: Optional[str] = Field(default="", max_length=150)
+    subject: str | None = Field(default="", max_length=150)
     message: str = Field(min_length=1, max_length=2000)
 
 

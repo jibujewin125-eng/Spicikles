@@ -21,11 +21,11 @@ authentication from one that simply typed a wrong code.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Literal, Optional
+from datetime import UTC, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,7 +57,13 @@ _UNLOCK_FAILED = HTTPException(
 
 
 class HelpSubmitRequest(BaseModel):
-    topic: Literal["cannot_sign_in", "lost_data", "two_factor_problem", "listing_or_trade_problem", "other"]
+    topic: Literal[
+        "cannot_sign_in",
+        "lost_data",
+        "two_factor_problem",
+        "listing_or_trade_problem",
+        "other",
+    ]
     message: str = Field(min_length=3, max_length=2000)
     email: EmailStr
 
@@ -68,7 +74,7 @@ class HelpUnlockRequest(BaseModel):
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _ticket_json(ticket: HelpTicket, replies: list) -> dict:
@@ -125,7 +131,9 @@ async def _get_optional_user(
         except (ValueError, TypeError):
             continue
         user = (
-            await db.execute(select(User).where(User.id == uid, User.deleted_at.is_(None)))
+            await db.execute(
+                select(User).where(User.id == uid, User.deleted_at.is_(None))
+            )
         ).scalar_one_or_none()
         if user:
             return user
@@ -136,21 +144,28 @@ async def _threads_for(
     db: AsyncSession,
     *,
     user_id=None,
-    contact_email: Optional[str] = None,
+    contact_email: str | None = None,
 ) -> list[HelpTicket]:
     """Tickets visible to one identity: owned ones plus unowned ones addressed
     to the same contact address. Bounded, newest first, replies in order."""
-    query = select(HelpTicket).order_by(HelpTicket.created_at.desc()).limit(_TICKET_LIMIT)
+    query = (
+        select(HelpTicket).order_by(HelpTicket.created_at.desc()).limit(_TICKET_LIMIT)
+    )
     if user_id is None and contact_email is None:
         return []
     if user_id is None:
-        query = query.where(HelpTicket.user_id.is_(None), HelpTicket.contact_email == contact_email)
+        query = query.where(
+            HelpTicket.user_id.is_(None), HelpTicket.contact_email == contact_email
+        )
     elif contact_email is None:
         query = query.where(HelpTicket.user_id == user_id)
     else:
         query = query.where(
             (HelpTicket.user_id == user_id)
-            | (HelpTicket.user_id.is_(None) & (HelpTicket.contact_email == contact_email))
+            | (
+                HelpTicket.user_id.is_(None)
+                & (HelpTicket.contact_email == contact_email)
+            )
         )
     tickets = (await db.execute(query)).scalars().all()
     return list(tickets)
@@ -168,12 +183,16 @@ async def _replies_by_ticket(db: AsyncSession, ticket_ids: list) -> dict:
     if not ticket_ids:
         return grouped
     rows = (
-        await db.execute(
-            select(HelpReply)
-            .where(HelpReply.ticket_id.in_(ticket_ids))
-            .order_by(HelpReply.created_at)
+        (
+            await db.execute(
+                select(HelpReply)
+                .where(HelpReply.ticket_id.in_(ticket_ids))
+                .order_by(HelpReply.created_at)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for reply in rows:
         grouped.setdefault(reply.ticket_id, []).append(reply)
     return grouped
@@ -192,7 +211,9 @@ async def submit_ticket(
     normalized_email = body.email.lower()
     # Per-address budget as well: one IP shouldn't be able to redirect every
     # reply to someone else's address, and one address shouldn't be flooded.
-    check_rate_limit(f"help_submit_email:{normalized_email}", max_attempts=5, window_seconds=3600)
+    check_rate_limit(
+        f"help_submit_email:{normalized_email}", max_attempts=5, window_seconds=3600
+    )
 
     linked_user = current_user
     if linked_user is None:
@@ -242,18 +263,28 @@ async def unlock_threads(
     # Login-grade lockout, keyed on attacker-supplied input AND the address, so
     # a victim's address cannot be ground for six-digit codes from one IP
     # forever and one IP cannot grind many accounts for free.
-    check_rate_limit(f"help_unlock:{client_ip}:{normalized_email}", max_attempts=5, window_seconds=18000)
+    check_rate_limit(
+        f"help_unlock:{client_ip}:{normalized_email}",
+        max_attempts=5,
+        window_seconds=18000,
+    )
 
     user = (
         await db.execute(
-            select(User).where(User.email == normalized_email, User.deleted_at.is_(None))
+            select(User).where(
+                User.email == normalized_email, User.deleted_at.is_(None)
+            )
         )
     ).scalar_one_or_none()
 
     # Timing-discipline dummy: without a real account (or a real secret) the
     # verify work still runs against a stand-in secret, matching login's
     # bcrypt dummy so an unknown address costs the same as a known one.
-    secret = user.two_factor_secret if user and user.two_factor_enabled and user.two_factor_secret else None
+    secret = (
+        user.two_factor_secret
+        if user and user.two_factor_enabled and user.two_factor_secret
+        else None
+    )
     verified = totp_service.verify_code(secret, body.code.strip()) if secret else False
     if not verified:
         if secret is None:
@@ -272,7 +303,9 @@ async def unlock_threads(
     return {
         "account_name": user.name,
         "email": normalized_email,
-        "tickets": [_ticket_json(ticket, grouped.get(ticket.id, [])) for ticket in tickets],
+        "tickets": [
+            _ticket_json(ticket, grouped.get(ticket.id, [])) for ticket in tickets
+        ],
     }
 
 
@@ -282,10 +315,14 @@ async def my_threads(
     current_user: User = Depends(get_current_user),
 ):
     """A signed-in user reads their own threads with the session alone."""
-    tickets = await _threads_for(db, user_id=current_user.id, contact_email=current_user.email.lower())
+    tickets = await _threads_for(
+        db, user_id=current_user.id, contact_email=current_user.email.lower()
+    )
     grouped = await _replies_by_ticket(db, [ticket.id for ticket in tickets])
     return {
         "account_name": current_user.name,
         "email": current_user.email,
-        "tickets": [_ticket_json(ticket, grouped.get(ticket.id, [])) for ticket in tickets],
+        "tickets": [
+            _ticket_json(ticket, grouped.get(ticket.id, [])) for ticket in tickets
+        ],
     }
