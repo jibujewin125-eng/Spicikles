@@ -38,7 +38,12 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # CI-repair (2026-11): jsdom 30's engines require Node ^22.22.2 ||
+          # ^24.15.0 || >=26. Node 20 cannot load jsdom, so every vitest
+          # forks worker died at startup ("Failed to start forks worker",
+          # stack in node_modules/jsdom/lib/api.js) instead of running tests.
+          # Aligned to Node 22 LTS = local dev (v22.23).
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -159,7 +164,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # CI-repair (2026-11): jsdom 30's engines require Node ^22.22.2 ||
+          # ^24.15.0 || >=26. On Node 20 every vitest forks worker died at
+          # startup ("Failed to start forks worker", stack in
+          # node_modules/jsdom/lib/api.js) -> 17 unhandled errors, exit 1 —
+          # a runner-startup failure, not failing assertions. Aligned to
+          # Node 22 LTS = local dev (v22.23).
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
