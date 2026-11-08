@@ -92,9 +92,18 @@ default root and rely on the root `package.json` scripts, which delegate into
 
 Do **not** use `npx wrangler deploy` as the deploy command: wrangler is not a
 dependency of this pipeline (the deploy CLI is the pinned `cf@^1.0.0-beta.26`
-invoked by the pinned `@vinext/cloudflare` `vinext-cloudflare` wrapper), and
-a hand-written wrangler.jsonc would drift from the per-build
-`.cloudflare/output/v0/.../worker.config.json` that the Vite build emits.
+invoked by the pinned `@vinext/cloudflare` `vinext-cloudflare` wrapper).
+
+`frontend/wrangler.json` is codified Worker metadata — the name
+(`spicikles-frontend`), compatibility settings, and the `VINEXT_KV_CACHE`
+slot. With the `cf` deployment tool the wrapper does not read it
+(`deploy.js`: `deploymentTool === "cf" ? null : parseWranglerConfig(...)`),
+and the authoritative per-build config remains
+`.cloudflare/output/v0/.../worker.config.json`, whose `name` derives from
+`frontend/package.json`. Keep all three consistent when renaming. The KV
+namespace id stays at the `<your-kv-namespace-id>` sentinel — which
+`@vinext/cloudflare`'s parser (`wrangler-config.js`) recognizes and skips —
+until a real namespace id is adopted here.
 
 **Settings → Build & Deploy → Environment variables** (build-side):
 
