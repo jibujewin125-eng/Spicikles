@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 from bs4 import BeautifulSoup
@@ -156,6 +156,14 @@ class SpicesBoardScraper(BaseScraper):
 
                 if day_prices is not None:
                     auction_date, avg_price, max_price = day_prices
+                    if isinstance(auction_date, str):
+                        # asyncpg binds a PostgreSQL `date` column only from a
+                        # Python `date`/`datetime` — both parsers above return
+                        # ISO strings. Passing one verbatim raised DataError
+                        # ('str' object has no attribute 'toordinal'), aborted
+                        # the INSERT, and left cardamom stale/indicative even
+                        # though the prices themselves parsed correctly.
+                        auction_date = date.fromisoformat(auction_date)
                     await self.upsert_live_rate(
                         db,
                         "cardamom",

@@ -51,6 +51,64 @@ npx vinext-cloudflare deploy --dry-run    # validate only
 Rollback: every deploy is a version — Dashboard → Workers →
 `spicikles-frontend` → Deployments, or `cf workers deployments list`.
 
+## Git-connected builds (Workers Builds) — exact dashboard settings
+
+If the repository is connected to a Cloudflare Workers Builds project (push-
+to-deploy), the app must build from `frontend/`. A project left on the repo
+root fails every build with:
+
+```
+✘ [ERROR] Could not detect a directory containing static files (e.g. html, css and js) for the project
+Failed: error occurred while running deploy command
+```
+
+Root cause: the repo root has no static output and no worker config — the
+app is a vinext Worker built from `frontend/` (see the archived
+`docs/archive/root-vinext-attempt/`). Proof the build ran at the root: the
+install log's "added 321 packages" matches the **root** package-lock.json
+(321 dependencies); `frontend/` has 917.
+
+**Settings → Build & Deploy** (per branch / production):
+
+| Setting | Required value |
+| --- | --- |
+| Root directory | `frontend` |
+| Build command | `npx vite build` |
+| Deploy command | `npx vinext-cloudflare deploy` |
+| Build watch paths | `frontend/**` (excludes `backend/**`, `docs/**`, root files) |
+
+The `vinext-cloudflare deploy` command rebuilds and deploys atomically; the
+explicit `npx vite build` command makes a broken build fail in the build
+phase, before anything is published.
+
+**Root directory fallback** (only if `frontend` cannot be set): keep the
+default root and rely on the root `package.json` scripts, which delegate into
+`frontend/`:
+
+| Setting | Fallback value |
+| --- | --- |
+| Build command | `npm run build:vinext` |
+| Deploy command | `npm run deploy:vinext` |
+
+Do **not** use `npx wrangler deploy` as the deploy command: wrangler is not a
+dependency of this pipeline (the deploy CLI is the pinned `cf@^1.0.0-beta.26`
+invoked by the pinned `@vinext/cloudflare` `vinext-cloudflare` wrapper), and
+a hand-written wrangler.jsonc would drift from the per-build
+`.cloudflare/output/v0/.../worker.config.json` that the Vite build emits.
+
+**Settings → Build & Deploy → Environment variables** (build-side):
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | current public backend URL (e.g. the `*.trycloudflare.com` tunnel) | vinext/rolldown statically inlines `NEXT_PUBLIC_*` at build time — there is no runtime lookup, and the git-ignored `frontend/.env.production.local` does not exist on CI runners. |
+| `NEXT_PUBLIC_SUPABASE_URL` | public project URL | inlined into image URLs |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public anon key | inlined |
+
+These never need to be runtime secrets: `.env.example` is the committed
+template and real env files are git-ignored. Keep dashboard and
+`.env.production.local` in sync (single drift trap — documented in
+`DEPLOYMENT.md`).
+
 ## Enabling runtime logs (optional, free)
 
 The beta `cf` CLI typed config cannot yet declare observability, so if request-

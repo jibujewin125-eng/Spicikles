@@ -6,10 +6,11 @@
     "react-leaflet": "^5.0.0"
   },
   "type": "module",
+  "//scripts": "The vinext app tree, vite.config.ts and cloudflare.config.ts live in frontend/ (docs/archive/root-vinext-attempt/). Scripts here delegate so nothing ever runs the vinext pipeline from the repository root.",
   "scripts": {
-    "dev:vinext": "vite dev --port 3001",
-    "build:vinext": "vite build",
-    "start:vinext": "vite preview",
-    "deploy:vinext": "vinext-cloudflare deploy"
+    "dev:vinext": "npm --prefix frontend run dev:vinext",
+    "build:vinext": "npm --prefix frontend run build:vinext",
+    "start:vinext": "npm --prefix frontend run start:vinext",
+    "deploy:vinext": "npm --prefix frontend run deploy:vinext"
   }
 }

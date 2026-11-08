@@ -44,7 +44,9 @@ USERS → HTTPS → CLOUDFLARE WORKERS (`spicikles-frontend`)
 | Compatibility audit | `npx vinext check` |
 
 Run nothing vinext-related from the repository root; the app tree and all
-configs live in `frontend/`.
+configs live in `frontend/`. Git-connected (push-to-deploy) Workers Builds
+must likewise target `frontend/` — exact dashboard settings are documented in
+`CLOUDFLARE_SETUP.md` → "Git-connected builds (Workers Builds)".
 
 ## Configuration sources (one source each)
 
