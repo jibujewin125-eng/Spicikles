@@ -192,6 +192,39 @@ async def scrape_with_retry(
     }
 
 
+def _coerce_auction_date(value: date | str | None) -> date | None:
+    """Coerce a scraper-supplied auction date to ``datetime.date``.
+
+    asyncpg binds PostgreSQL DATE columns through its binary codec, which
+    encodes by calling ``obj.toordinal()`` on the received object
+    (asyncpg/pgproto/codecs/datetime.pyx). A parser that hands us a string
+    such as "2026-11-07" therefore aborts the INSERT with AttributeError —
+    wrapped by SQLAlchemy as DBAPIError — instead of a legible type error.
+
+    Scrapers parse dates out of HTML/JSON, so strings are expected; the
+    conversion lives here because ``upsert_live_rate`` is the single
+    insertion point every scraper shares.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        # `datetime` is a subclass of `date`; its time-of-day must be dropped.
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError as exc:
+            raise TypeError(
+                f"auction_date is not a valid ISO date string: {value!r}"
+            ) from exc
+    raise TypeError(
+        f"auction_date must be a date, datetime, or ISO date string, "
+        f"got {type(value).__name__}"
+    )
+
+
 class BaseScraper:
     source_name: str = ""
     source_url: str = ""
@@ -208,13 +241,15 @@ class BaseScraper:
         source: str | None = None,
         is_indicative: bool = False,
         max_price_per_kg: float | None = None,
-        auction_date: date | None = None,
+        auction_date: date | str | None = None,
     ):
         effective_max = (
             max_price_per_kg if max_price_per_kg is not None else price_per_kg
         )
         effective_source = source or self.source_url
-        effective_auction_date = auction_date or datetime.now(UTC).date()
+        effective_auction_date = (
+            _coerce_auction_date(auction_date) or datetime.now(UTC).date()
+        )
 
         await db.execute(
             text("""

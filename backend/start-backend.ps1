@@ -1,4 +1,4 @@
-# Restart helper: uvicorn 0.31.0's `--reload` on Windows stalls — WatchFiles
+# Restart helper: uvicorn 0.31.0's --reload on Windows stalls - WatchFiles
 # detects changes but never terminates the spawned worker, so edits are served
 # from old code. Worse: killing the reloader leaves the multiprocessing worker
 # orphaned, still holding :8000 and serving. This script reaps both and starts
@@ -6,6 +6,11 @@
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File backend\start-backend.ps1
 #         (press Ctrl+C to stop the server)
+#
+# NOTE: keep this file pure ASCII and CRLF. Windows PowerShell 5.1 reads
+# BOM-less files as ANSI, so an em dash (E2 80 94) decodes to "..." with a
+# smart double quote at the end, which the 5.1 parser treats as a string
+# opener - it tore this file apart with "missing terminator" parse errors.
 
 $port = 8000
 
@@ -36,7 +41,7 @@ Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ForEach-Object {
 Start-Sleep -Seconds 3
 
 if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
-    Write-Warning "Port $port is still held after cleanup — another app may own it."
+    Write-Warning "Port $port is still held after cleanup - another app may own it."
 }
 
 # 3) Start fresh (no --reload: the WatchFiles reloader stalls on Windows).
