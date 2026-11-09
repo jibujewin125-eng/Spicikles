@@ -20,10 +20,18 @@ once city-level sharing is on.
 Revision ID: c4d5e6f7a8b9
 Revises: b2c3d4e5f6a7
 Create Date: 2026-10-23
+
+Columns are added via ``app.migration_guards.ensure_column`` and the CHECK
+constraint is name-guarded, so a database bootstrapped by the model baseline
+(where the ``traders`` model already declares all of this) runs it as a
+no-op. PostgreSQL has no ``ADD CONSTRAINT IF NOT EXISTS``, which is exactly
+why the guard exists.
 """
 
 from alembic import op
 import sqlalchemy as sa
+
+from app.migration_guards import ensure_check_constraint, ensure_column
 
 revision: str = "c4d5e6f7a8b9"
 down_revision: str = "b2c3d4e5f6a7"
@@ -32,15 +40,17 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("traders", sa.Column("location_method", sa.String(length=8), nullable=True))
-    op.add_column("traders", sa.Column("manual_city", sa.String(length=120), nullable=True))
-    op.add_column("traders", sa.Column("manual_state", sa.String(length=120), nullable=True))
-    op.add_column("traders", sa.Column("manual_country", sa.String(length=80), nullable=True))
-    op.add_column("traders", sa.Column("manual_landmark_note", sa.String(length=120), nullable=True))
-    op.add_column("traders", sa.Column("location_updated_at", sa.DateTime(timezone=True), nullable=True))
-    op.execute("ALTER TABLE public.traders"
-               " ADD CONSTRAINT ck_traders_location_method"
-               " CHECK (location_method IN ('pin', 'city'))")
+    ensure_column("traders", sa.Column("location_method", sa.String(length=8), nullable=True))
+    ensure_column("traders", sa.Column("manual_city", sa.String(length=120), nullable=True))
+    ensure_column("traders", sa.Column("manual_state", sa.String(length=120), nullable=True))
+    ensure_column("traders", sa.Column("manual_country", sa.String(length=80), nullable=True))
+    ensure_column("traders", sa.Column("manual_landmark_note", sa.String(length=120), nullable=True))
+    ensure_column("traders", sa.Column("location_updated_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_check_constraint(
+        "traders",
+        "ck_traders_location_method",
+        "location_method IN ('pin', 'city')",
+    )
 
 
 def downgrade() -> None:

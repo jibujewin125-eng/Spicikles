@@ -4,17 +4,26 @@ Revision ID: 8d0af3ac3a79
 Revises:
 Create Date: 2026-09-22 10:01:28.510942
 
-This is the baseline migration. The database schema already exists
-(created via Base.metadata.create_all). This migration stamps the
-current state so future migrations can be generated incrementally.
+This is the model-driven schema baseline. Originally it was a deliberate no-op
+stamp that assumed ``Base.metadata.create_all`` had already been applied by
+hand (the ``scripts/create_local_schema.py`` workflow) — which made
+``alembic upgrade head`` fail on any database where that step had not run,
+including production: the chain reached 002's ``ALTER TABLE trader_bids`` with
+no ``trader_bids`` table at all.
 
-No destructive operations are performed — this is a no-op migration
-that simply records the schema baseline.
+It now builds the schema from the SQLAlchemy models themselves: every table in
+``Base.metadata`` that does not exist yet is created complete with its
+columns, defaults, constraints and indexes — including ``trader_bids`` with
+``public_id``. Tables that already exist (and every row inside them) are left
+untouched, so on an existing database the migration is a no-op and on an empty
+one it bootstraps the full schema.
+
+No destructive operations are performed.
 """
 from typing import Sequence, Union
 
+from alembic import context
 from alembic import op
-import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '8d0af3ac3a79'
@@ -24,7 +33,14 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    pass
+    # Offline mode (--sql) only renders DDL as text; create_all needs a live
+    # connection to compare the metadata against the actual database state.
+    if context.is_offline_mode():
+        return
+    import app.models  # noqa: F401  # registers every model on Base.metadata
+    from app.core.database import Base
+
+    Base.metadata.create_all(bind=op.get_bind())
 
 
 def downgrade() -> None:

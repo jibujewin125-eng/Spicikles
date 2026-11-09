@@ -10,11 +10,20 @@ duplicate-expression guard:
 Revision ID: d4e5f6a7b8c9
 Revises: c3a9e21f7b40
 Create Date: 2026-10-16
+
+Every schema step is guarded via ``app.migration_guards``: on a database
+bootstrapped by the model baseline these columns, indexes and the unique
+constraint already exist, so this migration only runs its data statement.
 """
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
+
+from app.migration_guards import (
+    ensure_column,
+    ensure_index,
+    ensure_unique_constraint,
+)
 
 revision: str = "d4e5f6a7b8c9"
 down_revision: str = "c3a9e21f7b40"
@@ -23,27 +32,30 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("users", sa.Column("token_version", sa.Integer(), server_default="0", nullable=False))
-    op.add_column("users", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_column("users", sa.Column("token_version", sa.Integer(), server_default="0", nullable=False))
+    ensure_column("users", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
 
-    op.add_column("active_sessions", sa.Column("jti", sa.String(length=64), nullable=True))
-    op.add_column("active_sessions", sa.Column("refresh_token_hash", sa.String(length=64), nullable=True))
-    op.add_column("active_sessions", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True))
-    op.add_column("active_sessions", sa.Column("revoked", sa.Boolean(), server_default=sa.false(), nullable=False))
-    op.add_column("active_sessions", sa.Column("user_agent", sa.Text(), nullable=True))
-    op.create_index("ix_active_sessions_jti", "active_sessions", ["jti"], unique=True)
-    op.create_index("ix_active_sessions_user_id", "active_sessions", ["user_id"])
+    ensure_column("active_sessions", sa.Column("jti", sa.String(length=64), nullable=True))
+    ensure_column("active_sessions", sa.Column("refresh_token_hash", sa.String(length=64), nullable=True))
+    ensure_column("active_sessions", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_column("active_sessions", sa.Column("revoked", sa.Boolean(), server_default=sa.false(), nullable=False))
+    ensure_column("active_sessions", sa.Column("user_agent", sa.Text(), nullable=True))
+    ensure_index("active_sessions", "ix_active_sessions_jti", ["jti"], unique=True)
+    ensure_index("active_sessions", "ix_active_sessions_user_id", ["user_id"])
 
-    # Deduplicate any pre-existing duplicate expressions before adding constraint
+    # Deduplicate any pre-existing duplicate expressions before adding
+    # the constraint. Data-level and idempotent: it removes only exact
+    # (farmer_id, trader_bid_id) duplicates beyond the first row, and on a
+    # bootstrapped database carries no duplicates — it is a no-op.
     op.execute("""
         DELETE FROM bid_expressions a USING bid_expressions b
         WHERE a.id > b.id
           AND a.farmer_id = b.farmer_id
           AND a.trader_bid_id = b.trader_bid_id
     """)
-    op.create_unique_constraint(
-        "uq_bid_expression_farmer_bid",
+    ensure_unique_constraint(
         "bid_expressions",
+        "uq_bid_expression_farmer_bid",
         ["farmer_id", "trader_bid_id"],
     )
 

@@ -61,8 +61,11 @@ logging.basicConfig(
 #     the database they intend to change (see backend/docs/MIGRATION_RUNBOOK.md);
 #   * in production, by the deploy workflow's explicit, order-guarded step;
 #   * optionally at startup ONLY when RUN_MIGRATIONS_ON_STARTUP is set to an
-#     explicit truthy value ("1", "true", "yes", "on") — intended for
-#     disposable development containers, not for any real database.
+#     explicit truthy value ("1", "true", "yes", "on"). The migration chain
+#     itself is now data-safe — a model-driven 001 baseline plus guarded
+#     (repeatable) incremental revisions — so enabling it on a real database
+#     is a supported deploy convenience. It still remains opt-in: startup
+#     never migrates unless explicitly asked.
 #
 # DEBUG deliberately plays no part in this. DEBUG also tunes engine echo and
 # logging, and coupling schema changes to it is exactly what allowed a pending
@@ -93,8 +96,8 @@ def _migration_opt_in() -> bool:
         return True
     raise RuntimeError(
         f"{_MIGRATION_OPT_IN_ENV}={str(raw)!r} is not a recognised boolean. "
-        "Set it to 1/true/yes/on only for a deliberately disposable database, "
-        "or remove it to keep startup schema-safe."
+        "Set it to 1/true/yes/on to apply the (guarded, data-safe) migration "
+        "chain at startup, or remove it to keep startup schema-safe."
     )
 
 

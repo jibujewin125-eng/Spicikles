@@ -57,46 +57,25 @@ docker run --name spicikles-migration-test -e POSTGRES_PASSWORD=local_only_test_
 > provisioned, the upgrade-validation step is **blocked** and must not be
 > substituted with the configured database.
 
-Known limitation (documented, accepted): `alembic/versions/8d0af3ac3a79_001_initial_schema.py`
-is a stamp-only no-op — the base tables were created by `Base.metadata.create_all`,
-not by migrations. A chain `upgrade` from an empty database therefore fails at
-revision 002. To validate migration **003 (`c3a9e21f7b40`)** — the currently
-pending administrative migration — reconstruct a close approximation of the
-002-state schema, then run exactly that one revision:
+Since the baseline revision bootstraps the full model schema and every
+incremental revision is guarded (`app/migration_guards.py`), validating the
+chain is a plain run from an EMPTY database — plus a repeat to prove
+idempotency:
 
 ```powershell
-# 1. Point the environment at the disposable database for THIS shell only
+# 1. Point ONLY this shell at the disposable database
 $env:DATABASE_URL = "postgresql+asyncpg://postgres:local_only_test_password@localhost:5433/spicikles_test"
 
-# 2. Build the model schema (models describe the full current schema)
-python scripts/create_local_schema.py
+# 2. Full chain on an empty database (now works: 001 creates everything)
+python -m alembic upgrade head
 
-# 3. Drop exactly the objects revision 003 adds, i.e. simulate the schema as it
-#    was at 002. (Drop the listing/counted objects of the pending migration —
-#    the eight tables below, the users suspension columns, the traders
-#    verification columns, and the audit trigger/function.)
-psql "postgresql://postgres:local_only_test_password@localhost:5433/spicikles_test" -c "DROP TABLE IF EXISTS announcements, report_notes, content_reports, emergency_controls, feature_flags, platform_settings, audit_logs, admin_assignments CASCADE; ALTER TABLE users DROP COLUMN IF EXISTS suspended_at, DROP COLUMN IF EXISTS suspension_reason, DROP COLUMN IF EXISTS suspension_expires_at, DROP COLUMN IF EXISTS suspended_by; ALTER TABLE traders DROP COLUMN IF EXISTS verification_status, DROP COLUMN IF EXISTS verification_note, DROP COLUMN IF EXISTS verified_at, DROP COLUMN IF EXISTS verified_by;"
+# 3. Run it again — the guarded chain must be a complete no-op, including
+#    the seeds and backfills (data statements are predicate-limited)
+python -m alembic upgrade head
 
-# 4. Stamp 002 and run ONLY 003
-python -m alembic stamp b7c1f4a92d10
-python -m alembic upgrade c3a9e21f7b40
-
-# 5. Verify visually: eight tables present, seeds present, backfill applied
-psql "postgresql://postgres:local_only_test_password@localhost:5433/spicikles_test" -c "\dt"  # or information_schema query
-
-# 6. Validate the downgrade path on the disposable DB (expect data loss — see §6)
-python -m alembic downgrade b7c1f4a92d10
-
-# 7. Re-run the upgrade once more to confirm reversibility of the mechanics
-python -m alembic upgrade c3a9e21f7b40
-
-# 8. Forget the override so later commands cannot hit the test DB by accident
+# 4. Forget the override so later commands cannot hit the test DB by accident
 Remove-Item Env:DATABASE_URL
 ```
-
-Validating revisions 004–007 with the current migration set requires a true
-baseline migration (base tables under Alembic). That is a known open gap; see
-the release report's "unresolved gaps" section.
 
 ## 4. Determine the exact database target before ANY change
 
@@ -150,8 +129,12 @@ A `downgrade()` function is not automatically safe. For this migration:
 
 ## 7. Handle a failed migration
 
-Each Alembic migration runs inside one transaction (PostgreSQL DDL is
-transactional); a failure rolls back the statements of *that* revision. If a
+The pending `upgrade` run executes inside one transaction (PostgreSQL DDL is
+transactional): a failure mid-chain rolls back the *entire* run, including the
+`alembic_version` stamp of earlier revisions in the same run. That is exactly
+what the production `trader_bids` failure did — 001 and 002 both rolled back,
+leaving the stamp clean for a retry. If anything was added in an earlier,
+already-committed run, it stays. If a
 migration fails mid-chain:
 
 1. `python -m alembic current` — record the revision actually reached.

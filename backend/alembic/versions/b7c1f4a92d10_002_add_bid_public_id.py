@@ -8,12 +8,19 @@ backfills every existing row, so the internal UUID can stay server side.
 Revision ID: b7c1f4a92d10
 Revises: 8d0af3ac3a79
 Create Date: 2026-09-27
+
+Every schema step is guarded via ``app.migration_guards``: on a database
+bootstrapped by the model baseline the column already exists as NOT NULL with
+its unique index, so the migration reduces to the (empty) backfill and is safe
+to run repeatedly.
 """
 
 import secrets
 
 from alembic import op
 import sqlalchemy as sa
+
+from app.migration_guards import ensure_column, ensure_index
 
 revision: str = 'b7c1f4a92d10'
 down_revision: str = '8d0af3ac3a79'
@@ -29,13 +36,14 @@ def _public_id() -> str:
 
 
 def upgrade():
-    op.add_column(
+    ensure_column(
         "trader_bids",
         sa.Column("public_id", sa.String(length=16), nullable=True),
     )
 
     # Backfill in Python so the values match the application's generator
-    # exactly, including the uniqueness retry.
+    # exactly, including the uniqueness retry. Only still-NULL rows are
+    # touched, so repeated runs leave already-backfilled data alone.
     connection = op.get_bind()
     existing = {row[0] for row in connection.execute(sa.text("SELECT public_id FROM trader_bids WHERE public_id IS NOT NULL"))}
     taken = set(existing)
@@ -51,9 +59,14 @@ def upgrade():
             {"public_id": candidate, "id": row[0]},
         )
 
-    op.alter_column("trader_bids", "public_id", nullable=False)
+    # Tighten NOT NULL only when the column is actually nullable; on a
+    # freshly bootstrapped database the model already declares it non-null.
+    columns = {c["name"]: c for c in sa.inspect(connection).get_columns("trader_bids")}
+    if columns["public_id"].get("nullable"):
+        op.alter_column("trader_bids", "public_id", nullable=False)
+
     # Matches the model: index=True + unique=True is a unique index.
-    op.create_index("ix_trader_bids_public_id", "trader_bids", ["public_id"], unique=True)
+    ensure_index("trader_bids", "ix_trader_bids_public_id", ["public_id"], unique=True)
 
 
 def downgrade():

@@ -13,11 +13,15 @@ on the ``reviews.read`` administrative permission.
 Revision ID: b2c3d4e5f6a7
 Revises: e8f9b2c4a6d7
 Create Date: 2026-10-22
+
+The table comes from the SQLAlchemy models (``ensure_table`` refuses to invent
+structure), so on a database bootstrapped by the model baseline this migration
+only runs the privilege statements — which are idempotent by nature.
 """
 
 from alembic import op
-import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
+
+from app.migration_guards import ensure_index, ensure_table
 
 revision: str = "b2c3d4e5f6a7"
 down_revision: str = "e8f9b2c4a6d7"
@@ -26,21 +30,13 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "app_reviews",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=False, unique=True),
-        sa.Column("overall_rating", sa.Integer(), nullable=False),
-        sa.Column("comment", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-        sa.CheckConstraint("overall_rating BETWEEN 1 AND 5", name="ck_app_reviews_rating"),
-    )
-    op.create_index("ix_app_reviews_created_at", "app_reviews", [sa.text("created_at DESC")])
-    op.create_index("ix_app_reviews_overall_rating", "app_reviews", ["overall_rating"])
+    ensure_table("app_reviews")
+    ensure_index("app_reviews", "ix_app_reviews_created_at", ["created_at DESC"])
+    ensure_index("app_reviews", "ix_app_reviews_overall_rating", ["overall_rating"])
 
-    # Server-only posture, matching 007_help_desk_rls.sql.
+    # Server-only posture, matching 007_help_desk_rls.sql. Every statement is
+    # naturally repeatable: REVOKE and ENABLE/FORCE ROW LEVEL SECURITY do not
+    # duplicate.
     op.execute("REVOKE ALL ON TABLE public.app_reviews FROM anon, authenticated")
     op.execute("ALTER TABLE public.app_reviews ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE public.app_reviews FORCE  ROW LEVEL SECURITY")

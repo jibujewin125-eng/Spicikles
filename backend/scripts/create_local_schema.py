@@ -2,18 +2,22 @@
 
 Why this exists
 ---------------
-``alembic/versions/8d0af3ac3a79_001_initial_schema.py`` is a deliberate no-op
-stamp. Its own docstring records that the schema in this project was created with
-``Base.metadata.create_all``, and Alembic exists only to carry *incremental*
-changes from that point on. Running ``alembic upgrade head`` against an empty
-database therefore fails on the first migration that touches a real table -
-there is no schema for it to alter.
+``alembic/versions/8d0af3ac3a79_001_initial_schema.py`` used to be a deliberate
+no-op stamp: it assumed the schema had been applied by hand, so running
+``alembic upgrade head`` against an empty database failed on the first
+migration that touches a real table. The baseline is now a model-driven
+bootstrap (and the incremental migrations are guarded in
+``app.migration_guards``), so the chain is self-contained and safe on any
+starting state. This script still exists because it builds the schema
+directly from the models without Alembic's environment machinery.
 
 So a fresh local database is built by:
 
 1. ``create_all`` - writes the schema the models describe.
 2. ``alembic stamp head`` - records that the database is at the head revision,
    because the models and the head migration describe the same schema.
+   (Running ``alembic upgrade head`` also works on an empty database now; the
+   stamp path simply skips the guarded migration bodies entirely.)
 
 Note what this does and does not prove: it proves the models are internally
 consistent and the application can start. It does **not** prove that the admin
