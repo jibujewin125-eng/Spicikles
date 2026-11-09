@@ -42,6 +42,7 @@ from app.migration_guards import (
     ensure_index,
     ensure_table,
     ensure_trigger,
+    self_heal_baseline,
 )
 
 revision: str = "c3a9e21f7b40"
@@ -56,6 +57,8 @@ VERIFICATION_STATUSES = ("pending", "in_review", "needs_info", "approved", "reje
 
 
 def upgrade() -> None:
+    self_heal_baseline()
+
     # ------------------------------------------------------------------
     # 1. users — reversible suspension
     # ------------------------------------------------------------------

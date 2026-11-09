@@ -20,6 +20,14 @@ Offline mode (``alembic upgrade --sql``) only renders DDL as text and has no
 live connection to inspect, so the guards refuse it with an explicit error;
 the documented workflows (``RUN_MIGRATIONS_ON_STARTUP`` and
 ``python -m alembic upgrade head``) always run online.
+
+Alembic executes each pending revision exactly once, so the 001 baseline only
+bootstraps databases that were never stamped. A database that reaches a later
+revision WITHOUT the baseline having executed — for example a database stamped
+at 001 by stamp surgery, or an earlier partial flow — would otherwise hit
+"relation does not exist" inside the guarded ALTERs. Every incremental
+revision therefore opens with :func:`self_heal_baseline`, which re-asserts the
+model schema in place before its own statements run.
 """
 
 import logging
@@ -39,6 +47,27 @@ def _bind():
             "rendering is not supported by the guarded chain."
         )
     return op.get_bind()
+
+
+def self_heal_baseline() -> None:
+    """Re-assert the model schema baseline in place (idempotent).
+
+    ``Base.metadata.create_all`` builds every table the models describe that
+    the database does not yet have — complete with columns, defaults,
+    constraints and indexes, in FK-dependency order — and leaves existing
+    tables and every row inside them untouched. It never ALTERs or drops.
+
+    Called at the top of each incremental revision, this makes the whole
+    chain self-sufficient on any stamped state: a database recorded at, say,
+    8d0af3ac3a79 with no tables gets the full model schema before the first
+    guarded ALTER runs, and an up-to-date database spends a few existence
+    checks and changes nothing.
+    """
+    bind = _bind()
+    import app.models  # noqa: F401  # registers every model on Base.metadata
+    from app.core.database import Base
+
+    Base.metadata.create_all(bind=bind)
 
 
 def _is_offline() -> bool:
@@ -83,7 +112,19 @@ def ensure_table(name: str) -> bool:
 
 def ensure_column(table: str, column: sa.Column) -> bool:
     """Add ``column`` to ``table`` unless the database already has it."""
-    existing = {c["name"] for c in sa.inspect(_bind()).get_columns(table)}
+    bind = _bind()
+    if not sa.inspect(bind).has_table(table):
+        # alembic's inspector would quietly report zero columns for a missing
+        # table and op.add_column would fail deep inside asyncpg with a
+        # bare "relation does not exist". The incremental revisions all call
+        # self_heal_baseline() first, so reaching this point means the
+        # database drifted from every supported state — say so exactly.
+        raise RuntimeError(
+            f"table {table!r} does not exist; the model baseline "
+            "(self_heal_baseline) must run before adding columns. This "
+            "indicates database drift outside the guarded chain."
+        )
+    existing = {c["name"] for c in sa.inspect(bind).get_columns(table)}
     if column.name in existing:
         logger.info("column %s.%s already exists — skipping", table, column.name)
         return False

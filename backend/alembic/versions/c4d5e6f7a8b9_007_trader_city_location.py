@@ -31,7 +31,7 @@ why the guard exists.
 from alembic import op
 import sqlalchemy as sa
 
-from app.migration_guards import ensure_check_constraint, ensure_column
+from app.migration_guards import ensure_check_constraint, ensure_column, self_heal_baseline
 
 revision: str = "c4d5e6f7a8b9"
 down_revision: str = "b2c3d4e5f6a7"
@@ -40,6 +40,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    self_heal_baseline()
+
     ensure_column("traders", sa.Column("location_method", sa.String(length=8), nullable=True))
     ensure_column("traders", sa.Column("manual_city", sa.String(length=120), nullable=True))
     ensure_column("traders", sa.Column("manual_state", sa.String(length=120), nullable=True))

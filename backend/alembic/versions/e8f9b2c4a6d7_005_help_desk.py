@@ -23,7 +23,7 @@ the model baseline.
 
 from alembic import op
 
-from app.migration_guards import ensure_index, ensure_table
+from app.migration_guards import ensure_index, ensure_table, self_heal_baseline
 
 revision: str = "e8f9b2c4a6d7"
 down_revision: str = "d4e5f6a7b8c9"
@@ -32,6 +32,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    self_heal_baseline()
+
     ensure_table("help_tickets")
     ensure_index("help_tickets", "ix_help_tickets_contact_email", ["contact_email"])
     ensure_index("help_tickets", "ix_help_tickets_status", ["status"])

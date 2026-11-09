@@ -23,6 +23,7 @@ from app.migration_guards import (
     ensure_column,
     ensure_index,
     ensure_unique_constraint,
+    self_heal_baseline,
 )
 
 revision: str = "d4e5f6a7b8c9"
@@ -32,6 +33,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    self_heal_baseline()
+
     ensure_column("users", sa.Column("token_version", sa.Integer(), server_default="0", nullable=False))
     ensure_column("users", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
 

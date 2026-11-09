@@ -144,6 +144,25 @@ migration fails mid-chain:
 4. Do not delete rows out of `alembic_version` directly; use
    `python -m alembic stamp <rev>` after verifying the real schema state.
 
+### Stamp/schema desync
+
+A database whose `alembic_version` row and real tables disagree (for example:
+stamped at a revision without its statements having executed). Diagnose with
+`python -m alembic current` (read-only), then:
+
+1. **stamp below head, tables missing** — just `python -m alembic upgrade
+   head`. Every pending revision opens with
+   `app/migration_guards.self_heal_baseline()`, which builds ANY missing
+   tables (full model structure, dependency-ordered) before the revision's
+   own statements, so the chain heals itself.
+2. **stamp AT head, tables missing** — one-time repair touching only the
+   `alembic_version` row: `python -m alembic stamp base`, then
+   `python -m alembic upgrade head` (the full guarded chain replays; the
+   baseline creates the schema, the revisions guard-skip).
+
+Never `DROP`/hand-delete versions from `alembic_version` directly; lex the
+stamp path above instead.
+
 ## 8. Tests that enforce startup safety
 
 `backend/tests/test_startup_safety.py` verifies, offline and without any DB:

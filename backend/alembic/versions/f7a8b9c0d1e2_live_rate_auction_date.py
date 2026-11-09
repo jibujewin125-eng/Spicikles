@@ -15,7 +15,7 @@ column) runs this migration as data work only.
 from alembic import op
 import sqlalchemy as sa
 
-from app.migration_guards import ensure_column
+from app.migration_guards import ensure_column, self_heal_baseline
 
 revision: str = "f7a8b9c0d1e2"
 down_revision: str = "c4d5e6f7a8b9"
@@ -24,6 +24,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    self_heal_baseline()
+
     # NOTE: the model declares auction_date with index=True, and the baseline
     # therefore already carries its index when bootstrapping fresh — nothing
     # to create here explicitly.

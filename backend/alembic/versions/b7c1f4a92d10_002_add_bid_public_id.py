@@ -20,7 +20,7 @@ import secrets
 from alembic import op
 import sqlalchemy as sa
 
-from app.migration_guards import ensure_column, ensure_index
+from app.migration_guards import ensure_column, ensure_index, self_heal_baseline
 
 revision: str = 'b7c1f4a92d10'
 down_revision: str = '8d0af3ac3a79'
@@ -36,6 +36,10 @@ def _public_id() -> str:
 
 
 def upgrade():
+    # If this database skipped the 001 baseline (stamped at this revision's
+    # parent without ever executing it), trader_bids may not exist at all.
+    # Re-asserting the model schema first makes the revision self-sufficient.
+    self_heal_baseline()
     ensure_column(
         "trader_bids",
         sa.Column("public_id", sa.String(length=16), nullable=True),

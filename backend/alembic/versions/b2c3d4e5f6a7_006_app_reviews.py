@@ -21,7 +21,7 @@ only runs the privilege statements — which are idempotent by nature.
 
 from alembic import op
 
-from app.migration_guards import ensure_index, ensure_table
+from app.migration_guards import ensure_index, ensure_table, self_heal_baseline
 
 revision: str = "b2c3d4e5f6a7"
 down_revision: str = "e8f9b2c4a6d7"
@@ -30,6 +30,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    self_heal_baseline()
+
     ensure_table("app_reviews")
     ensure_index("app_reviews", "ix_app_reviews_created_at", ["created_at DESC"])
     ensure_index("app_reviews", "ix_app_reviews_overall_rating", ["overall_rating"])
