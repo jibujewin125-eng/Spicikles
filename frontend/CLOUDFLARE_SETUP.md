@@ -95,21 +95,26 @@ dependency of this pipeline (the deploy CLI is the pinned `cf@^1.0.0-beta.26`
 invoked by the pinned `@vinext/cloudflare` `vinext-cloudflare` wrapper).
 
 `frontend/wrangler.json` is codified Worker metadata — the name
-(`spicikles-frontend`), compatibility settings, and the `VINEXT_KV_CACHE`
-slot. With the `cf` deployment tool the wrapper does not read it
-(`deploy.js`: `deploymentTool === "cf" ? null : parseWranglerConfig(...)`),
+(`spicikles-frontend`), compatibility settings, the real `VINEXT_KV_CACHE`
+namespace id, and the plain-text `NEXT_PUBLIC_API_URL` var. With the `cf`
+deployment tool the wrapper does not parse it at deploy time
+(`deploy.js`: `deploymentTool === "cf" ? null : parseWranglerConfig(...)`)
 and the authoritative per-build config remains
-`.cloudflare/output/v0/.../worker.config.json`, whose `name` derives from
-`frontend/package.json`. Keep all three consistent when renaming. The KV
-namespace id stays at the `<your-kv-namespace-id>` sentinel — which
-`@vinext/cloudflare`'s parser (`wrangler-config.js`) recognizes and skips —
-until a real namespace id is adopted here.
+`.cloudflare/output/v0/.../worker.config.json` (whose `name` derives from
+`frontend/package.json`). However, deploy tooling enforces a strict
+remote-vs-local configuration check that aborts CI builds when the local
+configuration omits resources or variables the remote Worker already has
+(KV namespace id, `NEXT_PUBLIC_API_URL`). Those two are therefore declared
+in BOTH `frontend/wrangler.json` AND `frontend/cloudflare.config.ts`
+(`bindings.kv({ id })` + `bindings.text()`), and must stay in sync with the
+values configured on the remote Worker. Keep all of these consistent when
+renaming.
 
 **Settings → Build & Deploy → Environment variables** (build-side):
 
 | Variable | Value | Why |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | current public backend URL (e.g. the `*.trycloudflare.com` tunnel) | vinext/rolldown statically inlines `NEXT_PUBLIC_*` at build time — there is no runtime lookup, and the git-ignored `frontend/.env.production.local` does not exist on CI runners. |
+| `NEXT_PUBLIC_API_URL` | `https://spicikles.onrender.com` (Render backend) | vinext/rolldown statically inlines it at build time — there is no runtime lookup in vinext, and the git-ignored `frontend/.env.production.local` does not exist on CI runners. The same value is ALSO declared as a runtime var (`wrangler.json` `vars` + `cloudflare.config.ts` `bindings.text()`) so the strict local-vs-remote configuration check passes — keep all declarations in sync. |
 | `NEXT_PUBLIC_SUPABASE_URL` | public project URL | inlined into image URLs |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public anon key | inlined |
 

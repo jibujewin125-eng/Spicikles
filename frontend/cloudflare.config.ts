@@ -25,13 +25,20 @@ export default defineConfig({
     env: {
       ...cache.env,
       ASSETS: bindings.assets(),
-      VINEXT_KV_CACHE: bindings.kv(),
-      // NOTE: the backend URL (NEXT_PUBLIC_API_URL) is intentionally NOT a
-      // Worker binding here. vinext/rolldown statically inlines
-      // process.env.NEXT_PUBLIC_* at build time (worker bundle + client
-      // bundle), so the source of truth is frontend/.env.production.local
-      // (see frontend/DEPLOYMENT.md → "Connecting the backend"). A text
-      // binding would be dead weight and a drift trap on tunnel rotation.
+      // KV cache namespace. The id is declared here (and mirrored in
+      // wrangler.json) so the local config matches the existing remote Worker
+      // deployment — the cf CLI's strict remote-vs-local configuration check
+      // aborts CI builds when a deployed resource (KV namespace) is not fully
+      // declared locally. Keep this id in sync with wrangler.json.
+      VINEXT_KV_CACHE: bindings.kv({ id: "3c4de7653f004a34a74bc072b68d53bc" }),
+      // Production runtime variable (wrangler "vars" equivalent; bindings.text
+      // becomes a plain-text var). The strict remote-vs-local configuration
+      // check also requires the var the Cloudflare dashboard already set on
+      // the remote deployment. IMPORTANT: this MUST stay in sync with the
+      // build-time inline value in .env.production.local / the dashboard
+      // build env (vinext statically inlines NEXT_PUBLIC_* there — this var
+      // does not provide runtime lookup in vinext).
+      NEXT_PUBLIC_API_URL: bindings.text("https://spicikles.onrender.com"),
     },
   }),
 });
