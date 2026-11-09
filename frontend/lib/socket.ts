@@ -7,25 +7,22 @@ let socket: Socket | null = null;
 type EventHandler = (data: any) => void;
 const listeners = new Map<string, Set<EventHandler>>();
 
-function getCookie(name: string): string | undefined {
-  if (typeof document === "undefined") return undefined;
-  const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
-  return match ? match[2] : undefined;
-}
-
 export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
 
-  const token = getCookie("access_token");
-  if (!token) return null;
-
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-  socket = io(backendUrl, {
-    path: "/socket.io",
-    transports: ["websocket", "polling"],
+  // Auth travels via the HttpOnly access_token cookie issued by FastAPI.
+  // The handshake runs through the same-origin /api proxy (next.config.mjs
+  // rewrite -> backend /socket.io), so the browser attaches the cookie and
+  // the backend socket auth reads it server side. document.cookie cannot
+  // read HttpOnly cookies, so a client-side token lookup is impossible by
+  // design — do not reintroduce one.
+  socket = io("/", {
+    path: "/api/socket.io",
+    // socket.io always starts on long-polling and then attempts a websocket
+    // upgrade; if the upgrade cannot pass through a proxy it stays on
+    // polling transparently.
+    transports: ["polling", "websocket"],
     withCredentials: true,
-    auth: { token },
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,

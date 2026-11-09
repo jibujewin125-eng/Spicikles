@@ -58,8 +58,12 @@ export function ImageUpload({
       const formData = new FormData();
       formData.append('file', fileRef.current);
       formData.append('bucket', bucket);
-      const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const res = await fetch(`${backendUrl}/upload/image`, {
+      // Same-origin via the /api proxy: the HttpOnly session cookie travels
+      // with the request. A direct cross-origin fetch to the backend would
+      // NOT carry the cookie (it belongs to the frontend origin), so auth
+      // would fail in production. next dev rewrites /api to localhost:8000;
+      // the deployed Worker proxy forwards it to the backend.
+      const res = await fetch('/api/upload/image', {
         method: 'POST',
         body: formData,
         credentials: 'include',
