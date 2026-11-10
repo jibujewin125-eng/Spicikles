@@ -31,6 +31,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.remove("light", "dark")
     root.classList.add(resolved)
     setResolvedTheme(resolved)
+
+    // Keep the PWA theme-color meta tag in sync with the active theme so the
+    // Android status bar and navigation bar match the UI theme rather than
+    // sticking to the server-rendered dark value. Falls back to the manifest
+    // theme_color if the meta tag is absent (e.g. before hydration).
+    const themeColorMap = { dark: "#0B1220", light: "#F8F7F4" }
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) {
+      meta.setAttribute("content", themeColorMap[resolved])
+    } else {
+      const el = document.createElement("meta")
+      el.name = "theme-color"
+      el.content = themeColorMap[resolved]
+      document.head.appendChild(el)
+    }
   }, [])
 
   const setTheme = (newTheme: Theme) => {

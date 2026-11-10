@@ -7,20 +7,21 @@ let socket: Socket | null = null;
 type EventHandler = (data: any) => void;
 const listeners = new Map<string, Set<EventHandler>>();
 
+// Connect Socket.IO directly to the FastAPI backend, bypassing the
+// Cloudflare Worker proxy. The Worker cannot reliably handle Socket.IO's
+// WebSocket upgrade requests (returns HTTP 400 instead of 101), and its
+// HTTP proxy breaks polling session continuity (sid mismatches → 400).
+// Connecting directly lets the browser speak Socket.IO to the backend
+// origin; withCredentials + CORS (already configured on the backend) carry
+// the HttpOnly access_token cookie across origins.
+const BACKEND_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
 
-  // Auth travels via the HttpOnly access_token cookie issued by FastAPI.
-  // The handshake runs through the same-origin /api proxy (next.config.mjs
-  // rewrite -> backend /socket.io), so the browser attaches the cookie and
-  // the backend socket auth reads it server side. document.cookie cannot
-  // read HttpOnly cookies, so a client-side token lookup is impossible by
-  // design — do not reintroduce one.
-  socket = io("/", {
-    path: "/api/socket.io",
-    // socket.io always starts on long-polling and then attempts a websocket
-    // upgrade; if the upgrade cannot pass through a proxy it stays on
-    // polling transparently.
+  socket = io(BACKEND_URL, {
+    path: "/socket.io",
     transports: ["polling", "websocket"],
     withCredentials: true,
     reconnection: true,

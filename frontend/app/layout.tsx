@@ -47,8 +47,14 @@ export const metadata: Metadata = {
 
 // Window/browser UI theming (PWA title bar, Edge tab strip, mobile browser
 // toolbar). Kept in sync with site.webmanifest so both sources agree.
+// Dark theme color matches the manifest theme_color; light theme matches the
+// light canvas (#F8F7F4 from globals.css). ThemeProvider also syncs the
+// meta tag dynamically on client-side theme switches.
 export const viewport: Viewport = {
-  themeColor: "#0B1220",
+  themeColor: [
+    { color: "#0B1220", media: "(prefers-color-scheme: dark)" },
+    { color: "#F8F7F4", media: "(prefers-color-scheme: light)" },
+  ],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
