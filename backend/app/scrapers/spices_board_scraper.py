@@ -8,7 +8,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.core.database import async_session_factory
-from app.scrapers import commoditymarketlive
+from app.scrapers import commoditymarketlive, spicesboard
 from app.services.scraper_service import BaseScraper
 
 logger = logging.getLogger("spicikles.scraper.spices_board")
@@ -187,17 +187,15 @@ class SpicesBoardScraper(BaseScraper):
                 async with httpx.AsyncClient(
                     timeout=SCRAPE_TIMEOUT_SECONDS, follow_redirects=True
                 ) as client:
-                    response = await client.get(
-                        SMALL_CARDAMOM_URL,
-                        headers={"User-Agent": USER_AGENT},
+                    response_text = await spicesboard.fetch_html(
+                        client, SMALL_CARDAMOM_URL
                     )
-                    response.raise_for_status()
 
-                soup = BeautifulSoup(response.text, "lxml")
+                soup = BeautifulSoup(response_text, "lxml")
 
                 # Prefer the archive: the latest auction day, not a blend.
                 day_prices = latest_auction_day_prices(
-                    extract_archive_records(response.text)
+                    extract_archive_records(response_text)
                 )
                 if day_prices is None:
                     logger.warning(

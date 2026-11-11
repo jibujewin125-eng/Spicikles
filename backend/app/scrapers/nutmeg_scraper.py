@@ -1,9 +1,10 @@
 import logging
+from datetime import date
 
 from httpx import AsyncClient
 
 from app.core.database import async_session_factory
-from app.scrapers import commoditymarketlive, kisandeals
+from app.scrapers import commoditymarketlive, kisandeals, spicesboard
 from app.services.scraper_service import BaseScraper
 
 logger = logging.getLogger("spicikles.scraper.nutmeg")
@@ -96,13 +97,61 @@ class NutmegScraper(BaseScraper):
             trail.append(f"KisanDeals {url} -> no price in body")
         return None, None, trail
 
+    async def _fetch_spices_board_price(
+        self, client: AsyncClient
+    ) -> tuple[float | None, date | None, str | None, list[str]]:
+        """Fallback: the Spices Board's current market price table.
+
+        The Board publishes a per-kg market price for nutmeg at Cochin,
+        Kerala — the same body that supplies the cardamom auction prices
+        this platform already uses, and the same host, which answers the
+        hosted deployment normally. That matters because KisanDeals, the
+        other publisher of a nutmeg price, refuses every datacenter
+        address, so on the hosted deployment it was the only source and
+        it was unreachable.
+
+        The table's own date is returned as the market date so the rate
+        is attributed to the day the price was quoted rather than to the
+        moment it was fetched.
+        """
+        trail: list[str] = []
+        url = spicesboard.CURRENT_MARKET_PRICE_URL
+        try:
+            html = await spicesboard.fetch_html(client, url)
+            trail.append(f"SpicesBoard {url} -> HTTP 200")
+        except Exception as e:  # noqa: BLE001 — a failed fetch means no price
+            # from this source; the remaining tiers still get their turn.
+            trail.append(f"SpicesBoard {url} -> {type(e).__name__}: {e}")
+            logger.warning(f"Spices Board nutmeg candidate failed ({url}): {e}")
+            return None, None, None, trail
+
+        price, market_date, grade = spicesboard.price_for(html, "nutmeg")
+        if price:
+            trail.append(f"SpicesBoard -> {price} Rs/kg ({grade}, {market_date})")
+            return price, market_date, grade, trail
+        trail.append(f"SpicesBoard {url} -> no nutmeg row")
+        logger.warning("Spices Board market price table carried no nutmeg row")
+        return None, None, None, trail
+
     async def run(self, db=None) -> dict:
         price = None
         source_url = None
+        market_date = None
         trail: list[str] = []
 
         async with AsyncClient(timeout=30, follow_redirects=True) as client:
             price, source_url, trail = await self._fetch_kisandeals_price(client)
+
+            if not price:
+                (
+                    price,
+                    market_date,
+                    grade,
+                    sb_trail,
+                ) = await self._fetch_spices_board_price(client)
+                trail.extend(sb_trail)
+                if price:
+                    source_url = spicesboard.CURRENT_MARKET_PRICE_URL
 
             if not price:
                 price, cml_url, cml_trail = await self._fetch_cml_price(client)
@@ -126,6 +175,7 @@ class NutmegScraper(BaseScraper):
                         price,
                         max_price_per_kg=price,
                         source=source_url,
+                        auction_date=market_date,
                     )
                     await session.commit()
             else:
@@ -135,6 +185,7 @@ class NutmegScraper(BaseScraper):
                     price,
                     max_price_per_kg=price,
                     source=source_url,
+                    auction_date=market_date,
                 )
                 await db.commit()
 
