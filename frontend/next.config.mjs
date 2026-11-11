@@ -1,4 +1,42 @@
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import createNextIntlPlugin from "next-intl/plugin";
+
+// ── Environment resolution (must run before any NEXT_PUBLIC_* read) ──────
+//
+// This module is evaluated at import time, BEFORE the bundler's `config()`
+// hook loads the .env files into process.env. Anything read at module scope
+// therefore saw an undefined environment and silently fell back to the
+// localhost defaults below — while the same variable read INSIDE a function
+// (see `rewrites()`) resolved correctly, because by then the bundler had
+// populated process.env.
+//
+// That split produced a deployed Content-Security-Policy whose connect-src
+// allowed `http://localhost:8000` instead of the real backend origin. The
+// browser then refused the Socket.IO connection to the backend with a CSP
+// violation, even though the API rewrite pointed at the right host.
+//
+// Load the env files here, in the bundler's own precedence order:
+//   process.env > .env.<mode>.local > .env.local > .env.<mode> > .env
+// process.loadEnvFile never overwrites an existing variable, so the
+// highest-precedence file is loaded first and wins. A real environment
+// variable (CI, Workers Builds) is already present and is never clobbered.
+const configDir = dirname(fileURLToPath(import.meta.url));
+const isDev =
+  process.env.NODE_ENV === "development" ||
+  process.argv.some((arg) => arg === "dev" || arg === "--mode=development");
+const envMode = isDev ? "development" : "production";
+for (const file of [`.env.${envMode}.local`, ".env.local", `.env.${envMode}`, ".env"]) {
+  const filePath = resolve(configDir, file);
+  if (!existsSync(filePath)) continue;
+  try {
+    process.loadEnvFile(filePath);
+  } catch {
+    // A malformed env file must not take the whole build down.
+  }
+}
 
 // next-intl v4 convention: request config lives at i18n/request.ts.
 // The previous frontend/i18n.ts was removed during the vinext migration.
