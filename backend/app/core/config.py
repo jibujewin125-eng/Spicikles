@@ -47,7 +47,33 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",")]
+        """Parsed CORS origins, normalized for exact-match comparisons.
+
+        A browser serializes the ``Origin`` header as ``scheme://host[:port]``
+        with NO trailing slash, so a configured origin that ends in ``/``
+        never matches a real request. Both consumers of this list compare
+        the header literally, and both fail in a way that is invisible in
+        the REST layer:
+
+        * Socket.IO answers HTTP 400 with "<origin> is not an accepted
+          origin." — the real-time channel dies while REST keeps working,
+          because a same-origin proxied GET carries no ``Origin`` header
+          while the polling POST and the WebSocket upgrade both do.
+        * Starlette's CORSMiddleware silently omits
+          ``Access-Control-Allow-Origin``, so the browser blocks the
+          response with a generic CORS error.
+
+        Stripping trailing slashes and surrounding whitespace here means a
+        dashboard variable typed with a stray "/" cannot take the socket
+        down. Empty entries are dropped so an unset variable yields an
+        empty list rather than a list containing "".
+        """
+        origins: list[str] = []
+        for raw in self.cors_origins.split(","):
+            origin = raw.strip().rstrip("/")
+            if origin:
+                origins.append(origin)
+        return origins
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

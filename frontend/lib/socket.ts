@@ -14,8 +14,15 @@ const listeners = new Map<string, Set<EventHandler>>();
 // Connecting directly lets the browser speak Socket.IO to the backend
 // origin; withCredentials + CORS (already configured on the backend) carry
 // the HttpOnly access_token cookie across origins.
+//
+// The URL comes from NEXT_PUBLIC_API_URL, which vinext/rolldown inlines at
+// build time: production builds bake in .env.production.local
+// (https://spicikles.onrender.com), dev builds bake in .env.local
+// (http://localhost:8000). The literal below is the fallback for a build
+// with no env file at all — it must point at the real backend, never at
+// localhost, or a deployed bundle would silently dial the user's machine.
 const BACKEND_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_URL || "https://spicikles.onrender.com";
 
 export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
