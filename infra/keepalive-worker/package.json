@@ -1,0 +1,13 @@
+{
+  "name": "spicikles-keepalive-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloudflare Worker cron trigger that keeps the Render Free backend awake.",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.60.0"
+  }
+}
