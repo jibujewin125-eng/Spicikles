@@ -35,9 +35,17 @@ HEADERS = {"User-Agent": USER_AGENT}
 # between path families before, so several are tried and the first one
 # that answers 200 AND yields a parseable price wins. A path that 403s
 # or 404s is skipped rather than failing the whole commodity.
+#
+# The paths were confirmed against the site's own /mandi-commodities
+# index. Note that a commodity having a URL here does not mean it has
+# data: /mandi-price/nutmeg resolves but renders an empty template with
+# no price table, so CML cannot currently supply a nutmeg price.
 PATHS: dict[str, tuple[str, ...]] = {
-    "nutmeg": ("/mandi-price/nutmeg", "/nutmeg-price/nutmeg"),
-    "cardamom": ("/mandi-price/cardamom", "/cardamom-price/cardamom"),
+    "nutmeg": ("/mandi-price/nutmeg",),
+    # /cardamom-price is the page that mirrors the Spices Board auction
+    # figures (the same average and maximum it publishes), so it is
+    # preferred over the mandi-price variant.
+    "cardamom": ("/cardamom-price", "/mandi-price/cardamoms"),
     "turmeric": ("/mandi-price/turmeric",),
     "black pepper": ("/pepper-price/black-pepper",),
 }

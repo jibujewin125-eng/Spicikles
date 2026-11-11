@@ -1,6 +1,6 @@
 import logging
 
-from httpx import AsyncClient, TimeoutException
+from httpx import AsyncClient
 
 from app.core.database import async_session_factory
 from app.scrapers import commoditymarketlive, kisandeals
@@ -9,6 +9,17 @@ from app.services.scraper_service import BaseScraper
 logger = logging.getLogger("spicikles.scraper.nutmeg")
 
 NUTMEG_URL = kisandeals.url_for("NUTMEG")
+
+# Alternative spellings of the same KisanDeals page. The 403 seen from
+# the hosted deployment is IP-based rather than path-based (the very same
+# request succeeds from a residential connection), so each spelling is
+# tried in turn and every attempt is recorded: a different host or slug
+# can sit outside the rule that blocked the first one.
+NUTMEG_URL_CANDIDATES = (
+    NUTMEG_URL,
+    "https://www.kisandeals.com/mandiprices/nutmeg/ALL/ALL",
+    "https://kisandeals.com/mandiprices/NUTMEG/ALL/ALL",
+)
 
 
 class NutmegScraper(BaseScraper):
@@ -33,7 +44,7 @@ class NutmegScraper(BaseScraper):
 
     async def _fetch_cml_price(
         self, client: AsyncClient
-    ) -> tuple[float | None, str | None]:
+    ) -> tuple[float | None, str | None, list[str]]:
         """Fallback: commoditymarketlive.com.
 
         KisanDeals answers HTTP 403 from Render's datacenter addresses, so
@@ -46,48 +57,58 @@ class NutmegScraper(BaseScraper):
         between path families before, and a path that 403s or 404s must not
         fail the commodity.
         """
+        trail: list[str] = []
         for url in commoditymarketlive.candidate_urls("nutmeg"):
             try:
                 resp = await client.get(url, headers=commoditymarketlive.HEADERS)
+                trail.append(f"CML {url} -> HTTP {resp.status_code}")
                 resp.raise_for_status()
             except Exception as e:  # noqa: BLE001 — a path that 403s, 404s or
                 # times out is skipped; another candidate may still work.
+                trail.append(f"CML {url} -> {type(e).__name__}: {e}")
                 logger.warning(f"CML nutmeg candidate failed ({url}): {e}")
                 continue
             price = commoditymarketlive.extract_price(resp.text, "nutmeg")
             if price:
-                return price, url
+                return price, url, trail
+            trail.append(f"CML {url} -> no price in body")
             logger.warning(f"CML nutmeg page carried no usable price ({url})")
-        return None, None
+        return None, None, trail
+
+    async def _fetch_kisandeals_price(
+        self, client: AsyncClient
+    ) -> tuple[float | None, str | None, list[str]]:
+        """Try each KisanDeals spelling for the nutmeg page."""
+        trail: list[str] = []
+        for url in NUTMEG_URL_CANDIDATES:
+            try:
+                resp = await client.get(url, headers=kisandeals.HEADERS)
+                trail.append(f"KisanDeals {url} -> HTTP {resp.status_code}")
+                resp.raise_for_status()
+            except Exception as e:  # noqa: BLE001 — every failure mode here
+                # means "this spelling did not work"; the next one may.
+                trail.append(f"KisanDeals {url} -> {type(e).__name__}: {e}")
+                logger.warning(f"KisanDeals nutmeg candidate failed ({url}): {e}")
+                continue
+            price = kisandeals.extract_price(resp.text, "nutmeg")
+            if price:
+                return price, url, trail
+            trail.append(f"KisanDeals {url} -> no price in body")
+        return None, None, trail
 
     async def run(self, db=None) -> dict:
         price = None
         source_url = None
+        trail: list[str] = []
 
         async with AsyncClient(timeout=30, follow_redirects=True) as client:
-            try:
-                resp = await client.get(self.source_url, headers=kisandeals.HEADERS)
-                resp.raise_for_status()
-            except TimeoutException as e:
-                # The run previously raised straight through, so a Render-side
-                # failure (the Nov 2026 outage that left nutmeg stale) never
-                # reached scrape_error_logs — only stdout. Record it the way the
-                # Spices Board scraper does.
-                logger.error(f"Nutmeg scrape timed out: {e}")
-                await self.record_failure(db, "timeout", str(e))
-            except Exception as e:  # noqa: BLE001 — heterogeneous fetch failure
-                # surface (connect, DNS, SSL, HTTP status) — all mean no price.
-                logger.error(f"Nutmeg scrape fetch failed: {e}")
-                await self.record_failure(db, "fetch_error", str(e))
-            else:
-                price = kisandeals.extract_price(resp.text, "nutmeg")
-                if price:
-                    source_url = self.source_url
-                else:
-                    logger.warning("KisanDeals nutmeg page carried no usable price")
+            price, source_url, trail = await self._fetch_kisandeals_price(client)
 
             if not price:
-                price, source_url = await self._fetch_cml_price(client)
+                price, cml_url, cml_trail = await self._fetch_cml_price(client)
+                trail.extend(cml_trail)
+                if price:
+                    source_url = cml_url
 
         result = {
             "commodities": [],
@@ -122,7 +143,12 @@ class NutmegScraper(BaseScraper):
             )
             logger.info(f"Nutmeg: Rs.{price}/kg (source: {source_url})")
         else:
-            logger.warning("Could not find nutmeg price")
+            # Record every attempt, not just the last error. The block is
+            # IP-based and the failure log is the only place the hosted
+            # deployment's view of each source is visible.
+            detail = " | ".join(trail) or "no source attempted"
+            logger.warning(f"Could not find nutmeg price: {detail}")
+            await self.record_failure(db, "fetch_error", detail)
             result["scrape_status"] = "failed"
 
         return result
