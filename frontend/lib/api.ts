@@ -22,6 +22,19 @@ async function probeBackend(): Promise<boolean> {
   }
 }
 
+// Render's free tier spins down idle web services after ~15 minutes; a cold
+// start takes ~20-25s and the Cloudflare Worker proxy can time out mid-way,
+// surfacing as a 502/BACKEND_OFFLINE. Retry once after a short wait so the
+// app self-heals instead of showing a hard error to the user.
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const RETRIABLE_STATUS = new Set([502, 503, 504]);
+const isRetriableError = (err: unknown): boolean => {
+  if (err instanceof Error && err.message === "BACKEND_OFFLINE") return true;
+  const status = (err as { status?: number })?.status;
+  return typeof status === "number" && RETRIABLE_STATUS.has(status);
+};
+
 // --- Refresh single-flight ---
 let refreshing: Promise<boolean> | null = null;
 let refreshAbort: AbortController | null = null;
@@ -127,8 +140,8 @@ function dispatchAuthExpired() {
   }
 }
 
-// --- Core fetch ---
-async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
+// --- Core fetch (single attempt, no retry) ---
+async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
   const { token, ...fetchOpts } = options;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -205,6 +218,32 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
   }
 
   return res.json();
+}
+
+/**
+ * Core fetch with one automatic retry for Render free-tier cold starts.
+ *
+ * When the backend has spun down idle, the first request either hangs through
+ * the ~20-25s spin-up or the Worker proxy returns 502/503. Retrying once
+ * after a short wait lets the app self-heal instead of surfacing a hard error.
+ */
+async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await apiFetchOnce(endpoint, options);
+    } catch (err) {
+      lastErr = err;
+      // Retry once on backend-offline or transient gateway errors; give the
+      // Render instance a moment to finish its cold start.
+      if (attempt === 0 && isRetriableError(err)) {
+        await sleep(3000);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
 }
 
 export const api = {
