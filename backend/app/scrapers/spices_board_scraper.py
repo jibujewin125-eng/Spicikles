@@ -8,6 +8,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.core.database import async_session_factory
+from app.scrapers import commoditymarketlive
 from app.services.scraper_service import BaseScraper
 
 logger = logging.getLogger("spicikles.scraper.spices_board")
@@ -38,6 +39,15 @@ USER_AGENT = (
 ARCHIVE_RECORD_RE = re.compile(r'\{"id":"\d+","auctioneer":.{0,600}?\}', re.DOTALL)
 
 TABLE_DATE_FORMAT = "%d-%b-%Y"
+
+# The Spices Board archive page embeds the full auction history, so it is a
+# ~1.5 MB document. Measured from a datacenter link the download takes
+# ~20 s and roughly half of the attempts fail outright (connect reset or
+# connect timeout), which is what the 15 s timeout was racing: every run
+# died with an empty TimeoutException before a single byte was parsed.
+# The budget below covers a slow-but-successful download; the scheduler's
+# retry loop (3 attempts with backoff) covers the ones that do not.
+SCRAPE_TIMEOUT_SECONDS = 60.0
 
 
 def extract_archive_records(html: str) -> list[dict]:
@@ -123,6 +133,47 @@ class SpicesBoardScraper(BaseScraper):
     source_name = "Spices Board India"
     source_url = SMALL_CARDAMOM_URL
 
+    async def _apply_cml_fallback(self, db, result: dict) -> None:
+        """Publish a cardamom price from commoditymarketlive.com instead.
+
+        The Spices Board archive page is the auction authority, but it is a
+        ~1.5 MB document on a link that is slow and intermittently
+        unreachable, so it can be gone for a whole day. commoditymarketlive.com
+        is the same fallback that keeps turmeric and black pepper alive when
+        KisanDeals blocks the hosting IP, so cardamom now has one too
+        instead of being the only commodity with no second source.
+        """
+        for url in commoditymarketlive.candidate_urls("cardamom"):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=SCRAPE_TIMEOUT_SECONDS, follow_redirects=True
+                ) as client:
+                    resp = await client.get(url, headers=commoditymarketlive.HEADERS)
+                    resp.raise_for_status()
+            except Exception as e:  # noqa: BLE001 — a candidate path that
+                # 403s, 404s or times out is skipped; the next may work.
+                logger.warning(f"CML cardamom candidate failed ({url}): {e}")
+                continue
+
+            price = commoditymarketlive.extract_price(resp.text, "cardamom")
+            if not price:
+                logger.warning(f"CML cardamom page carried no usable price ({url})")
+                continue
+
+            await self.upsert_live_rate(
+                db,
+                "cardamom",
+                price,
+                max_price_per_kg=price,
+                source=url,
+            )
+            await db.commit()
+            result["scrape_status"] = "success"
+            result["commodities_found"].append("cardamom")
+            result["source_url"] = url
+            logger.info(f"Cardamom fallback: Rs.{price}/kg (source: {url})")
+            return
+
     async def run(self) -> dict:
         result = {
             "source_url": self.source_url,
@@ -134,7 +185,7 @@ class SpicesBoardScraper(BaseScraper):
         async with async_session_factory() as db:
             try:
                 async with httpx.AsyncClient(
-                    timeout=15.0, follow_redirects=True
+                    timeout=SCRAPE_TIMEOUT_SECONDS, follow_redirects=True
                 ) as client:
                     response = await client.get(
                         SMALL_CARDAMOM_URL,
@@ -181,11 +232,14 @@ class SpicesBoardScraper(BaseScraper):
                 else:
                     result["scrape_status"] = "partial"
                     logger.warning("No Small Cardamom prices parsed")
+                    # The archive JSON and the table fallback both came up
+                    # empty — try the second source before giving up.
+                    await self._apply_cml_fallback(db, result)
 
                 # Also try Large Cardamom (separate call)
                 try:
                     async with httpx.AsyncClient(
-                        timeout=15.0, follow_redirects=True
+                        timeout=SCRAPE_TIMEOUT_SECONDS, follow_redirects=True
                     ) as client:
                         resp2 = await client.get(
                             LARGE_CARDAMOM_URL,
@@ -221,18 +275,29 @@ class SpicesBoardScraper(BaseScraper):
                 await db.commit()
 
             except httpx.TimeoutException as e:
-                logger.error(f"Timeout scraping Spices Board: {e}")
-                await self.log_error(db, "timeout", str(e))
-                await self.send_alert_email("timeout", str(e))
+                # httpx's TimeoutException has an empty str(), which is why
+                # every cardamom timeout landed in scrape_error_logs with a
+                # blank message and no way to tell it from a parse failure.
+                # Name the URL and the budget that was exceeded.
+                detail = (
+                    f"Timed out after {SCRAPE_TIMEOUT_SECONDS:.0f}s fetching "
+                    f"{SMALL_CARDAMOM_URL}: {type(e).__name__}"
+                )
+                logger.error(f"Timeout scraping Spices Board: {detail}")
+                await self.log_error(db, "timeout", detail)
+                await self.send_alert_email("timeout", detail)
                 await self.set_last_known_indicative(db, "cardamom")
                 result["scrape_status"] = "failed"
+                await self._apply_cml_fallback(db, result)
 
             except Exception as e:
-                logger.error(f"Spices Board scrape error: {e}", exc_info=True)
-                await self.log_error(db, "parse_error", str(e))
-                await self.send_alert_email("parse_error", str(e))
+                detail = f"{type(e).__name__}: {e}"
+                logger.error(f"Spices Board scrape error: {detail}", exc_info=True)
+                await self.log_error(db, "parse_error", detail)
+                await self.send_alert_email("parse_error", detail)
                 await self.set_last_known_indicative(db, "cardamom")
                 result["scrape_status"] = "failed"
+                await self._apply_cml_fallback(db, result)
 
             await db.commit()
 
