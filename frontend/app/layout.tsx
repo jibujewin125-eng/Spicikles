@@ -46,15 +46,30 @@ export const metadata: Metadata = {
 };
 
 // Window/browser UI theming (PWA title bar, Edge tab strip, mobile browser
-// toolbar). Kept in sync with site.webmanifest so both sources agree.
-// Dark theme color matches the manifest theme_color; light theme matches the
-// light canvas (#F8F7F4 from globals.css). ThemeProvider also syncs the
-// meta tag dynamically on client-side theme switches.
+// toolbar, and the Android status/navigation bars). Kept in sync with
+// site.webmanifest so both sources agree.
+//
+// The colors are the app's own canvas tokens from globals.css, NOT a
+// separate "PWA navy": `--bg-canvas` is #090909 in the dark theme and
+// #f8f7f4 in the light theme. The old #0B1220 navy was a color that
+// appears nowhere in the design system, so the Android status bar read as
+// a blue band sitting on top of a near-black app. Matching the canvas
+// makes the system bars seamless with the page and gives the gesture
+// navigation bar the same near-black surface to sit on.
+//
+// ThemeProvider collapses these media-qualified tags into a single
+// unconditional tag once the app knows its active theme, so the browser
+// chrome follows an explicit light/dark choice rather than the OS scheme.
 export const viewport: Viewport = {
   themeColor: [
-    { color: "#0B1220", media: "(prefers-color-scheme: dark)" },
+    { color: "#090909", media: "(prefers-color-scheme: dark)" },
     { color: "#F8F7F4", media: "(prefers-color-scheme: light)" },
   ],
+  // Required for env(safe-area-inset-bottom) to resolve to a non-zero
+  // value on Android. Without it the layout viewport is inset to the safe
+  // area and the bottom navigation bar sits under the system navigation
+  // bar instead of above it.
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

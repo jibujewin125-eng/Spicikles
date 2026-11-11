@@ -4,9 +4,9 @@
   "description": "Real-time commodity prices, profit analyser, and verified trader discovery for Kerala spice farmers and traders.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B1220",
-  "theme_color": "#0B1220",
-  "navigation_bar_color": "#0B1220",
+  "background_color": "#090909",
+  "theme_color": "#090909",
+  "navigation_bar_color": "#090909",
   "icons": [
     {
       "src": "/icons/icon-192.png",

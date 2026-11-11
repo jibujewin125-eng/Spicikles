@@ -224,6 +224,12 @@
 
   html {
     scroll-behavior: smooth;
+    /* The canvas must paint all the way to the viewport edges. On Android
+       the gesture navigation bar is transparent and shows whatever the page
+       paints behind it; when the document background is left unset the
+       browser's default white (or the overscroll colour) shows through
+       instead of the app's own surface. */
+    background-color: var(--bg-canvas);
   }
 
   body {

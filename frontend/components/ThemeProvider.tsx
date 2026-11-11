@@ -32,19 +32,32 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.add(resolved)
     setResolvedTheme(resolved)
 
-    // Keep the PWA theme-color meta tag in sync with the active theme so the
-    // Android status bar and navigation bar match the UI theme rather than
-    // sticking to the server-rendered dark value. Falls back to the manifest
-    // theme_color if the meta tag is absent (e.g. before hydration).
-    const themeColorMap = { dark: "#0B1220", light: "#F8F7F4" }
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) {
-      meta.setAttribute("content", themeColorMap[resolved])
-    } else {
+    // Keep the PWA theme-color meta tag in sync with the active theme so
+    // the Android status bar and navigation bar match the UI theme rather
+    // than the server-rendered value. The server emits two media-qualified
+    // tags (one per colour scheme); the browser picks whichever matches the
+    // OS. That is wrong once the user picks light or dark explicitly, so
+    // collapse them into a single unconditional tag carrying the app's
+    // actual theme colour.
+    const themeColorMap = { dark: "#090909", light: "#F8F7F4" }
+    const color = themeColorMap[resolved]
+    const metas = Array.from(
+      document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
+    )
+    if (metas.length === 0) {
       const el = document.createElement("meta")
       el.name = "theme-color"
-      el.content = themeColorMap[resolved]
+      el.content = color
       document.head.appendChild(el)
+    } else {
+      metas.forEach((meta, i) => {
+        if (i === 0) {
+          meta.removeAttribute("media")
+          meta.setAttribute("content", color)
+        } else {
+          meta.remove()
+        }
+      })
     }
   }, [])
 
