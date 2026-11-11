@@ -221,23 +221,32 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
 }
 
 /**
- * Core fetch with one automatic retry for Render free-tier cold starts.
+ * Core fetch with automatic retries for Render free-tier cold starts.
  *
- * When the backend has spun down idle, the first request either hangs through
- * the ~20-25s spin-up or the Worker proxy returns 502/503. Retrying once
- * after a short wait lets the app self-heal instead of surfacing a hard error.
+ * Render spins a free web service down after 15 minutes of idle traffic and
+ * takes ~25 seconds to wake it back up. During that window the edge answers
+ * 502/503 (or the request fails outright), which the Worker proxy passes
+ * straight through to the browser. Retrying with a growing wait covers the
+ * whole spin-up window so the app self-heals instead of showing a hard error.
  */
+const RETRY_DELAYS_MS = [5000, 15000];
+
 async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     try {
       return await apiFetchOnce(endpoint, options);
     } catch (err) {
       lastErr = err;
-      // Retry once on backend-offline or transient gateway errors; give the
-      // Render instance a moment to finish its cold start.
-      if (attempt === 0 && isRetriableError(err)) {
-        await sleep(3000);
+      // Only transient gateway/connectivity failures are worth retrying; a
+      // 401/403/404 is a real answer from the backend and must surface.
+      if (attempt < RETRY_DELAYS_MS.length && isRetriableError(err)) {
+        // The offline short-circuit in apiFetchOnce would otherwise reject the
+        // retry before it ever reaches the network. A retry is a deliberate
+        // second attempt, so clear the cooldown and let it through.
+        backendOnline = true;
+        lastCheck = 0;
+        await sleep(RETRY_DELAYS_MS[attempt]);
         continue;
       }
       throw err;
