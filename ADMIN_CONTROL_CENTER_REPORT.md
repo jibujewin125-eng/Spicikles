@@ -270,7 +270,7 @@ Test Files  9 passed (9)
 
 **Backend — 21 tests collect, 0 run.** `backend/tests/test_admin.py` rewritten from the
 four vacuous tests to exact status codes with real assertions. **Requires a running
-server** (`localhost:8000`) and writes to whatever database it is pointed at, so it was
+local server** and writes to whatever database it is pointed at, so it was
 not run — it would have mutated the live Supabase instance.
 
 The rewrite matters on its own: the old file asserted

@@ -8,7 +8,7 @@ Redesign and rebuild the **Admin Dashboard** for **Spicikles** — a spice tradi
 
 ## Tech Stack (MUST use)
 - **Frontend**: Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS v3, `lucide-react` icons, `next-intl` (locale in path: `/{locale}/admin`)
-- **Backend**: FastAPI at `http://localhost:8000`, proxied via Next.js rewrites (`/api/admin/*` → `/admin/*`)
+- **Backend**: FastAPI at `https://spicikles.onrender.com`, proxied via Next.js rewrites (`/api/admin/*` → `/admin/*`)
 - **Styling**: CSS variables (design tokens) defined in `app/globals.css`, used via Tailwind arbitrary values like `bg-[var(--bg-surface)]`, `text-primary`, `bg-card`, `border-border`, `bg-muted/30`
 
 ## The Existing Design Language (MUST PRESERVE THE TOKENS)

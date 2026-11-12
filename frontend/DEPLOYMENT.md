@@ -20,14 +20,13 @@ USERS → HTTPS → CLOUDFLARE WORKERS (`spicikles-frontend`)
                      └─ Supabase-hosted images   → loaded directly by URL (unoptimized)
 ```
 
-- **FastAPI backend (`../backend`)** remains a *separate service*. It is
-  publicly reachable through a **Cloudflare Quick Tunnel**
-  (`https://button-methods-buffalo-hosts.trycloudflare.com` → proxied to
-  `http://localhost:8000` on the developer machine). Auth, listings, bids and
-  real-time chat therefore work on the deployed site **while the local backend
-  and this tunnel process are running** — see "Connecting the backend".
-  Quick-tunnel hostnames are temporary: restarting the tunnel yields a new
-  URL that must be re-baked (procedure below).
+- **FastAPI backend (`../backend`)** remains a *separate service*, deployed to
+  **Render** at `https://spicikles.onrender.com` (Docker runtime, Free
+  instance). Auth, listings, bids and real-time chat therefore work on the
+  deployed site against the live backend — see "Connecting the backend".
+  The Free instance spins down after 15 minutes without inbound traffic;
+  `infra/keepalive-worker/` pings it every 10 minutes from a Cloudflare cron
+  trigger so it stays awake.
 - **Supabase** remains external (image/storage references).
 - The dashboard-created Worker named `spicikles` (a template stub) is unrelated
   to this deployment and was left untouched.
@@ -100,32 +99,43 @@ at the edge; loading works.
 ## Connecting the backend (currently active)
 
 The deployed Worker rewrites browser requests for `/api/*` and `/uploads/*`
-to `process.env.NEXT_PUBLIC_API_URL` (inlined at build). Public reachability
-is provided by a **Cloudflare Quick Tunnel** (free, no domain needed):
+to `process.env.NEXT_PUBLIC_API_URL` (inlined at build). The backend is
+**deployed on Render** at `https://spicikles.onrender.com` (Docker runtime,
+Free instance — see `render-manual-deployment-guide.md`).
 
-1. Start FastAPI locally: from `backend/` with the project venv —
-   `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000`.
-2. Start the tunnel connector: from the repo root —
-   `node frontend\node_modules\cf\bin\cf tunnels quick-start http://localhost:8000`
-   (kept running; prints the `https://<words>.trycloudflare.com` URL).
-3. Bake the URL: `frontend/.env.production.local` →
-   `NEXT_PUBLIC_API_URL=https://<words>.trycloudflare.com`.
-4. Redeploy: `cd frontend && npx vinext-cloudflare deploy`.
-5. Allow the browser origins server-side: `backend/.env` —
-   `CORS_ORIGINS` must include `https://spicikles-frontend.jibujewin125.workers.dev`
-   (socket.io connects cross-origin; same-origin `/api` calls bypass CORS).
-   Restart uvicorn after editing.
+Two rules keep this working, and both are enforced in the code:
 
-**When the quick tunnel restarts** (or the machine reboots), Cloudflare issues
-a *new* hostname: repeat steps 2–4 (step 5 is one-time per site URL).
+1. **The build-time value must be the real backend.** `NEXT_PUBLIC_API_URL`
+   is statically inlined by vinext/rolldown; there is no runtime lookup.
+   - Local builds: `frontend/.env.production.local` →
+     `NEXT_PUBLIC_API_URL=https://spicikles.onrender.com`
+   - Cloudflare Workers Builds (push-to-deploy): the same value must be set
+     as a **build environment variable** in the dashboard, because the
+     git-ignored `.env.production.local` does not exist on a CI runner.
+   - **If neither is present the build still comes out right** —
+     `next.config.mjs` and `lib/socket.ts` both fall back to the production
+     backend. A missing build variable can no longer publish a Worker whose
+     API calls are refused by Cloudflare's edge (Error 1003).
+2. **The backend must allow the browser origin.** `backend/.env` (and the
+   Render service's environment) —
+   `CORS_ORIGINS` must include
+   `https://spicikles-frontend.jibujewin125.workers.dev` (Socket.IO
+   connects cross-origin; same-origin `/api` calls bypass CORS).
 
-**Stability upgrade path (free, requires a domain you own):** a named tunnel
-`spicikles-backend` was already created — ID
-`e0b61451-37b2-4e80-bae3-1e45d619009a`; its connector credentials sit in
-`backend/.cloudflared/tunnel-credentials.json` (git-ignored). Attach your
-zone's hostname to that tunnel (`cf` → tunnels routes; or dashboards →
-Zero Trust → Tunnels), then point `.env.production.local` at that hostname —
-URL never changes again.
+Redeploying after a backend or configuration change:
+`cd frontend && npx vinext-cloudflare deploy`.
+
+**Keep-alive:** the Render Free instance spins down after 15 minutes without
+inbound traffic and takes ~25 s to wake. `infra/keepalive-worker/` is a
+Cloudflare Worker with a 10-minute cron trigger that pings `/health`, so the
+instance stays awake. Check it with `GET /ping` on that Worker.
+
+**If the API suddenly answers 403 on every request:** the deployed Worker is
+almost certainly a CI build whose `NEXT_PUBLIC_API_URL` was unset, so its
+`/api/*` rewrite points at a loopback address and Cloudflare answers
+Error 1003. Confirm by checking the live `Content-Security-Policy` header —
+its `connect-src` must list `https://spicikles.onrender.com`. Fix by setting
+the build environment variable and redeploying.
 
 **Known pre-existing backend issue** (not deployment-related): the
 `spices_board` scraper passes an ISO string for `auction_date` where a

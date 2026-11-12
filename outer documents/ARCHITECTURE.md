@@ -107,12 +107,13 @@ frontend/app/[locale]/
 Next.js rewrites handle the backend proxy in production:
 
 ```
-/api/:path*        →  http://localhost:8000/:path*
-/uploads/:path*    →  http://localhost:8000/uploads/:path*
+/api/:path*        →  https://spicikles.onrender.com/:path*
+/uploads/:path*    →  https://spicikles.onrender.com/uploads/:path*
 ```
 
 The frontend `lib/api.ts` client always calls `/api/*` — never the backend directly. This means:
-- In development, Next.js dev server proxies `/api` to `:8000`
+- In development the Next.js dev server proxies `/api` to the
+  backend origin from `NEXT_PUBLIC_API_URL`
 - In Docker/production, the frontend container proxies to the backend container
 - CORS is not needed between frontend and backend in this setup
 

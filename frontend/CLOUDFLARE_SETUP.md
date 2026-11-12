@@ -123,6 +123,29 @@ template and real env files are git-ignored. Keep dashboard and
 `.env.production.local` in sync (single drift trap — documented in
 `DEPLOYMENT.md`).
 
+> **Set `NEXT_PUBLIC_API_URL` on the build, not only as a runtime var.**
+> The runtime var satisfies the configuration check; it does **not** feed the
+> build-time inlining. If a push-to-deploy build runs without the build
+> variable, the Worker is published with its `/api/*` rewrite pointing at a
+> loopback address, and Cloudflare's edge answers every API call with
+> **Error 1003 — "Direct IP access not allowed"** (HTTP 403). The symptom is
+> a half-working app: the page shell and static assets load, every data
+> call fails. `next.config.mjs` and `lib/socket.ts` now fall back to the
+> production backend, so this cannot ship a broken Worker again — but the
+> build variable should still be set.
+
+### Verifying a deployment is correctly wired
+
+```powershell
+# 1. The live CSP must list the real backend, not a loopback address.
+curl -sI https://spicikles-frontend.jibujewin125.workers.dev/ |
+  Select-String "content-security-policy"
+
+# 2. The API must answer, not 403.
+curl -s https://spicikles-frontend.jibujewin125.workers.dev/api/health
+#    -> {"status":"healthy","version":"1.0.0"}
+```
+
 ## Enabling runtime logs (optional, free)
 
 The beta `cf` CLI typed config cannot yet declare observability, so if request-
@@ -139,31 +162,35 @@ The frontend routes all API traffic through same-origin paths:
 /uploads/*  →  ${NEXT_PUBLIC_API_URL}/uploads/*
 ```
 
-Today the public reachability comes from a **Cloudflare Quick Tunnel** from
-the developer machine (`cf tunnels quick-start http://localhost:8000`),
-free and without a domain. The current public backend URL is baked into
-`frontend/.env.production.local`. Full procedure, the URL-rotation steps and
-the named-tunnel upgrade path are documented in `DEPLOYMENT.md` →
-"Connecting the backend". Requirements checklist whenever the backend URL
+Today the backend is **deployed on Render** at `https://spicikles.onrender.com`
+(Docker runtime, Free instance). The public backend URL is baked into the
+Worker and client bundles at build time. Full deployment procedure is in
+`render-manual-deployment-guide.md`; the frontend wiring is in `DEPLOYMENT.md`
+→ "Connecting the backend". Requirements checklist whenever the backend URL
 changes:
 
 1. Update `NEXT_PUBLIC_API_URL` in **`frontend/.env.production.local`**
-   (production builds) — `.env.local` keeps the dev value `http://localhost:8000`.
-   Note the env precedence gotcha: `.env.local` **outranks** `.env.production`,
-   so the production value must live in `.env.production.local`, not
-   `.env.production`.
+   (local production builds) AND as a **build environment variable** in the
+   Workers Builds dashboard (push-to-deploy builds). Note the env precedence
+   gotcha: `.env.local` **outranks** `.env.production`, so the production
+   value must live in `.env.production.local`, not `.env.production`.
 2. Redeploy: `cd frontend && npx vinext-cloudflare deploy` (no need to add a
    Worker var; the value is statically inlined into the worker and client
    bundles at build time).
-3. `backend/.env` `CORS_ORIGINS` must include
+3. The Render service's `CORS_ORIGINS` must include
    `https://spicikles-frontend.jibujewin125.workers.dev` (socket.io chat
    connects cross-origin; same-origin `/api` calls bypass CORS), then
-   restart uvicorn.
+   restart the service.
 4. Cookies remain hard-coded `Secure`/HttpOnly with `SameSite=Lax`; they bind
    to the `*.workers.dev` origin via the same-origin proxy, so no cookie
    domain configuration is needed.
 5. Re-smoke: `/api/health` → 200, `POST /api/auth/login` with dummy creds →
    401 FastAPI JSON (proves the pipeline without creating accounts).
+
+**Keep-alive:** the Render Free instance spins down after 15 minutes without
+inbound traffic. `infra/keepalive-worker/` pings it every 10 minutes from a
+Cloudflare cron trigger so it stays awake; `GET /ping` on that Worker reports
+the last ping result.
 
 ## Supabase
 

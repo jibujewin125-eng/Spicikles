@@ -236,7 +236,7 @@ TEST_MODE=1  # Required for pytest
 
 ### Frontend (`frontend/.env.local`)
 ```
-NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_API_URL=https://spicikles.onrender.com
 ```
 
 ---

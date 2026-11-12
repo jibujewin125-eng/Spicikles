@@ -9,12 +9,12 @@ import createNextIntlPlugin from "next-intl/plugin";
 // This module is evaluated at import time, BEFORE the bundler's `config()`
 // hook loads the .env files into process.env. Anything read at module scope
 // therefore saw an undefined environment and silently fell back to the
-// localhost defaults below — while the same variable read INSIDE a function
-// (see `rewrites()`) resolved correctly, because by then the bundler had
+// default below — while the same variable read INSIDE a function (see
+// `rewrites()`) resolved correctly, because by then the bundler had
 // populated process.env.
 //
 // That split produced a deployed Content-Security-Policy whose connect-src
-// allowed `http://localhost:8000` instead of the real backend origin. The
+// allowed the development origin instead of the real backend origin. The
 // browser then refused the Socket.IO connection to the backend with a CSP
 // violation, even though the API rewrite pointed at the right host.
 //
@@ -42,7 +42,19 @@ for (const file of [`.env.${envMode}.local`, ".env.local", `.env.${envMode}`, ".
 // The previous frontend/i18n.ts was removed during the vinext migration.
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
-const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+// The backend origin. This is the single source both the CSP and the /api
+// rewrite read, so the two can never disagree.
+//
+// The default is the PRODUCTION backend, not a development address. A
+// build that runs with no environment at all — a CI runner, where the
+// git-ignored .env files do not exist — would otherwise bake a development
+// origin into the Worker. The Cloudflare edge refuses a request aimed at
+// such an address (Error 1003, "direct IP access not allowed"), so every
+// /api/* call would answer 403. Local development is unaffected:
+// .env.local supplies the development origin there.
+const DEFAULT_BACKEND_URL = "https://spicikles.onrender.com";
+
+const backendUrl = process.env.NEXT_PUBLIC_API_URL || DEFAULT_BACKEND_URL;
 const wsUrl = backendUrl.replace("http", "ws");
 const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://awnxuozplkeiwbcwstsc.supabase.co";
 const supabaseWs = supabaseHost.replace("https", "wss");
@@ -83,7 +95,7 @@ const nextConfig = {
     ],
   },
   async rewrites() {
-    const backend = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const backend = process.env.NEXT_PUBLIC_API_URL || DEFAULT_BACKEND_URL;
     return [
       {
         source: "/uploads/:path*",

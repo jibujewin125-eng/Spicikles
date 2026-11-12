@@ -1,7 +1,8 @@
 import { test as base, Page, BrowserContext } from "@playwright/test";
 
+// The frontend under test. The backend is reached through the frontend's own
+// /api proxy, so no backend address is needed here.
 const BASE_URL = "http://localhost:6174";
-const API_URL = "http://localhost:8000";
 
 type AuthFixtures = {
   authedContext: BrowserContext;

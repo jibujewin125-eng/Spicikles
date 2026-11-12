@@ -352,7 +352,7 @@ Additional security headers:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `NEXT_PUBLIC_API_URL` | No | `http://localhost:8000` | Backend URL for API proxy |
+| `NEXT_PUBLIC_API_URL` | No | `https://spicikles.onrender.com` | Backend URL for API proxy |
 | `NEXT_PUBLIC_SUPABASE_URL` | No | `https://tosvyitvlewkwzbueuqs.supabase.co` | Supabase URL for CSP/connect-src |
 
 ---

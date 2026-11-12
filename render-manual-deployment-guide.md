@@ -259,7 +259,7 @@ Free instance reality: **0.1 CPU / 512 MB RAM / spin-down after 15 min without i
     - `GET https://<your-service>.onrender.com/docs` → Swagger UI
     - `GET https://<your-service>.onrender.com/health` after ~1 min idles, to feel the spin-up latency
 
-**Post-deploy plumbing (optional):** point `CORS_ORIGINS` at the frontend origin you actually use, and set the frontend's API base URL to this backend URL (`frontend/next.config.mjs` currently rewrites `/api/*` to `localhost:8000` — adjust when wiring).
+**Post-deploy plumbing (optional):** point `CORS_ORIGINS` at the frontend origin you actually use, and set the frontend's API base URL to this backend URL (`frontend/next.config.mjs` rewrites `/api/*` to `NEXT_PUBLIC_API_URL`, which must resolve to the deployed backend — see `frontend/DEPLOYMENT.md` → "Connecting the backend").
 
 ---
 

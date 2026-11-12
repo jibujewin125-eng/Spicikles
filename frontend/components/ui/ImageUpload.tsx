@@ -61,8 +61,9 @@ export function ImageUpload({
       // Same-origin via the /api proxy: the HttpOnly session cookie travels
       // with the request. A direct cross-origin fetch to the backend would
       // NOT carry the cookie (it belongs to the frontend origin), so auth
-      // would fail in production. next dev rewrites /api to localhost:8000;
-      // the deployed Worker proxy forwards it to the backend.
+      // would fail in production. In development the proxy forwards to the
+      // backend origin from NEXT_PUBLIC_API_URL; the deployed Worker proxy
+      // forwards it the same way.
       const res = await fetch('/api/upload/image', {
         method: 'POST',
         body: formData,
