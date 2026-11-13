@@ -104,6 +104,69 @@ def ensure_postgis_extension() -> bool:
     return True
 
 
+def ensure_supabase_roles() -> bool:
+    """Create the ``anon`` and ``authenticated`` roles when they are missing.
+
+    Supabase provisions these two roles on every project: ``anon`` for
+    unauthenticated API traffic and ``authenticated`` for a signed-in
+    session. The migration chain's privilege statements name them
+    directly::
+
+        REVOKE ALL ON TABLE public.app_reviews FROM anon, authenticated
+
+    On a database that is not a Supabase project those roles do not exist,
+    and PostgreSQL refuses the statement with
+    ``UndefinedObjectError: role "anon" does not exist``. That is not a
+    cosmetic difference: the failing statement aborts the whole
+    transaction, so the revision never completes, the application never
+    finishes startup, and in CI the backend never becomes healthy.
+
+    Creating the roles makes a plain PostgreSQL database behave like the
+    production one, so the same privilege statements run everywhere and
+    the chain cannot drift between environments.
+
+    ``CREATE ROLE`` needs CREATEROLE, which the application's own role may
+    not have. That is fine here: on a database that already has the roles
+    (production) nothing is executed at all, and a privilege failure is
+    reported and tolerated rather than raised — the privilege statement
+    that follows fails loudly anyway if the roles are genuinely unusable.
+    """
+    bind = _bind()
+
+    try:
+        present = set(
+            bind.execute(
+                sa.text(
+                    "SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')"
+                )
+            ).scalars()
+        )
+    except Exception as exc:  # noqa: BLE001 — see docstring.
+        logger.warning("could not inspect the postgres roles (%s); continuing", exc)
+        return False
+
+    missing = [name for name in ("anon", "authenticated") if name not in present]
+    if not missing:
+        logger.info("the anon and authenticated roles already exist - skipping")
+        return False
+
+    created: list[str] = []
+    for name in missing:
+        try:
+            op.execute(
+                f"CREATE ROLE {name} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE"
+            )
+            created.append(name)
+        except Exception as exc:  # noqa: BLE001 — a privilege failure is
+            # reported and tolerated; the statements that name the role
+            # fail loudly if the role really is unusable.
+            logger.warning("could not create the %s role (%s); continuing", name, exc)
+
+    if created:
+        logger.info("created the postgres roles: %s", ", ".join(created))
+    return bool(created)
+
+
 def self_heal_baseline() -> None:
     """Re-assert the model schema baseline in place (idempotent).
 
@@ -120,13 +183,16 @@ def self_heal_baseline() -> None:
 
     PostGIS is enabled first: the model schema declares a ``geography``
     column, which cannot be created on a database where the extension is
-    missing.
+    missing. The Supabase roles ``anon`` and ``authenticated`` are created
+    next, because the privilege statements further down the chain name them
+    and a missing role aborts the whole revision.
     """
     bind = _bind()
     import app.models  # noqa: F401  # registers every model on Base.metadata
     from app.core.database import Base
 
     ensure_postgis_extension()
+    ensure_supabase_roles()
     Base.metadata.create_all(bind=bind)
 
 

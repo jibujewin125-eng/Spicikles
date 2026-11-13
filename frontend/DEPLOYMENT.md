@@ -195,7 +195,12 @@ deployment.
    components unrelated to this deployment (auth provider, notification
    context, admin section files). Tracked for a dedicated refactor with QA;
    intentionally not modified during deployment.
-5. **Node 22.22.2 / npm 10.9.7** verified as the working toolchain.
+5. **Node 24 LTS ("Krypton") / npm 11.19.1** verified as the working
+   toolchain. The `engines` field in `package.json` and `frontend/package.json`
+   declares `^24.22.0`, and CI pins the same line. Node 26 is deliberately
+   avoided: it exposes a native `localStorage` global that shadows jsdom's and
+   breaks the theme tests. Use `fnm use 24` (or the `fnm` default) inside
+   the project.
 
 ## Recovery / rollback
 

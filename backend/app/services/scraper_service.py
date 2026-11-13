@@ -218,9 +218,7 @@ async def scrape_with_retry(
             # network, server error, parse) must not abort the retry loop.
             logger.error(f"{name} attempt {attempt}/{max_retries} failed: {e}")
             if is_permanent_http_error(e):
-                logger.warning(
-                    f"{name} failed permanently ({e}) — not retrying"
-                )
+                logger.warning(f"{name} failed permanently ({e}) — not retrying")
                 break
         if attempt < max_retries:
             delay = base_delay_seconds * (2 ** (attempt - 1))

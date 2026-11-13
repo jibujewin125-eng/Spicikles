@@ -12,5 +12,8 @@
     "build:vinext": "npm --prefix frontend run build:vinext",
     "start:vinext": "npm --prefix frontend run start:vinext",
     "deploy:vinext": "npm --prefix frontend run deploy:vinext"
+  },
+  "engines": {
+    "node": "^24.22.0"
   }
 }

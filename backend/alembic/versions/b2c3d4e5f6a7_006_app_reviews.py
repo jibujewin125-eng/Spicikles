@@ -39,7 +39,29 @@ def upgrade() -> None:
     # Server-only posture, matching 007_help_desk_rls.sql. Every statement is
     # naturally repeatable: REVOKE and ENABLE/FORCE ROW LEVEL SECURITY do not
     # duplicate.
-    op.execute("REVOKE ALL ON TABLE public.app_reviews FROM anon, authenticated")
+    #
+    # The REVOKE names the Supabase roles `anon` and `authenticated`. They
+    # are created by the baseline (app.migration_guards.ensure_supabase_roles)
+    # so a plain PostgreSQL has them too, but the statement still only
+    # revokes from the roles that are actually present: a missing role
+    # would abort the whole revision, and revoking from a role that does
+    # not exist has no meaning anyway.
+    op.execute(
+        """
+        DO $$
+        DECLARE
+            role_name text;
+        BEGIN
+            FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+                    EXECUTE format(
+                        'REVOKE ALL ON TABLE public.app_reviews FROM %I', role_name
+                    );
+                END IF;
+            END LOOP;
+        END $$;
+        """
+    )
     op.execute("ALTER TABLE public.app_reviews ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE public.app_reviews FORCE  ROW LEVEL SECURITY")
 

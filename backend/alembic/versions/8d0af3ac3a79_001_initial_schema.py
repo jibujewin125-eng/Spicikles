@@ -39,7 +39,7 @@ def upgrade() -> None:
         return
     import app.models  # noqa: F401  # registers every model on Base.metadata
     from app.core.database import Base
-    from app.migration_guards import ensure_postgis_extension
+    from app.migration_guards import ensure_postgis_extension, ensure_supabase_roles
 
     # The model schema declares `traders.location` as geography(POINT, 4326).
     # `geography` is a PostGIS type, so a database without the extension
@@ -47,6 +47,12 @@ def upgrade() -> None:
     # it first; the step is idempotent and a no-op where PostGIS is already
     # installed (production).
     ensure_postgis_extension()
+
+    # The privilege statements further down the chain name the Supabase
+    # roles `anon` and `authenticated`. On a plain PostgreSQL database they
+    # do not exist and the statement aborts the revision, so they are
+    # created here — before any revision that needs them can run.
+    ensure_supabase_roles()
 
     Base.metadata.create_all(bind=op.get_bind())
 
