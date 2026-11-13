@@ -196,17 +196,17 @@ def upgrade() -> None:
     )
     op.execute(
         """
-        INSERT INTO platform_settings (key, value, value_type, category, description, is_public) VALUES
+        INSERT INTO platform_settings (key, value, value_type, category, description, is_public, version) VALUES
             ('platform.display_name', '"Spicikles"'::jsonb, 'string', 'general',
-             'Platform name. Shown in the site footer and returned by GET /public/settings.', TRUE),
+             'Platform name. Shown in the site footer and returned by GET /public/settings.', TRUE, 1),
             ('platform.support_email', '"hello@spicikles.com"'::jsonb, 'string', 'general',
-             'Support address. Shown in the site footer and returned by GET /public/settings.', TRUE),
+             'Support address. Shown in the site footer and returned by GET /public/settings.', TRUE, 1),
             ('marketplace.bid_max_active_days', '30'::jsonb, 'integer', 'marketplace',
-             'Maximum number of days a trader bid may remain active. Enforced when a listing is created. Range 1-365.', FALSE),
+             'Maximum number of days a trader bid may remain active. Enforced when a listing is created. Range 1-365.', FALSE, 1),
             ('verification.auto_approve', 'false'::jsonb, 'boolean', 'verification',
-             'When enabled, newly registered traders are approved on creation. Enforced during registration. Intended for testing only.', FALSE),
+             'When enabled, newly registered traders are approved on creation. Enforced during registration. Intended for testing only.', FALSE, 1),
             ('security.session_idle_timeout_minutes', '30'::jsonb, 'integer', 'security',
-             'Lifetime of newly issued access tokens, in minutes. Enforced at sign-in, two-factor sign-in and refresh. Range 5-1440.', FALSE)
+             'Lifetime of newly issued access tokens, in minutes. Enforced at sign-in, two-factor sign-in and refresh. Range 5-1440.', FALSE, 1)
         ON CONFLICT (key) DO NOTHING;
         """
     )

@@ -66,7 +66,20 @@ jobs:
         # 2.28.3). Migrations use no TimescaleDB-specific SQL, so any
         # PG15-compatible image works; the pinned tag keeps builds
         # reproducible.
-        image: timescale/timescaledb:2.28.3-pg15
+        #
+        # PostGIS (2026-11): the schema declares `traders.location` as
+        # geography(POINT, 4326) — a PostGIS type — and the proximity queries
+        # use ST_SetSRID / ST_MakePoint / ST_Distance / ST_DWithin / ST_X /
+        # ST_Y, all of which are core PostGIS. The TimescaleDB image ships no
+        # PostGIS, so the schema baseline failed on CI with
+        # `type "geography" does not exist`. TimescaleDB itself is unused by
+        # the application (no hypertable or continuous-aggregate usage
+        # anywhere in backend/app), so the image moves to the official PostGIS
+        # build on the SAME PostgreSQL major (15). The migration chain also
+        # enables the extension itself
+        # (app/migration_guards.ensure_postgis_extension), so the schema does
+        # not depend on the image's init scripts.
+        image: postgis/postgis:15-3.7
         env:
           POSTGRES_USER: spicikles
           POSTGRES_PASSWORD: spicikles_pass

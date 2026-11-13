@@ -39,6 +39,14 @@ def upgrade() -> None:
         return
     import app.models  # noqa: F401  # registers every model on Base.metadata
     from app.core.database import Base
+    from app.migration_guards import ensure_postgis_extension
+
+    # The model schema declares `traders.location` as geography(POINT, 4326).
+    # `geography` is a PostGIS type, so a database without the extension
+    # cannot create that column ("type \"geography\" does not exist"). Enable
+    # it first; the step is idempotent and a no-op where PostGIS is already
+    # installed (production).
+    ensure_postgis_extension()
 
     Base.metadata.create_all(bind=op.get_bind())
 

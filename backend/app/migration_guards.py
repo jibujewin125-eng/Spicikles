@@ -32,8 +32,9 @@ model schema in place before its own statements run.
 
 import logging
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 logger = logging.getLogger("alembic.migration_guards")
 
@@ -49,6 +50,60 @@ def _bind():
     return op.get_bind()
 
 
+def ensure_postgis_extension() -> bool:
+    """Ensure the PostGIS extension is enabled before any geography column exists.
+
+    ``traders.location`` is a ``geography(POINT, 4326)`` column (GeoAlchemy2),
+    and PostGIS's SQL functions are used for the proximity queries. ``geography``
+    is a PostGIS type, so a database without the extension cannot even create
+    that column: PostgreSQL fails with
+    ``UndefinedObjectError: type "geography" does not exist``.
+
+    Nothing in the application created the extension, so the database had to
+    have it pre-installed by whoever provisioned it (production's managed
+    PostgreSQL does). A freshly created CI database does not, which is why the
+    schema baseline failed there.
+
+    The extension is enabled HERE, in the migration chain, rather than relying
+    on the database image's own init scripts: the chain then works on any
+    PostgreSQL that has the extension *available*, regardless of how the
+    database was created.
+
+    ``CREATE EXTENSION IF NOT EXISTS`` is idempotent, so on a database that
+    already has PostGIS (production) this changes nothing.
+
+    Creating an extension requires privileges the application's own role may
+    not have. That is fine: the guard only has to act where the extension is
+    genuinely missing, and a database that already has PostGIS (production)
+    never reaches the DDL at all — it is only inspected. A privilege failure
+    is therefore reported and tolerated rather than raised; the schema
+    baseline that follows fails loudly anyway if the type really is
+    unavailable.
+    """
+    bind = _bind()
+
+    already_installed = bind.execute(
+        sa.text("SELECT 1 FROM pg_extension WHERE extname = 'postgis'")
+    ).scalar()
+    if already_installed:
+        logger.info("postgis extension is already enabled — skipping")
+        return False
+
+    try:
+        op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
+    except Exception as exc:  # noqa: BLE001 — see docstring.
+        logger.warning(
+            "could not enable the postgis extension (%s); continuing — if the "
+            "geography type is genuinely unavailable the schema baseline will "
+            "fail with a clear error",
+            exc,
+        )
+        return False
+
+    logger.info("postgis extension is enabled")
+    return True
+
+
 def self_heal_baseline() -> None:
     """Re-assert the model schema baseline in place (idempotent).
 
@@ -62,11 +117,16 @@ def self_heal_baseline() -> None:
     8d0af3ac3a79 with no tables gets the full model schema before the first
     guarded ALTER runs, and an up-to-date database spends a few existence
     checks and changes nothing.
+
+    PostGIS is enabled first: the model schema declares a ``geography``
+    column, which cannot be created on a database where the extension is
+    missing.
     """
     bind = _bind()
     import app.models  # noqa: F401  # registers every model on Base.metadata
     from app.core.database import Base
 
+    ensure_postgis_extension()
     Base.metadata.create_all(bind=bind)
 
 
@@ -132,13 +192,30 @@ def ensure_column(table: str, column: sa.Column) -> bool:
     return True
 
 
+def _index_column(spec):
+    """Render one index column specification for ``CREATE INDEX``.
+
+    A plain identifier is a column name and is rendered as such. Anything
+    else is a SQL fragment — ``"created_at DESC"`` — and must be rendered
+    VERBATIM. A bare string would be quoted as an identifier instead
+    (``CREATE INDEX ... ON t ("created_at DESC")``), which PostgreSQL
+    rejects with ``column "created_at DESC" does not exist``.
+
+    That failure only appears on a database where the index does not exist
+    yet, so a database that already carries the index never noticed.
+    """
+    if isinstance(spec, str) and not spec.isidentifier():
+        return sa.text(spec)
+    return spec
+
+
 def ensure_index(table: str, name: str, columns, unique: bool = False) -> bool:
     """Create the named index unless an index of that name already exists."""
     existing = {i["name"] for i in sa.inspect(_bind()).get_indexes(table)}
     if name in existing:
         logger.info("index %s already exists — skipping", name)
         return False
-    op.create_index(name, table, columns, unique=unique)
+    op.create_index(name, table, [_index_column(c) for c in columns], unique=unique)
     return True
 
 
@@ -201,7 +278,9 @@ def ensure_foreign_key(
     if any(_fk_matches(fk, name, local_cols, ref_table) for fk in fks):
         logger.info("foreign key %s already exists — skipping", name)
         return False
-    op.create_foreign_key(name, table, ref_table, local_cols, ref_cols, ondelete=ondelete)
+    op.create_foreign_key(
+        name, table, ref_table, local_cols, ref_cols, ondelete=ondelete
+    )
     return True
 
 
