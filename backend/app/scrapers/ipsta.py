@@ -6,7 +6,7 @@ from httpx import AsyncClient
 
 from app.core.database import async_session_factory
 from app.scrapers import kisandeals
-from app.services.scraper_service import BaseScraper
+from app.services.scraper_service import BaseScraper, is_permanent_http_error
 
 logger = logging.getLogger("spicikles.scraper.ipsta")
 
@@ -49,6 +49,7 @@ class IpstaScraper(BaseScraper):
                 # heterogeneous failure modes (timeout, markup change, rate-limit,
                 # SSL, parse error) all mean the same thing — no price today.
                 logger.warning(f"KisanDeals black pepper scrape failed: {e}")
+                result["permanent"] = is_permanent_http_error(e)
 
             if not price:
                 try:
@@ -64,6 +65,10 @@ class IpstaScraper(BaseScraper):
                 except Exception as e:  # noqa: BLE001 — external CML fallback
                     # scrape: same heterogeneous-failure surface as primary.
                     logger.warning(f"CML black pepper fallback failed: {e}")
+                    # The fallback is the LAST attempt, so its verdict is the
+                    # final one: a permanent refusal here means waiting cannot
+                    # help, and the retry loop can stop instead of backing off.
+                    result["permanent"] = is_permanent_http_error(e)
 
         if not price:
             logger.warning("Black pepper: no source returned a price")

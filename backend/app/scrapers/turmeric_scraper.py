@@ -6,7 +6,7 @@ from httpx import AsyncClient
 
 from app.core.database import async_session_factory
 from app.scrapers import kisandeals
-from app.services.scraper_service import BaseScraper
+from app.services.scraper_service import BaseScraper, is_permanent_http_error
 
 logger = logging.getLogger("spicikles.scraper.turmeric")
 
@@ -46,6 +46,7 @@ class TurmericScraper(BaseScraper):
             except Exception as e:  # noqa: BLE001 — KisanDeals turmeric scrape
                 # failure modes (timeout, 403, HTML change, parse error) all mean no price.
                 logger.warning(f"KisanDeals turmeric scrape failed: {e}")
+                result["permanent"] = is_permanent_http_error(e)
 
             if not price:
                 try:
@@ -63,6 +64,10 @@ class TurmericScraper(BaseScraper):
                 except Exception as e:  # noqa: BLE001 — CML turmeric fallback
                     # scrape: network/timeout/parse failures all recoverable.
                     logger.warning(f"CML turmeric fallback failed: {e}")
+                    # The fallback is the LAST attempt, so its verdict is the
+                    # final one: a permanent refusal here means waiting cannot
+                    # help, and the retry loop can stop instead of backing off.
+                    result["permanent"] = is_permanent_http_error(e)
 
         if price:
             commodity = "turmeric"

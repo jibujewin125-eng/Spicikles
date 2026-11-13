@@ -5,6 +5,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 
+import httpx
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
 from sqlalchemy import delete, desc, select, text
@@ -145,6 +146,27 @@ def record_scrape_result(name: str, success: bool, duration_ms: float):
         get_circuit_breaker(name).record_failure()
 
 
+def is_permanent_http_error(exc: BaseException) -> bool:
+    """Whether a failed fetch cannot succeed by trying again.
+
+    A 4xx other than 408 (Request Timeout) and 429 (Too Many Requests) is
+    the server refusing the request: an origin that blocks this IP
+    (kisandeals.com answers HTTP 403 to Render's datacenter egress), a path
+    that no longer exists, a resource that is not published. Asking again
+    cannot change the answer, so retrying only burns the scrape budget —
+    three attempts with 60 s and 120 s of backoff hold the event loop for
+    three minutes per commodity, on a 0.1-CPU instance whose API traffic
+    shares that loop.
+
+    408 and 429 are the exceptions: the server explicitly asked us to come
+    back later, so those ARE worth retrying.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        return 400 <= status < 500 and status not in (408, 429)
+    return False
+
+
 async def scrape_with_retry(
     name: str,
     fn: Callable[[], Awaitable[dict]],
@@ -163,20 +185,43 @@ async def scrape_with_retry(
         }
 
     start = time.monotonic()
+    attempts_made = 0
     for attempt in range(1, max_retries + 1):
+        attempts_made = attempt
         try:
             result = await fn()
-            if result.get("scrape_status") != "failed":
+            status = result.get("scrape_status")
+            # "partial" means every source was reachable but none of them
+            # carried a price — the spices board scraper sets it when the
+            # archive JSON, the table fallback and the commoditymarketlive
+            # fallback all come up empty. It is a FAILURE: recorded as a
+            # success it was never retried, the health endpoint showed green,
+            # and the rate went stale with nobody noticing.
+            if status not in ("failed", "partial"):
                 duration_ms = (time.monotonic() - start) * 1000
                 record_scrape_result(name, True, duration_ms)
                 result["duration_ms"] = round(duration_ms, 1)
                 return result
             logger.warning(
-                f"{name} returned status=failed on attempt {attempt}/{max_retries}"
+                f"{name} returned status={status} on attempt {attempt}/{max_retries}"
             )
+            # The scraper already decided the failure cannot be fixed by
+            # asking again (a blocked origin, a permanent 4xx). Stop here
+            # instead of waiting out the backoff for an answer that will
+            # not change.
+            if result.get("permanent"):
+                logger.warning(
+                    f"{name} failed permanently ({result.get('error')}) — not retrying"
+                )
+                break
         except Exception as e:  # noqa: BLE001 — any retry-level failure (timeout,
             # network, server error, parse) must not abort the retry loop.
             logger.error(f"{name} attempt {attempt}/{max_retries} failed: {e}")
+            if is_permanent_http_error(e):
+                logger.warning(
+                    f"{name} failed permanently ({e}) — not retrying"
+                )
+                break
         if attempt < max_retries:
             delay = base_delay_seconds * (2 ** (attempt - 1))
             logger.info(f"Retrying {name} in {delay:.0f}s...")
@@ -184,7 +229,9 @@ async def scrape_with_retry(
 
     duration_ms = (time.monotonic() - start) * 1000
     record_scrape_result(name, False, duration_ms)
-    logger.error(f"{name} failed after {max_retries} attempts ({duration_ms:.0f}ms)")
+    logger.error(
+        f"{name} failed after {attempts_made} attempt(s) ({duration_ms:.0f}ms)"
+    )
     return {
         "scrape_status": "failed",
         "name": name,

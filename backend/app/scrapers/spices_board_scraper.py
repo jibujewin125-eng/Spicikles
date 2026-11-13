@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 
 from app.core.database import async_session_factory
 from app.scrapers import commoditymarketlive, spicesboard
-from app.services.scraper_service import BaseScraper
+from app.services.scraper_service import BaseScraper, is_permanent_http_error
 
 logger = logging.getLogger("spicikles.scraper.spices_board")
 
@@ -153,6 +153,9 @@ class SpicesBoardScraper(BaseScraper):
             except Exception as e:  # noqa: BLE001 — a candidate path that
                 # 403s, 404s or times out is skipped; the next may work.
                 logger.warning(f"CML cardamom candidate failed ({url}): {e}")
+                # The LAST candidate's verdict is the final one, so the retry
+                # loop can tell a permanent refusal from a transient failure.
+                result["permanent"] = is_permanent_http_error(e)
                 continue
 
             price = commoditymarketlive.extract_price(resp.text, "cardamom")
@@ -295,6 +298,10 @@ class SpicesBoardScraper(BaseScraper):
                 await self.send_alert_email("parse_error", detail)
                 await self.set_last_known_indicative(db, "cardamom")
                 result["scrape_status"] = "failed"
+                # A permanent refusal (a 4xx other than 408/429) cannot be
+                # fixed by waiting; the retry loop uses this to stop instead
+                # of backing off three times for the same answer.
+                result["permanent"] = is_permanent_http_error(e)
                 await self._apply_cml_fallback(db, result)
 
             await db.commit()

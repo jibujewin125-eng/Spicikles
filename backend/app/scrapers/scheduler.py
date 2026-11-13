@@ -11,6 +11,9 @@ from app.services.scraper_service import check_data_freshness, scrape_with_retry
 logger = logging.getLogger("spicikles.scheduler")
 scheduler = AsyncIOScheduler()
 
+# Guards against two scrape rounds running at once — see daily_scrape().
+_scrape_lock = asyncio.Lock()
+
 
 async def scrape_spices_board():
     from app.scrapers.spices_board_scraper import run_spices_board_scrape
@@ -43,6 +46,34 @@ async def scrape_nutmeg():
 
 
 async def daily_scrape():
+    """Run every commodity scraper once.
+
+    The startup scrape (backend/app/main.py) and this scheduled job can fire
+    at the same moment: the scheduler is started BEFORE the startup task is
+    created, so a process that boots close to 06:00 or 18:00 IST would run
+    two identical scrape rounds against the same origins at once. APScheduler's
+    ``max_instances`` cannot see the startup task — it is a plain asyncio
+    task, not an APScheduler job — so the guard has to live here.
+
+    Two rounds at once mean two simultaneous requests to every source from
+    one IP (an anti-bot trigger), two database sessions writing the same
+    rows, and twice the parsing load on a 0.1-CPU instance.
+
+    The second run is SKIPPED rather than queued: waiting for the first to
+    finish and then scraping again would only repeat the work.
+    """
+    if _scrape_lock.locked():
+        logger.warning(
+            "A scrape run is already in progress — skipping this run to avoid "
+            "scraping the same sources twice at once"
+        )
+        return {"scrape_status": "skipped", "reason": "already_running"}
+
+    async with _scrape_lock:
+        return await _run_daily_scrape()
+
+
+async def _run_daily_scrape():
     logger.info("Starting daily scrape run")
 
     scrapers = [
@@ -104,11 +135,25 @@ def start_scheduler():
     if scheduler.running:
         return
 
+    # APScheduler's default misfire_grace_time is ONE SECOND: a job that
+    # fires even slightly late is marked MISSED and never runs again. On a
+    # 0.1-CPU instance where every HTML parse blocks the event loop for
+    # tenths of a second (and a scrape can block it for minutes), a cron
+    # trigger is routinely missed by more than a second — the 06:00/18:00 IST
+    # scrape would silently not happen. Ten minutes of grace turns a late
+    # wake-up into a run instead of a silent skip.
+    #
+    # coalesce=True folds several missed runs into one, and max_instances=1
+    # keeps APScheduler from starting a second run of its own while one is
+    # still going.
     scheduler.add_job(
         daily_scrape,
         CronTrigger(hour="6,18", minute=0, timezone="Asia/Kolkata"),
         id="daily_scrape",
         replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
     )
 
     scheduler.add_job(
@@ -116,6 +161,9 @@ def start_scheduler():
         IntervalTrigger(hours=1),
         id="hourly_health_check",
         replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
     )
 
     scheduler.start()
