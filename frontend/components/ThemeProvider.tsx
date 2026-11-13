@@ -37,8 +37,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // than the server-rendered value. The server emits two media-qualified
     // tags (one per colour scheme); the browser picks whichever matches the
     // OS. That is wrong once the user picks light or dark explicitly, so
-    // collapse them into a single unconditional tag carrying the app's
-    // actual theme colour.
+    // the FIRST tag becomes unconditional and carries the app's actual
+    // theme colour.
+    //
+    // The second tag is deliberately NOT removed from the document. React
+    // rendered it and still owns it: removing it out from under React left
+    // the reconciler holding a detached node, and its next unmount tried
+    // `node.parentNode.removeChild(node)` on a node whose parent was already
+    // gone — "Cannot read properties of null (reading 'removeChild')", which
+    // took the whole page down with it. Instead the tag is neutralised with
+    // a media query that can never match, so exactly one effective
+    // theme-color remains and React's tree stays intact.
     const themeColorMap = { dark: "#090909", light: "#F8F7F4" }
     const color = themeColorMap[resolved]
     const metas = Array.from(
@@ -55,7 +64,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           meta.removeAttribute("media")
           meta.setAttribute("content", color)
         } else {
-          meta.remove()
+          // Never matches, so this tag is inert — but it stays in the DOM
+          // because React owns it.
+          meta.setAttribute("media", "not all")
         }
       })
     }
