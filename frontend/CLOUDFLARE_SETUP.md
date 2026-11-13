@@ -114,7 +114,7 @@ renaming.
 
 | Variable | Value | Why |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | `https://spicikles.onrender.com` (Render backend) | vinext/rolldown statically inlines it at build time — there is no runtime lookup in vinext, and the git-ignored `frontend/.env.production.local` does not exist on CI runners. The same value is ALSO declared as a runtime var (`wrangler.json` `vars` + `cloudflare.config.ts` `bindings.text()`) so the strict local-vs-remote configuration check passes — keep all declarations in sync. |
+| `NEXT_PUBLIC_API_URL` | `https://spicikles.onrender.com` (Render backend) | vinext/rolldown statically inlines it at build time — there is no runtime lookup in vinext, and the git-ignored `frontend/.env.production.local` does not exist on CI runners. The same value is ALSO declared as a runtime var (`wrangler.json` `vars` + `cloudflare.config.ts` `bindings.text()`) so the strict local-vs-remote configuration check passes. **All of these declarations resolve through `frontend/lib/backend-origin.js`, the single source of truth** — edit that file, not a copy, and `npm run verify:build` will prove they agree. |
 | `NEXT_PUBLIC_SUPABASE_URL` | public project URL | inlined into image URLs |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public anon key | inlined |
 

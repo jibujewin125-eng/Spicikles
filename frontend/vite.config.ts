@@ -11,6 +11,8 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { kvDataAdapter } from "@vinext/cloudflare/cache/kv-data-adapter";
 import { workersCacheCdnAdapter } from "@vinext/cloudflare/cache/workers-cache-cdn-adapter";
 
+import { assertBackendOriginPlugin } from "./scripts/assert-build-origin.mjs";
+
 export default defineConfig({
   plugins: [
     vinext({
@@ -25,5 +27,9 @@ export default defineConfig({
         childEnvironments: ["ssr"],
       },
     }),
+    // Refuses to finish a build that points at a loopback backend. The
+    // Cloudflare Worker would answer every /api call with 403 (Error 1003)
+    // and the published bundle would be unfixable without a redeploy.
+    assertBackendOriginPlugin(),
   ],
 });

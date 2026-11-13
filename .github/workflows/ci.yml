@@ -193,3 +193,36 @@ jobs:
       - name: Run vitest
         run: cd frontend && npm run test
 
+  frontend-build:
+    name: Frontend Build (backend-origin guard)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: cd frontend && npm ci
+
+      # A build whose /api rewrite or CSP points at a loopback address
+      # publishes a Worker that answers EVERY API call with 403 (Cloudflare
+      # Error 1003, "direct IP access not allowed") while the page shell
+      # still loads - the half-working app that reads as random failures.
+      #
+      # This job builds with NO .env files (they are git-ignored, exactly as
+      # on a CI runner), so it also proves that a build with no environment
+      # at all still resolves to the production backend declared in
+      # frontend/lib/backend-origin.js.
+      #
+      # The guard runs twice: inside the build (a Vite plugin, which fails
+      # the build) and after it (scripts/assert-build-origin.mjs, which also
+      # checks that the CSP and the rewrite in the ARTIFACT are correct and
+      # that the repository's declarations agree).
+      - name: Build and assert the backend origin
+        run: cd frontend && npm run build:vinext
+

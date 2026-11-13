@@ -83,6 +83,44 @@ There are **no server-side secrets** in the frontend: auth cookies are HttpOnly
 and issued by FastAPI (`Secure` always on, `SameSite=Lax`, `path=/`). Real
 environment files are git-ignored; `.env.example` is the committed template.
 
+### The backend origin has one home
+
+`frontend/lib/backend-origin.js` exports `PRODUCTION_BACKEND_URL` — the only
+place in the repository that names the deployed backend. `next.config.mjs`
+(the CSP and the rewrites), `lib/socket.ts` (the browser's Socket.IO origin),
+`wrangler.json` and `cloudflare.config.ts` (the runtime vars) all resolve
+through it, so no copy of the address can drift.
+
+The env files are per-machine conveniences that **override** it; they are not
+the source of truth, because they do not exist on a CI runner. A build with
+no environment at all still publishes the production origin — which is the
+property that keeps a missing variable from becoming a 403 on every API call.
+
+### The build refuses to publish a wrong origin
+
+`scripts/assert-build-origin.mjs` is the guard. It runs:
+
+- **inside the build** (as a Vite plugin): a loopback backend origin anywhere
+  in the build output fails the build. `vinext-cloudflare deploy` runs the
+  build in-process and does not catch build errors, so the deploy aborts
+  **before anything is uploaded**;
+- **after the build** (`npm run verify:build`, and `npm run build:vinext`):
+  the built CSP must allow the expected origin, the built rewrite must
+  target it, no built file may mention a loopback origin, and the
+  repository's declarations must all agree.
+
+The check reads the **artifact**, not the environment: the variable being
+set does not prove the published bundle contains it (next.config.mjs once
+read it at module scope, before the bundler had loaded any .env file, so the
+CSP took the fallback while the rewrite took the real value).
+
+`npm run verify:build` re-checks an existing build without rebuilding it.
+Set `SKIP_ORIGIN_ASSERTION=1` only for an intentional local build that must
+target a loopback backend — never for a deployment.
+
+CI runs the same build as the `frontend-build` job, with no `.env` files, so
+a tree that cannot produce a correct Worker is caught before it is merged.
+
 ## Worker bindings (all free-tier)
 
 | Binding | Resource | Source |

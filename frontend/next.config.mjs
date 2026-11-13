@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import createNextIntlPlugin from "next-intl/plugin";
 
+import { PRODUCTION_BACKEND_URL, toWebSocketUrl } from "./lib/backend-origin.js";
+
 // ── Environment resolution (must run before any NEXT_PUBLIC_* read) ──────
 //
 // This module is evaluated at import time, BEFORE the bundler's `config()`
@@ -52,10 +54,14 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 // such an address (Error 1003, "direct IP access not allowed"), so every
 // /api/* call would answer 403. Local development is unaffected:
 // .env.local supplies the development origin there.
-const DEFAULT_BACKEND_URL = "https://spicikles.onrender.com";
+//
+// The value itself lives in lib/backend-origin.js, which the browser-side
+// socket client and the build-time guard read as well, so no copy of the
+// address can drift.
+const DEFAULT_BACKEND_URL = PRODUCTION_BACKEND_URL;
 
 const backendUrl = process.env.NEXT_PUBLIC_API_URL || DEFAULT_BACKEND_URL;
-const wsUrl = backendUrl.replace("http", "ws");
+const wsUrl = toWebSocketUrl(backendUrl);
 const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://awnxuozplkeiwbcwstsc.supabase.co";
 const supabaseWs = supabaseHost.replace("https", "wss");
 

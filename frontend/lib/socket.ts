@@ -2,6 +2,8 @@
 
 import { io, Socket } from "socket.io-client";
 
+import { PRODUCTION_BACKEND_URL } from "@/lib/backend-origin";
+
 let socket: Socket | null = null;
 
 type EventHandler = (data: any) => void;
@@ -18,12 +20,13 @@ const listeners = new Map<string, Set<EventHandler>>();
 // The URL comes from NEXT_PUBLIC_API_URL, which vinext/rolldown inlines at
 // build time: production builds bake in .env.production.local
 // (https://spicikles.onrender.com), dev builds bake in .env.local (the
-// local backend). The literal below is the fallback for a build with no env
-// file at all — it must point at the real backend, never at a loopback
-// address, or a deployed bundle would silently dial the build machine and
-// the Cloudflare edge would refuse every such request (Error 1003).
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://spicikles.onrender.com";
+// local backend). The fallback for a build with no env file at all lives in
+// lib/backend-origin.js — the same constant next.config.mjs and the
+// build-time guard read — and must point at the real backend, never at a
+// loopback address, or a deployed bundle would silently dial the build
+// machine and the Cloudflare edge would refuse every such request
+// (Error 1003).
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || PRODUCTION_BACKEND_URL;
 
 export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
