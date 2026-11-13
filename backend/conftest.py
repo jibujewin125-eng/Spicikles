@@ -114,14 +114,20 @@ async def trader_user(client):
     return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
 
 
-async def _grant_admin_role(email: str, admin_role: str) -> None:
-    """Write an ``admin_assignments`` row straight into the test database.
+async def _promote_to_admin(email: str, admin_role: str) -> None:
+    """Promote an account to administrator and grant it a role, in the DB.
 
-    Granting an administrative role deliberately has no HTTP endpoint: only a
-    super administrator may do it, and only through the audited console. A
-    test that has to set up a *limited* administrator therefore cannot use
-    the API, and this write is the only way in. The isolation guard has
-    already proved the target is a disposable test database.
+    Two things are deliberately not reachable over HTTP:
+
+    * the account type - the registration schema restricts it to 'farmer'
+      or 'trader', and the role-change endpoint refuses to promote anyone
+      to 'admin';
+    * the administrative role - only a super administrator may grant one,
+      and only through the audited console.
+
+    A test that has to set up a *limited* administrator therefore cannot
+    use the API, and these writes are the only way in. The isolation guard
+    has already proved the target is a disposable test database.
     """
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
@@ -129,6 +135,14 @@ async def _grant_admin_role(email: str, admin_role: str) -> None:
     engine = create_async_engine(os.environ["TEST_DATABASE_URL"])
     try:
         async with engine.connect() as conn:
+            promoted = await conn.execute(
+                text("UPDATE users SET role = 'admin' WHERE lower(email) = lower(:email)"),
+                {"email": email},
+            )
+            if promoted.rowcount != 1:
+                raise RuntimeError(
+                    f"could not promote {email!r} to admin: no such account"
+                )
             await conn.execute(
                 text(
                     """
@@ -163,18 +177,23 @@ async def admin_user(client):
     """
     from app.core.permissions import ADMIN
 
-    body = _register_body(role="admin")
+    body = _register_body(role="farmer")
     reg = await client.post("/auth/register", json=body)
     if reg.status_code == 429:
         pytest.skip("Rate limited on register")
     if reg.status_code != 201:
-        pytest.fail(f"could not register the admin account: {reg.status_code} {reg.text}")
+        pytest.fail(f"could not register the account: {reg.status_code} {reg.text}")
+    # Promote BEFORE signing in: the account type and the administrative
+    # role are both out of band, and the session must carry the promoted
+    # role.
+    await _promote_to_admin(body["email"], ADMIN)
     login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
     if login.status_code == 429:
         pytest.skip("Rate limited on login")
+    if login.status_code != 200:
+        pytest.fail(f"could not sign the admin in: {login.status_code} {login.text}")
     data = login.json()
     token = data["access_token"]
-    await _grant_admin_role(body["email"], ADMIN)
     return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
 
 
