@@ -59,16 +59,21 @@ async def test_admin_endpoints_refuse_an_anonymous_caller(client: httpx.AsyncCli
 
 @pytest.mark.asyncio
 async def test_admin_reports_the_missing_permission(
-    client: httpx.AsyncClient, farmer_user: dict
+    client: httpx.AsyncClient, admin_user: dict
 ):
     """A refusal states which permission was missing.
 
     Without this, an operator debugging their own access has nothing to act on,
     and '403' tells them only that something refused them.
     """
-    res = await client.get("/admin/users", headers=auth_headers(farmer_user["token"]))
+    # /admin/staff is guarded by admins.manage, which only super_admin
+    # holds. An ordinary administrator therefore meets the PERMISSION gate,
+    # and the refusal names the permission - as opposed to the ROLE gate,
+    # which a farmer meets and which says "Admin access required" instead,
+    # because for them the account type is what is wrong, not a grant.
+    res = await client.get("/admin/staff", headers=auth_headers(admin_user["token"]))
     assert res.status_code == 403
-    assert "users.read" in res.text
+    assert "admins.manage" in res.text
 
 
 @pytest.mark.asyncio

@@ -114,5 +114,69 @@ async def trader_user(client):
     return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
 
 
+async def _grant_admin_role(email: str, admin_role: str) -> None:
+    """Write an ``admin_assignments`` row straight into the test database.
+
+    Granting an administrative role deliberately has no HTTP endpoint: only a
+    super administrator may do it, and only through the audited console. A
+    test that has to set up a *limited* administrator therefore cannot use
+    the API, and this write is the only way in. The isolation guard has
+    already proved the target is a disposable test database.
+    """
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(os.environ["TEST_DATABASE_URL"])
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO admin_assignments (user_id, admin_role, note)
+                    SELECT id, :role, 'granted by the backend test suite'
+                    FROM users WHERE lower(email) = lower(:email)
+                    ON CONFLICT (user_id) DO UPDATE
+                        SET admin_role = EXCLUDED.admin_role,
+                            note = EXCLUDED.note
+                    """
+                ),
+                {"role": admin_role, "email": email},
+            )
+            await conn.commit()
+    finally:
+        await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def admin_user(client):
+    """An administrator account holding the ``admin`` administrative role.
+
+    ``admin`` rather than ``super_admin`` on purpose: it is the richest
+    role that still lacks the super-administrator-only permissions
+    (``admins.manage`` and ``system.maintenance``), so a test can reach the
+    PERMISSION gate and observe a refusal that names the permission it is
+    missing.
+
+    A farmer never gets that far: they are refused at the ROLE gate, which
+    says "Admin access required" instead - the account type is what is
+    wrong for them, not a grant.
+    """
+    from app.core.permissions import ADMIN
+
+    body = _register_body(role="admin")
+    reg = await client.post("/auth/register", json=body)
+    if reg.status_code == 429:
+        pytest.skip("Rate limited on register")
+    if reg.status_code != 201:
+        pytest.fail(f"could not register the admin account: {reg.status_code} {reg.text}")
+    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    if login.status_code == 429:
+        pytest.skip("Rate limited on login")
+    data = login.json()
+    token = data["access_token"]
+    await _grant_admin_role(body["email"], ADMIN)
+    return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
+
+
 def auth_headers(token):
     return {"Authorization": f"Bearer {token}"}
