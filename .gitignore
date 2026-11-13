@@ -32,3 +32,8 @@ backend/_start_test.bat
 backend/_reset_users.py
 .vinext/
 .cloudflare/
+
+# Written by the Cloudflare CLI during a deploy. It pins a Node version that
+# is not this project's toolchain (Node 22 LTS), so it must never be
+# committed.
+.node-version

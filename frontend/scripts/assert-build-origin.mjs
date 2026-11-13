@@ -176,6 +176,19 @@ export function checkBuildArtifact({
 }
 
 /**
+ * Hosts that are obviously NOT the backend origin: the Supabase project,
+ * the font CDN, the JSON schema, the dev server, the Worker itself.
+ */
+const NON_BACKEND_HOSTS = [
+  /\.supabase\.co$/i,
+  /fonts\.gstatic\.com$/i,
+  /unpkg\.com$/i,
+  /\.workers\.dev$/i,
+  /localhost:6174\b/,
+  /127\.0\.0\.1:6174\b/,
+];
+
+/**
  * Check that every declaration in the repository names the same origin.
  *
  * A file that IMPORTS the shared constant is delegating to the single
@@ -209,11 +222,9 @@ export function checkDeclarations({ expected = PRODUCTION_BACKEND_URL } = {}) {
       continue;
     }
 
-    const origins = new Set(content.match(/https?:\/\/[a-z0-9.-]+(?::\d+)?/gi) ?? []);
-    // Only origins that look like a backend matter here; asset hosts and
-    // Supabase are unrelated to the API origin.
+    const origins = new Set(content.match(/https?:\/\/[A-Za-z0-9._:-]+/g) ?? []);
     const backendOrigins = [...origins].filter(
-      (o) => o.includes("onrender") || o.includes("localhost") || o.includes("127.0.0.1"),
+      (o) => !NON_BACKEND_HOSTS.some((pattern) => pattern.test(o)),
     );
     for (const origin of backendOrigins) {
       if (origin !== expected) {
