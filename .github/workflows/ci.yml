@@ -167,7 +167,11 @@ jobs:
           TEST_MODE: "1"
           ALLOW_LIVE_DB_TESTS: "1"
           TEST_DATABASE_URL: postgresql+asyncpg://spicikles:spicikles_pass@localhost:5432/spicikles_test
-        run: cd backend && python -m pytest tests/ -v --tb=short -x
+        # No `-x`: the suite reports EVERY failure in one run. With `-x` the
+        # job stopped at the first failure, so each push revealed exactly
+        # one of the 263 tests' problems and the rest stayed hidden behind
+        # it — 149 passed, 1 failed, 114 never ran.
+        run: cd backend && python -m pytest tests/ -v --tb=short
 
   frontend-tests:
     name: Frontend Tests
