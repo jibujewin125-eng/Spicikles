@@ -21,11 +21,50 @@ const COMMODITY_LABELS: Record<string, string> = {
   turmeric: "Turmeric",
 };
 
+/**
+ * The Spices Board dates its rows in Indian Standard Time, so "published
+ * today" is judged in IST rather than in the reader's own timezone.
+ * Without this, someone in a timezone behind IST sees a price the Board
+ * published today marked as being from yesterday - and the same card
+ * would disagree with itself depending on who is looking at it.
+ */
+const IST_OFFSET_MINUTES = 330;
+
+function todayInIst(): string {
+  return new Date(Date.now() + IST_OFFSET_MINUTES * 60_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** "9 Nov" from the Board's "2026-11-09", with the year when it is not this one. */
+function formatMarketDate(value: string): string {
+  const day = new Date(`${value}T00:00:00Z`);
+  const thisYear = new Date().getUTCFullYear();
+  return day.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: day.getUTCFullYear() === thisYear ? undefined : "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export function RateCard({ rate, label, showMax = true, onClick }: RateCardProps) {
   const name = label || COMMODITY_LABELS[rate.commodity] || rate.commodity;
   const hasMax = showMax && rate.maxPrice && Math.abs(rate.maxPrice - rate.price) > 0.01;
   const change = rate.changePercent ?? 0;
   const isUp = change >= 0;
+
+  // Three states, because they mean three different things:
+  //
+  // - "Stale" - the platform could not reach the source. The price on
+  //   screen is a carry-over and must be verified.
+  // - "Live" - the source published this price today.
+  // - "As of <date>" - the source is fine and this is its newest price,
+  //   but it published on another day. Publishers quote on the days they
+  //   choose, and calling that a stale source would be a false alarm on
+  //   a working scraper.
+  const marketDate = rate.auctionDate ?? null;
+  const publishedToday = marketDate === null || marketDate === todayInIst();
 
   return (
     <Card className="p-4 relative overflow-hidden border-border bg-card cursor-pointer" onClick={onClick}>
@@ -35,9 +74,18 @@ export function RateCard({ rate, label, showMax = true, onClick }: RateCardProps
           <Badge variant="destructive" className="text-xs">
             <AlertTriangle className="w-3 h-3 mr-1" /> Stale
           </Badge>
-        ) : (
+        ) : publishedToday ? (
           <Badge variant="outline" className="flex items-center gap-1 text-xs border-primary/30 text-primary">
             <span className="w-1.5 h-1.5 rounded-full bg-primary" /> Live
+          </Badge>
+        ) : (
+          <Badge
+            variant="outline"
+            className="flex items-center gap-1 text-xs border-border text-muted-foreground"
+            title={marketDate ? `Last published ${marketDate}` : undefined}
+          >
+            <Clock className="w-3 h-3" />
+            As of {marketDate ? formatMarketDate(marketDate) : "an earlier day"}
           </Badge>
         )}
       </div>

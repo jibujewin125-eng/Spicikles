@@ -35,7 +35,7 @@ nothing there to fetch.
 
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 
 from httpx import AsyncClient
 
@@ -50,9 +50,11 @@ logger = logging.getLogger("spicikles.scraper.nutmeg")
 # for a spice the Board publishes most days.
 LOOKBACK_DAYS = 30
 
-# A quote older than this many days is a carry-over rather than a fresh
-# price, and is published as indicative.
-STALE_AFTER_DAYS = 2
+# How much further to look when the short window comes back empty. The
+# Board has published nutmeg on most days since April 2025, so a window
+# this wide coming back empty means the filter is not working - not that
+# the Board has gone quiet for six months.
+WIDE_LOOKBACK_DAYS = 180
 
 NUTMEG_URL = kisandeals.url_for("NUTMEG")
 
@@ -74,8 +76,12 @@ class SourceAttempt:
 
     ``answered`` means the source responded - a 200 that carried no row
     is still an answer, and it means something quite different from a
-    refused request. ``transient`` means the failure was the kind that
-    asking again might fix.
+    refused request. ``broken`` means the response cannot be believed: the
+    page no longer carries the table we know how to read, or the filter
+    appears not to have been applied. A broken response says nothing
+    about whether the publisher has published anything, so it must never
+    be read as "no new data". ``transient`` means the failure was the
+    kind that asking again might fix.
     """
 
     price: float | None = None
@@ -83,6 +89,7 @@ class SourceAttempt:
     grade: str | None = None
     url: str | None = None
     answered: bool = False
+    broken: bool = False
     transient: bool = False
     trail: list[str] = field(default_factory=list)
 
@@ -133,6 +140,18 @@ class NutmegScraper(BaseScraper):
         attempt.answered = True
         attempt.trail.append(f"SpicesBoard {url} -> HTTP 200")
 
+        if not spicesboard.market_price_table_present(html):
+            # The page answered, but it no longer carries the table we know
+            # how to read. That is a broken scraper, not a quiet publisher,
+            # and it must not be mistaken for one.
+            attempt.trail.append(
+                f"SpicesBoard {url} -> the market-price table is not on the page"
+            )
+            attempt.broken = True
+            attempt.transient = True
+            logger.warning("Spices Board page no longer carries the market-price table")
+            return attempt
+
         price, market_date, grade = spicesboard.latest_price_for(html, "nutmeg")
         if price:
             attempt.price = price
@@ -140,6 +159,40 @@ class NutmegScraper(BaseScraper):
             attempt.grade = grade
             attempt.trail.append(
                 f"SpicesBoard -> {price} Rs/kg ({grade}, {market_date})"
+            )
+            return attempt
+
+        # Nothing in the short window. Look further back before concluding
+        # that the Board has simply not published: if the filter were
+        # broken, the short window would be empty too.
+        wide_from, wide_to = spicesboard.lookback_window(WIDE_LOOKBACK_DAYS)
+        wide_url = spicesboard.current_market_price_url("Nutmeg", wide_from, wide_to)
+        try:
+            wide_html = await spicesboard.fetch_html(client, wide_url)
+        except Exception as e:  # noqa: BLE001 — the wide lookup is a second
+            # opinion, not a requirement; its failure only means we cannot
+            # rule out a broken filter.
+            attempt.trail.append(f"SpicesBoard {wide_url} -> {type(e).__name__}: {e}")
+        else:
+            wide_price, wide_date, _ = spicesboard.latest_price_for(wide_html, "nutmeg")
+            if wide_price:
+                attempt.trail.append(
+                    f"SpicesBoard {wide_url} -> last published {wide_date} "
+                    f"({wide_price} Rs/kg); nothing in the last {LOOKBACK_DAYS} days"
+                )
+                logger.info(
+                    f"Spices Board published no nutmeg in the last {LOOKBACK_DAYS} days; "
+                    f"the last published price is from {wide_date}"
+                )
+                return attempt
+            attempt.trail.append(
+                f"SpicesBoard {wide_url} -> no nutmeg row in {WIDE_LOOKBACK_DAYS} days either"
+            )
+            attempt.broken = True
+            attempt.transient = True
+            logger.warning(
+                f"Spices Board published no nutmeg in {WIDE_LOOKBACK_DAYS} days - "
+                f"the filter is more likely broken than the publisher silent"
             )
             return attempt
 
@@ -189,17 +242,21 @@ class NutmegScraper(BaseScraper):
     ) -> None:
         """Store the rate with the market date the publisher gave it.
 
-        A quote that is more than a couple of days old is published as
-        indicative: the Board itself describes its prices as "daily
-        averages ... only indicative prices to know the trend", and the
-        platform's own badge should say so when it is carrying a
-        carry-over rather than a fresh quote.
-        """
-        indicative = False
-        if market_date is not None:
-            age_days = (datetime.now(UTC).date() - market_date).days
-            indicative = age_days > STALE_AFTER_DAYS
+        The Board publishes a commodity on the days it chooses, so the
+        market date of the price it published can be older than today -
+        nutmeg was last published on 09-Nov when this was written, five
+        days earlier. That is not a stale source: the source answered,
+        and this is the newest price it has. So the rate is published as
+        live, and the market date travels with it so the interface can
+        say which day the price is from.
 
+        ``is_indicative`` keeps the meaning the rest of the platform
+        gives it - "we are not in sync with the source" - which is what
+        the freshness check sets when a rate has not been refreshed for
+        24 hours. Marking a rate indicative because its publisher is
+        quiet would tell a trader that the source was failing when it
+        was not.
+        """
         if db is None:
             async with async_session_factory() as session:
                 await self.upsert_live_rate(
@@ -208,7 +265,7 @@ class NutmegScraper(BaseScraper):
                     price,
                     max_price_per_kg=price,
                     source=source_url,
-                    is_indicative=indicative,
+                    is_indicative=False,
                     auction_date=market_date,
                 )
                 await session.commit()
@@ -219,7 +276,7 @@ class NutmegScraper(BaseScraper):
                 price,
                 max_price_per_kg=price,
                 source=source_url,
-                is_indicative=indicative,
+                is_indicative=False,
                 auction_date=market_date,
             )
             await db.commit()
@@ -275,12 +332,12 @@ class NutmegScraper(BaseScraper):
             return result
 
         # --- no price ---------------------------------------------------
-        # The Board answered and simply had nothing new to publish. That
-        # is not a scrape failure: the source is reachable, the commodity
-        # is simply quoted on some days and not others. The last known
-        # rate stays in force, no failure is recorded and nothing is
-        # retried.
-        if board.answered and await self._keep_last_known(db):
+        # The Board answered, its table is intact, and it has simply
+        # published nothing new. That is not a scrape failure: the source
+        # is reachable, the commodity is simply quoted on some days and not
+        # others. The last known rate stays in force, no failure is
+        # recorded and nothing is retried.
+        if board.answered and not board.broken and await self._keep_last_known(db):
             result["scrape_status"] = "no_new_data"
             logger.info(
                 "Nutmeg: the Board published no new price - keeping the last known rate"

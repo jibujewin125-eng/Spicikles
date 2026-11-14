@@ -63,6 +63,26 @@ def current_market_price_url(
     return f"{CURRENT_MARKET_PRICE_URL}?{urlencode(params)}"
 
 
+def market_price_table_present(html: str) -> bool:
+    """Whether the page still carries the Board's market-price table.
+
+    The table is there even when the filter matched nothing - the Board
+    renders its header row and an empty body - so this tells "the
+    publisher has not published anything" apart from "the page no longer
+    looks like the page we know how to read". The second is a broken
+    scraper, and it must never be mistaken for a quiet day.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    for table in soup.find_all("table"):
+        for tr in table.find_all("tr"):
+            cells = [
+                c.get_text(" ", strip=True).lower() for c in tr.find_all(["td", "th"])
+            ]
+            if "spice" in cells and "market centre" in cells:
+                return True
+    return False
+
+
 def lookback_window(days: int = 30, today: date | None = None) -> tuple[date, date]:
     """The date range to ask the Board for: the last ``days``, up to today."""
     end = today or datetime.now(UTC).date()

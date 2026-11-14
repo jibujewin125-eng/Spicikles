@@ -369,9 +369,13 @@ class BaseScraper:
 
         The source was reached and answered; it simply had nothing new to
         publish. That is not a failure, and it must not be recorded as
-        one. The stored rate stays, the row is touched so the freshness
-        check knows the source was reached, and it is marked indicative
-        because the price now predates the day it was published.
+        one. The stored rate stays and the row is touched so the
+        freshness check knows the source was reached.
+
+        The rate is NOT marked indicative: we are in sync with the source,
+        which is what `is_indicative` means everywhere else in the
+        platform. The age of the price is carried by its market date,
+        which the interface shows.
 
         Returns True when a stored rate was found and kept, False when
         there is nothing to keep - which is a real problem, because it
@@ -381,7 +385,6 @@ class BaseScraper:
         last_rate = last.scalar_one_or_none()
         if not last_rate:
             return False
-        last_rate.is_indicative = True
         last_rate.scraped_at = datetime.now(UTC)
         await db.commit()
         return True

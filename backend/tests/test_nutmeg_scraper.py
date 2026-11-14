@@ -228,7 +228,17 @@ async def test_a_published_price_carries_its_own_market_date(monkeypatch):
 
 
 async def test_an_empty_series_keeps_the_last_known_rate(monkeypatch):
-    client = _FakeClient(default=_FakeResponse(200, UNFILTERED_BOARD_PAGE))
+    """The Board published nothing in the short window - keep the last rate.
+
+    The wide window still carries nutmeg, which is what tells a quiet
+    publisher apart from a broken filter.
+    """
+    client = _FakeClient(
+        responses={
+            "dateFrom=2026-10-15": _FakeResponse(200, UNFILTERED_BOARD_PAGE),
+        },
+        default=_FakeResponse(200, FILTERED_BOARD_PAGE),
+    )
     scraper, calls = _scraper(monkeypatch, kept=True)
 
     with _using(client):
@@ -239,6 +249,44 @@ async def test_an_empty_series_keeps_the_last_known_rate(monkeypatch):
     assert calls["published"] == []
     assert calls["failures"] == [], "no new data must not be recorded as a failure"
     assert "permanent" not in result, "no new data must not trigger the retry loop"
+
+
+async def test_an_empty_series_in_every_window_is_a_broken_filter(monkeypatch):
+    """No nutmeg in six months means the filter is broken, not the Board.
+
+    The Board has published nutmeg on most days since April 2025, so a
+    window this wide coming back empty says the request was not filtered
+    the way we think it was. Reporting that as "no new data" would freeze
+    the price silently and make a working scraper look alive.
+    """
+    client = _FakeClient(default=_FakeResponse(200, UNFILTERED_BOARD_PAGE))
+    scraper, calls = _scraper(monkeypatch, kept=True)
+
+    with _using(client):
+        result = await scraper.run()
+
+    assert result["scrape_status"] == "failed"
+    assert result["permanent"] is False
+    assert calls["kept"] == 0
+    assert len(calls["failures"]) == 1
+
+
+async def test_a_page_without_the_price_table_is_a_failure(monkeypatch):
+    """The page no longer looks like the page we know how to read.
+
+    The table is present even when the filter matched nothing, so its
+    absence means the page changed - which is a broken scraper, and must
+    never be mistaken for a publisher that has gone quiet.
+    """
+    client = _FakeClient(default=_FakeResponse(200, "<html><body>hello</body></html>"))
+    scraper, calls = _scraper(monkeypatch, kept=True)
+
+    with _using(client):
+        result = await scraper.run()
+
+    assert result["scrape_status"] == "failed"
+    assert calls["kept"] == 0
+    assert len(calls["failures"]) == 1
 
 
 async def test_an_empty_series_with_nothing_stored_is_a_failure(monkeypatch):
