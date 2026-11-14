@@ -1,4 +1,5 @@
 """Block 6b: Rate limiter behavior tests (TEST_MODE bypass)."""
+
 import httpx
 import pytest
 
@@ -11,7 +12,7 @@ async def test_rate_limit_bypass_in_test_mode(client: httpx.AsyncClient):
     for i in range(10):
         body = _register_body(role="farmer")
         res = await client.post("/auth/register", json=body)
-        assert res.status_code == 201, f"Registration {i+1} failed: {res.text}"
+        assert res.status_code == 201, f"Registration {i + 1} failed: {res.text}"
 
 
 @pytest.mark.asyncio
@@ -32,7 +33,9 @@ async def test_change_password_no_rate_limit(client: httpx.AsyncClient):
     await client.post("/auth/register", json=body)
 
     password = body["password"]
-    login = await client.post("/auth/login", json={"email": body["email"], "password": password})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": password}
+    )
     if login.status_code == 429:
         pytest.skip("Rate limited on login")
     assert login.status_code == 200, f"login returned {login.status_code}: {login.text}"
@@ -41,11 +44,15 @@ async def test_change_password_no_rate_limit(client: httpx.AsyncClient):
     # Change password multiple times
     for i in range(3):
         new_pw = f"NewPass{i}!"
-        res = await client.post("/auth/change-password", json={
-            "current_password": password,
-            "new_password": new_pw,
-            "confirm_password": new_pw,
-        }, headers={"Authorization": f"Bearer {token}"})
+        res = await client.post(
+            "/auth/change-password",
+            json={
+                "current_password": password,
+                "new_password": new_pw,
+                "confirm_password": new_pw,
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
         # Should succeed (200) or 429 if cooldown blocks (24hr cooldown)
         assert res.status_code in (200, 429), (
             f"change {i + 1} returned {res.status_code}: {res.text}"
@@ -55,8 +62,12 @@ async def test_change_password_no_rate_limit(client: httpx.AsyncClient):
             # one that made it. The new password is now the current one and
             # the next attempt needs a session signed in with it.
             password = new_pw
-            login = await client.post("/auth/login", json={"email": body["email"], "password": password})
+            login = await client.post(
+                "/auth/login", json={"email": body["email"], "password": password}
+            )
             if login.status_code == 429:
                 pytest.skip("Rate limited on login")
-            assert login.status_code == 200, f"login returned {login.status_code}: {login.text}"
+            assert login.status_code == 200, (
+                f"login returned {login.status_code}: {login.text}"
+            )
             token = login.json()["access_token"]

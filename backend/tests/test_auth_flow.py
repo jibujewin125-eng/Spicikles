@@ -1,7 +1,9 @@
 """Block 3: Auth integration flow tests (multi-step)."""
-import pytest
+
 import httpx
-from conftest import auth_headers, _register_body
+import pytest
+
+from conftest import _register_body, auth_headers
 
 
 @pytest.mark.asyncio
@@ -12,7 +14,9 @@ async def test_register_login_me_change_password(client: httpx.AsyncClient):
     assert reg.status_code == 201, reg.text
 
     # Login
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert login.status_code == 200, login.text
     token = login.json()["access_token"]
 
@@ -23,20 +27,28 @@ async def test_register_login_me_change_password(client: httpx.AsyncClient):
 
     # Change password
     new_pw = "NewPass456!"
-    cpw = await client.post("/auth/change-password", json={
-        "current_password": body["password"],
-        "new_password": new_pw,
-        "confirm_password": new_pw,
-    }, headers=auth_headers(token))
+    cpw = await client.post(
+        "/auth/change-password",
+        json={
+            "current_password": body["password"],
+            "new_password": new_pw,
+            "confirm_password": new_pw,
+        },
+        headers=auth_headers(token),
+    )
     assert cpw.status_code == 200, cpw.text
     assert cpw.json()["updated"] is True
 
     # Login with new password
-    login2 = await client.post("/auth/login", json={"email": body["email"], "password": new_pw})
+    login2 = await client.post(
+        "/auth/login", json={"email": body["email"], "password": new_pw}
+    )
     assert login2.status_code == 200, login2.text
 
     # Old password rejected
-    login3 = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login3 = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert login3.status_code == 401
 
 
@@ -47,7 +59,9 @@ async def test_login_refresh_me_logout(client: httpx.AsyncClient):
     reg = await client.post("/auth/register", json=body)
     assert reg.status_code == 201
 
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert login.status_code == 200
     login_data = login.json()
     access_token = login_data["access_token"]
@@ -59,7 +73,9 @@ async def test_login_refresh_me_logout(client: httpx.AsyncClient):
     assert me.json()["email"] == body["email"]
 
     # Refresh
-    refresh = await client.post("/auth/refresh", cookies={"refresh_token": refresh_token})
+    refresh = await client.post(
+        "/auth/refresh", cookies={"refresh_token": refresh_token}
+    )
     assert refresh.status_code == 200
     new_access = refresh.json()["access_token"]
     assert new_access != access_token
@@ -81,24 +97,34 @@ async def test_login_change_password_old_rejected(client: httpx.AsyncClient):
     reg = await client.post("/auth/register", json=body)
     assert reg.status_code == 201
 
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert login.status_code == 200
     token = login.json()["access_token"]
 
     new_pw = "NewPass789!"
-    cpw = await client.post("/auth/change-password", json={
-        "current_password": body["password"],
-        "new_password": new_pw,
-        "confirm_password": new_pw,
-    }, headers=auth_headers(token))
+    cpw = await client.post(
+        "/auth/change-password",
+        json={
+            "current_password": body["password"],
+            "new_password": new_pw,
+            "confirm_password": new_pw,
+        },
+        headers=auth_headers(token),
+    )
     assert cpw.status_code == 200
 
     # Old password rejected
-    old = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    old = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert old.status_code == 401
 
     # New password accepted
-    new = await client.post("/auth/login", json={"email": body["email"], "password": new_pw})
+    new = await client.post(
+        "/auth/login", json={"email": body["email"], "password": new_pw}
+    )
     assert new.status_code == 200
 
 
@@ -109,7 +135,9 @@ async def test_refresh_token_rotation(client: httpx.AsyncClient):
     reg = await client.post("/auth/register", json=body)
     assert reg.status_code == 201
 
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert login.status_code == 200
     rt1 = login.json()["refresh_token"]
 
@@ -123,7 +151,9 @@ async def test_refresh_token_rotation(client: httpx.AsyncClient):
     assert data1["refresh_token"]
 
     # Second refresh using the new refresh token
-    r2 = await client.post("/auth/refresh", cookies={"refresh_token": data1["refresh_token"]})
+    r2 = await client.post(
+        "/auth/refresh", cookies={"refresh_token": data1["refresh_token"]}
+    )
     assert r2.status_code == 200
     assert "access_token" in r2.json()
     assert r2.json()["access_token"]
@@ -143,7 +173,9 @@ async def test_security_status_after_registration(client: httpx.AsyncClient):
     reg = await client.post("/auth/register", json=body)
     assert reg.status_code == 201
 
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     assert login.status_code == 200
     token = login.json()["access_token"]
 

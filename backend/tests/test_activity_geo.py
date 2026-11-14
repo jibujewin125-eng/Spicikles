@@ -1,6 +1,8 @@
 """Activity and geo search endpoint tests."""
-import pytest
+
 import httpx
+import pytest
+
 from conftest import auth_headers
 
 
@@ -14,7 +16,9 @@ async def test_activity_log(client: httpx.AsyncClient, farmer_user: dict):
 @pytest.mark.asyncio
 async def test_geo_search(client: httpx.AsyncClient, farmer_user: dict):
     """GET /geo/search returns geo results."""
-    res = await client.get("/geo/search?q=Kerala", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/geo/search?q=Kerala", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 200
 
 

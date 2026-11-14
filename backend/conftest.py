@@ -58,10 +58,13 @@ def _assert_isolated_target() -> None:
     db_url = os.getenv("TEST_DATABASE_URL", "")
     db_name = _database_name_from_url(db_url) if db_url else ""
     if not db_name or "test" not in db_name:
-        problems.append("TEST_DATABASE_URL is missing or its database name does not contain 'test'")
+        problems.append(
+            "TEST_DATABASE_URL is missing or its database name does not contain 'test'"
+        )
     if problems:
         pytest.fail(
-            "LIVE-DB TESTS BLOCKED by the safety guard: " + "; ".join(problems)
+            "LIVE-DB TESTS BLOCKED by the safety guard: "
+            + "; ".join(problems)
             + ". Start the backend against a disposable test database, then run "
             "pytest with ALLOW_LIVE_DB_TESTS=1 and TEST_DATABASE_URL pointing at "
             "that same test database. See backend/docs/MIGRATION_RUNBOOK.md.",
@@ -92,12 +95,19 @@ async def farmer_user(client):
     reg = await client.post("/auth/register", json=body)
     if reg.status_code == 429:
         pytest.skip("Rate limited on register")
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     if login.status_code == 429:
         pytest.skip("Rate limited on login")
     data = login.json()
     token = data["access_token"]
-    return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
+    return {
+        "email": body["email"],
+        "password": body["password"],
+        "token": token,
+        "name": body["name"],
+    }
 
 
 @pytest_asyncio.fixture
@@ -106,12 +116,19 @@ async def trader_user(client):
     reg = await client.post("/auth/register", json=body)
     if reg.status_code == 429:
         pytest.skip("Rate limited on register")
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     if login.status_code == 429:
         pytest.skip("Rate limited on login")
     data = login.json()
     token = data["access_token"]
-    return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
+    return {
+        "email": body["email"],
+        "password": body["password"],
+        "token": token,
+        "name": body["name"],
+    }
 
 
 async def _promote_to_admin(email: str, admin_role: str) -> None:
@@ -136,7 +153,9 @@ async def _promote_to_admin(email: str, admin_role: str) -> None:
     try:
         async with engine.connect() as conn:
             promoted = await conn.execute(
-                text("UPDATE users SET role = 'admin' WHERE lower(email) = lower(:email)"),
+                text(
+                    "UPDATE users SET role = 'admin' WHERE lower(email) = lower(:email)"
+                ),
                 {"email": email},
             )
             if promoted.rowcount != 1:
@@ -187,14 +206,21 @@ async def admin_user(client):
     # role are both out of band, and the session must carry the promoted
     # role.
     await _promote_to_admin(body["email"], ADMIN)
-    login = await client.post("/auth/login", json={"email": body["email"], "password": body["password"]})
+    login = await client.post(
+        "/auth/login", json={"email": body["email"], "password": body["password"]}
+    )
     if login.status_code == 429:
         pytest.skip("Rate limited on login")
     if login.status_code != 200:
         pytest.fail(f"could not sign the admin in: {login.status_code} {login.text}")
     data = login.json()
     token = data["access_token"]
-    return {"email": body["email"], "password": body["password"], "token": token, "name": body["name"]}
+    return {
+        "email": body["email"],
+        "password": body["password"],
+        "token": token,
+        "name": body["name"],
+    }
 
 
 def auth_headers(token):

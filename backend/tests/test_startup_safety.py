@@ -56,7 +56,9 @@ def test_opt_in_defaults_to_off(monkeypatch, migration_calls):
     _clear_opt_in(monkeypatch)
     assert main_mod._migration_opt_in() is False
     main_mod.maybe_run_startup_migrations()
-    assert migration_calls == [], "startup must not invoke Alembic without explicit opt-in"
+    assert migration_calls == [], (
+        "startup must not invoke Alembic without explicit opt-in"
+    )
 
 
 def test_debug_true_alone_cannot_enable_migrations(monkeypatch, migration_calls):
@@ -130,14 +132,18 @@ def _run_lifespan_once():
     asyncio.run(scenario())
 
 
-def test_lifespan_default_does_not_migrate(monkeypatch, migration_calls, patched_scheduler):
+def test_lifespan_default_does_not_migrate(
+    monkeypatch, migration_calls, patched_scheduler
+):
     _clear_opt_in(monkeypatch)
     monkeypatch.setattr(main_mod.settings, "debug", True)
     _run_lifespan_once()
     assert migration_calls == [], "lifespan started with DEBUG=true and still migrated"
 
 
-def test_lifespan_opt_in_runs_migrations(monkeypatch, migration_calls, patched_scheduler):
+def test_lifespan_opt_in_runs_migrations(
+    monkeypatch, migration_calls, patched_scheduler
+):
     _clear_opt_in(monkeypatch)
     monkeypatch.setenv(OPT_IN_ENV, "yes")
     _run_lifespan_once()

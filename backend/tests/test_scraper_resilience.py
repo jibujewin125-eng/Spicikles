@@ -1,21 +1,19 @@
 """Tests for scraper resilience: circuit breaker, health tracking, stale data detection."""
+
 import asyncio
 
 import httpx
 import pytest
-from unittest.mock import AsyncMock, patch
-from datetime import datetime, timedelta, timezone
 
 from app.services.scraper_service import (
     CircuitBreaker,
     CircuitState,
+    get_all_scrapers_health,
     get_circuit_breaker,
     get_scraper_health,
     is_permanent_http_error,
     record_scrape_result,
     scrape_with_retry,
-    check_data_freshness,
-    get_all_scrapers_health,
 )
 
 
@@ -38,6 +36,7 @@ class TestCircuitBreaker:
         cb.record_failure()
         assert cb.state == CircuitState.OPEN
         import time
+
         time.sleep(0.15)
         assert cb.state == CircuitState.HALF_OPEN
         assert cb.allow_request() is True
@@ -47,6 +46,7 @@ class TestCircuitBreaker:
         cb.record_failure()
         cb.record_failure()
         import time
+
         time.sleep(0.15)
         assert cb.state == CircuitState.HALF_OPEN
         cb.record_success()
@@ -57,6 +57,7 @@ class TestCircuitBreaker:
         cb.record_failure()
         cb.record_failure()
         import time
+
         time.sleep(0.15)
         assert cb.state == CircuitState.HALF_OPEN
         cb.record_failure()
@@ -123,7 +124,9 @@ class TestScrapeWithRetry:
         async def mock_fn():
             return {"scrape_status": "success"}
 
-        result = await scrape_with_retry("test_retry_success", mock_fn, max_retries=3, base_delay_seconds=0)
+        result = await scrape_with_retry(
+            "test_retry_success", mock_fn, max_retries=3, base_delay_seconds=0
+        )
         assert result["scrape_status"] == "success"
         assert "duration_ms" in result
 
@@ -138,7 +141,9 @@ class TestScrapeWithRetry:
                 raise Exception("Network error")
             return {"scrape_status": "success"}
 
-        result = await scrape_with_retry("test_retry_2nd", mock_fn, max_retries=3, base_delay_seconds=0)
+        result = await scrape_with_retry(
+            "test_retry_2nd", mock_fn, max_retries=3, base_delay_seconds=0
+        )
         assert result["scrape_status"] == "success"
         assert call_count == 2
 
@@ -147,7 +152,9 @@ class TestScrapeWithRetry:
         async def mock_fn():
             return {"scrape_status": "failed"}
 
-        result = await scrape_with_retry("test_retry_exhaust", mock_fn, max_retries=2, base_delay_seconds=0)
+        result = await scrape_with_retry(
+            "test_retry_exhaust", mock_fn, max_retries=2, base_delay_seconds=0
+        )
         assert result["scrape_status"] == "failed"
 
     @pytest.mark.asyncio
@@ -160,7 +167,9 @@ class TestScrapeWithRetry:
         async def mock_fn():
             return {"scrape_status": "success"}
 
-        result = await scrape_with_retry("test_cb_skip", mock_fn, max_retries=3, base_delay_seconds=0)
+        result = await scrape_with_retry(
+            "test_cb_skip", mock_fn, max_retries=3, base_delay_seconds=0
+        )
         assert result["scrape_status"] == "failed"
         assert result.get("reason") == "circuit_breaker_open"
 
@@ -217,7 +226,9 @@ class TestScrapeWithRetry:
             call_count += 1
             request = httpx.Request("GET", "https://example.invalid/x")
             response = httpx.Response(403, request=request)
-            raise httpx.HTTPStatusError("403 Forbidden", request=request, response=response)
+            raise httpx.HTTPStatusError(
+                "403 Forbidden", request=request, response=response
+            )
 
         result = await scrape_with_retry(
             "test_retry_permanent_exc", mock_fn, max_retries=3, base_delay_seconds=0
@@ -248,7 +259,9 @@ class TestPermanentHttpError:
     def _error(status: int) -> httpx.HTTPStatusError:
         request = httpx.Request("GET", "https://example.invalid/x")
         response = httpx.Response(status, request=request)
-        return httpx.HTTPStatusError(f"HTTP {status}", request=request, response=response)
+        return httpx.HTTPStatusError(
+            f"HTTP {status}", request=request, response=response
+        )
 
     @pytest.mark.parametrize("status", [400, 401, 403, 404, 410, 451])
     def test_client_errors_are_permanent(self, status):
@@ -342,7 +355,7 @@ class TestAllScrapersHealth:
         assert "black_pepper" in health
         assert "turmeric" in health
         assert "nutmeg" in health
-        for name, h in health.items():
+        for h in health.values():
             assert "circuit_breaker" in h
             assert "consecutive_failures" in h
             assert "total_successes" in h

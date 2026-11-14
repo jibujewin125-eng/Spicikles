@@ -16,10 +16,10 @@ administrative permissions at all. Until ``scripts/provision_admin.py`` has been
 run, an administrator sees a console that refuses to load. That is intended.
 """
 
-import pytest
 import httpx
-from conftest import auth_headers, _register_body
+import pytest
 
+from conftest import _register_body, auth_headers
 
 ADMIN_ENDPOINTS = [
     "/admin/stats",
@@ -54,7 +54,9 @@ async def test_admin_endpoints_refuse_an_anonymous_caller(client: httpx.AsyncCli
     """No credentials means no access, and it is a 401 rather than a 403."""
     for path in ADMIN_ENDPOINTS:
         res = await client.get(path)
-        assert res.status_code == 401, f"{path} returned {res.status_code} without a token"
+        assert res.status_code == 401, (
+            f"{path} returned {res.status_code} without a token"
+        )
 
 
 @pytest.mark.asyncio
@@ -89,7 +91,9 @@ async def test_admin_endpoints_reject_a_forged_token(client: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_admin_endpoints_reject_a_malformed_id(client: httpx.AsyncClient):
     """A non-UUID path parameter is a client error, not a 500."""
-    res = await client.get("/admin/users/not-a-uuid", headers=auth_headers("irrelevant"))
+    res = await client.get(
+        "/admin/users/not-a-uuid", headers=auth_headers("irrelevant")
+    )
     # Rejected either as unauthenticated or as an invalid id; what must not
     # happen is an unhandled server error.
     assert res.status_code in (401, 400, 422), f"unexpected status {res.status_code}"
@@ -100,18 +104,24 @@ async def test_audit_export_requires_its_own_permission(
     client: httpx.AsyncClient, farmer_user: dict
 ):
     """Export is a separate permission from reading, so a separate guard."""
-    res = await client.get("/admin/audit/export", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/admin/audit/export", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 403
 
 
 @pytest.mark.asyncio
-async def test_scraper_health_is_not_a_two_hundred(client: httpx.AsyncClient, farmer_user: dict):
+async def test_scraper_health_is_not_a_two_hundred(
+    client: httpx.AsyncClient, farmer_user: dict
+):
     """This endpoint used to answer 200 with a Forbidden body.
 
     A caller could not distinguish a refusal from real data by status code. It now
     raises 403 like every other administrative endpoint.
     """
-    res = await client.get("/admin/scraper-health", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/admin/scraper-health", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 403
 
 

@@ -29,11 +29,14 @@ jobs:
           pip install -r requirements.txt
           pip install ruff
 
+      # The whole backend tree, not just app/: tests/, alembic/ and
+      # scripts/ are part of the product and had never been linted, which
+      # is how 64 errors accumulated there unnoticed.
       - name: Ruff check
-        run: cd backend && ruff check app/ --output-format=github
+        run: cd backend && ruff check . --output-format=github
 
       - name: Ruff format check
-        run: cd backend && ruff format --check app/
+        run: cd backend && ruff format --check .
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

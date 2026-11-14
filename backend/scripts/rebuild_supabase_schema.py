@@ -73,7 +73,9 @@ async def main() -> int:
     args = parser.parse_args()
 
     if not args.yes:
-        print("Refusing to run without --yes: this drops every table in the public schema.")
+        print(
+            "Refusing to run without --yes: this drops every table in the public schema."
+        )
         return 1
 
     before = await current_tables()

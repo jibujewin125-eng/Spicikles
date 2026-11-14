@@ -20,7 +20,6 @@ only runs the privilege statements — which are idempotent by nature.
 """
 
 from alembic import op
-
 from app.migration_guards import ensure_index, ensure_table, self_heal_baseline
 
 revision: str = "b2c3d4e5f6a7"

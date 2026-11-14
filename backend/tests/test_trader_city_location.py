@@ -16,11 +16,10 @@ SKIP rather than fail — an outage is not a regression in the feature's own
 rules. The guard is cheap: one probe through the public /geo/search proxy.
 """
 
-import pytest
 import httpx
+import pytest
 
 from conftest import auth_headers
-
 
 CITY_QUERY = "Kochi, Kerala, India"
 
@@ -33,7 +32,10 @@ async def _geocoder_up(client: httpx.AsyncClient) -> bool:
             return False
         body = res.json()
         return bool(body.get("results"))
-    except Exception:
+    except Exception:  # noqa: BLE001 — this helper answers a yes/no question
+        # about an external service (Nominatim, reached through the
+        # platform's proxy). Any failure at all means "unavailable", and
+        # the tests that use it skip themselves rather than fail.
         return False
 
 
@@ -83,7 +85,11 @@ async def test_unrecognised_city_is_422(trader_user, client: httpx.AsyncClient):
     )
     assert res.status_code == 422
     body = res.json()
-    code = body.get("detail", {}).get("code") if isinstance(body.get("detail"), dict) else body.get("code")
+    code = (
+        body.get("detail", {}).get("code")
+        if isinstance(body.get("detail"), dict)
+        else body.get("code")
+    )
     assert code == "CITY_NOT_FOUND"
 
 

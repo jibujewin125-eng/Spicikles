@@ -1,6 +1,8 @@
 """Profit Analyser endpoint tests (POST /profit/analyse + history)."""
-import pytest
+
 import httpx
+import pytest
+
 from conftest import auth_headers
 
 
@@ -22,8 +24,9 @@ def _payload(**overrides):
 @pytest.mark.asyncio
 async def test_analyse_batch(client: httpx.AsyncClient, farmer_user: dict):
     """POST /profit/analyse persists and returns the full analysis."""
-    res = await client.post("/profit/analyse", json=_payload(),
-                            headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/profit/analyse", json=_payload(), headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 201
     data = res.json()
     assert data["id"]
@@ -45,10 +48,16 @@ async def test_analyse_batch(client: httpx.AsyncClient, farmer_user: dict):
 
 @pytest.mark.asyncio
 async def test_analyse_jackpot(client: httpx.AsyncClient, farmer_user: dict):
-    res = await client.post("/profit/analyse", json=_payload(
-        processed_weight_kg=200, raw_cost_per_kg=100,
-        processing_cost=10000, selling_price_per_kg=1000,
-    ), headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/profit/analyse",
+        json=_payload(
+            processed_weight_kg=200,
+            raw_cost_per_kg=100,
+            processing_cost=10000,
+            selling_price_per_kg=1000,
+        ),
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 201
     data = res.json()
     assert data["yield_assessment"] == "JACKPOT"
@@ -57,9 +66,13 @@ async def test_analyse_jackpot(client: httpx.AsyncClient, farmer_user: dict):
 
 @pytest.mark.asyncio
 async def test_analyse_below_breakeven(client: httpx.AsyncClient, farmer_user: dict):
-    res = await client.post("/profit/analyse", json=_payload(
-        selling_price_per_kg=1000,
-    ), headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/profit/analyse",
+        json=_payload(
+            selling_price_per_kg=1000,
+        ),
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 201
     data = res.json()
     assert data["profit"] < 0
@@ -72,8 +85,9 @@ async def test_analyse_no_benchmark(client: httpx.AsyncClient, farmer_user: dict
     body = _payload()
     del body["expected_min_yield"]
     del body["expected_max_yield"]
-    res = await client.post("/profit/analyse", json=body,
-                            headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/profit/analyse", json=body, headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 201
     data = res.json()
     assert data["benchmark_provided"] is False
@@ -82,23 +96,32 @@ async def test_analyse_no_benchmark(client: httpx.AsyncClient, farmer_user: dict
 
 
 @pytest.mark.asyncio
-async def test_analyse_processed_exceeds_raw(client: httpx.AsyncClient, farmer_user: dict):
-    res = await client.post("/profit/analyse", json=_payload(processed_weight_kg=1200),
-                            headers=auth_headers(farmer_user["token"]))
+async def test_analyse_processed_exceeds_raw(
+    client: httpx.AsyncClient, farmer_user: dict
+):
+    res = await client.post(
+        "/profit/analyse",
+        json=_payload(processed_weight_kg=1200),
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 422
 
 
 @pytest.mark.asyncio
 async def test_analyse_missing_fields(client: httpx.AsyncClient, farmer_user: dict):
-    res = await client.post("/profit/analyse", json={},
-                            headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/profit/analyse", json={}, headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 422
 
 
 @pytest.mark.asyncio
 async def test_analyse_negative_values(client: httpx.AsyncClient, farmer_user: dict):
-    res = await client.post("/profit/analyse", json=_payload(raw_cost_per_kg=-5),
-                            headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/profit/analyse",
+        json=_payload(raw_cost_per_kg=-5),
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 422
 
 
@@ -111,37 +134,44 @@ async def test_analyse_unauthenticated(client: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_history_and_trends(client: httpx.AsyncClient, farmer_user: dict):
     """Saved batches appear in history and feed trends."""
-    await client.post("/profit/analyse", json=_payload(),
-                      headers=auth_headers(farmer_user["token"]))
-    hist = await client.get("/profit/history",
-                            headers=auth_headers(farmer_user["token"]))
+    await client.post(
+        "/profit/analyse", json=_payload(), headers=auth_headers(farmer_user["token"])
+    )
+    hist = await client.get(
+        "/profit/history", headers=auth_headers(farmer_user["token"])
+    )
     assert hist.status_code == 200
     items = hist.json()
     assert len(items) >= 1
     assert items[0]["overall_assessment"]
     assert "profit" in items[0]
 
-    trends = await client.get("/profit/trends",
-                              headers=auth_headers(farmer_user["token"]))
+    trends = await client.get(
+        "/profit/trends", headers=auth_headers(farmer_user["token"])
+    )
     assert trends.status_code == 200
     assert trends.json()["batch_count"] >= 1
 
 
 @pytest.mark.asyncio
 async def test_get_and_delete_analysis(client: httpx.AsyncClient, farmer_user: dict):
-    created = await client.post("/profit/analyse", json=_payload(),
-                                headers=auth_headers(farmer_user["token"]))
+    created = await client.post(
+        "/profit/analyse", json=_payload(), headers=auth_headers(farmer_user["token"])
+    )
     analysis_id = created.json()["id"]
 
-    fetched = await client.get(f"/profit/analyses/{analysis_id}",
-                               headers=auth_headers(farmer_user["token"]))
+    fetched = await client.get(
+        f"/profit/analyses/{analysis_id}", headers=auth_headers(farmer_user["token"])
+    )
     assert fetched.status_code == 200
     assert fetched.json()["profit"] == 80000
 
-    deleted = await client.delete(f"/profit/analyses/{analysis_id}",
-                                  headers=auth_headers(farmer_user["token"]))
+    deleted = await client.delete(
+        f"/profit/analyses/{analysis_id}", headers=auth_headers(farmer_user["token"])
+    )
     assert deleted.status_code == 204
 
-    gone = await client.get(f"/profit/analyses/{analysis_id}",
-                            headers=auth_headers(farmer_user["token"]))
+    gone = await client.get(
+        f"/profit/analyses/{analysis_id}", headers=auth_headers(farmer_user["token"])
+    )
     assert gone.status_code == 404

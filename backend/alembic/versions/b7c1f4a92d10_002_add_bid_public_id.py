@@ -17,13 +17,13 @@ to run repeatedly.
 
 import secrets
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 from app.migration_guards import ensure_column, ensure_index, self_heal_baseline
 
-revision: str = 'b7c1f4a92d10'
-down_revision: str = '8d0af3ac3a79'
+revision: str = "b7c1f4a92d10"
+down_revision: str = "8d0af3ac3a79"
 branch_labels = None
 depends_on = None
 
@@ -49,10 +49,17 @@ def upgrade():
     # exactly, including the uniqueness retry. Only still-NULL rows are
     # touched, so repeated runs leave already-backfilled data alone.
     connection = op.get_bind()
-    existing = {row[0] for row in connection.execute(sa.text("SELECT public_id FROM trader_bids WHERE public_id IS NOT NULL"))}
+    existing = {
+        row[0]
+        for row in connection.execute(
+            sa.text("SELECT public_id FROM trader_bids WHERE public_id IS NOT NULL")
+        )
+    }
     taken = set(existing)
 
-    rows = connection.execute(sa.text("SELECT id FROM trader_bids WHERE public_id IS NULL")).fetchall()
+    rows = connection.execute(
+        sa.text("SELECT id FROM trader_bids WHERE public_id IS NULL")
+    ).fetchall()
     for row in rows:
         candidate = _public_id()
         while candidate in taken:

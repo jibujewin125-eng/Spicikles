@@ -37,7 +37,6 @@ from pathlib import Path
 from unittest import mock
 
 import httpx
-import pytest
 
 from app.scrapers import nutmeg_scraper
 from app.scrapers.nutmeg_scraper import NutmegScraper

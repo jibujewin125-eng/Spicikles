@@ -30,9 +30,9 @@ import pytest
 
 from app.core.permissions import (
     ADMIN,
+    ADMIN_ROLE_LABELS,
     ALL_PERMISSIONS,
     ANALYST,
-    ADMIN_ROLE_LABELS,
     MARKETPLACE_OPS,
     ROLE_PERMISSIONS,
     SUPER_ADMIN,
@@ -191,7 +191,9 @@ def test_every_role_permission_is_declared():
     """A permission outside ALL_PERMISSIONS would be denied at runtime silently."""
     for role, permissions in ROLE_PERMISSIONS.items():
         undeclared = permissions - ALL_PERMISSIONS
-        assert not undeclared, f"{role} holds undeclared permissions: {sorted(undeclared)}"
+        assert not undeclared, (
+            f"{role} holds undeclared permissions: {sorted(undeclared)}"
+        )
 
 
 def test_every_declared_permission_is_held_by_someone():
@@ -279,7 +281,10 @@ def test_support_officer_has_no_moderation_or_configuration_authority():
 
 def test_marketplace_ops_cannot_change_platform_configuration():
     held = permissions_for_role(MARKETPLACE_OPS)
-    assert not (held & {"settings.update", "features.update", "admins.manage", "system.maintenance"})
+    assert not (
+        held
+        & {"settings.update", "features.update", "admins.manage", "system.maintenance"}
+    )
 
 
 def test_verification_officer_cannot_suspend_accounts():
@@ -323,7 +328,9 @@ _APP_ROOT = pathlib.Path(__file__).resolve().parents[1] / "app"
 def _permission_constant_names() -> dict[str, str]:
     """Map permission string -> the Python constant name that carries it."""
     source = (_APP_ROOT / "core" / "permissions.py").read_text(encoding="utf-8")
-    pairs = re.findall(r'^([A-Z][A-Z0-9_]+)\s*=\s*"([a-z][a-z0-9_.]+)"', source, re.MULTILINE)
+    pairs = re.findall(
+        r'^([A-Z][A-Z0-9_]+)\s*=\s*"([a-z][a-z0-9_.]+)"', source, re.MULTILINE
+    )
     return {value: name for name, value in pairs}
 
 
@@ -347,6 +354,5 @@ def test_every_permission_is_enforced_by_at_least_one_route():
 
     unenforced = ALL_PERMISSIONS - enforced
     assert not unenforced, (
-        "these permissions are declared but enforced by no route: "
-        f"{sorted(unenforced)}"
+        f"these permissions are declared but enforced by no route: {sorted(unenforced)}"
     )

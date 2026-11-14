@@ -1,6 +1,8 @@
 """Block 4: Settings endpoint tests."""
-import pytest
+
 import httpx
+import pytest
+
 from conftest import auth_headers
 
 
@@ -18,43 +20,65 @@ async def test_get_user_settings(client: httpx.AsyncClient, farmer_user: dict):
 @pytest.mark.asyncio
 async def test_update_user_settings(client: httpx.AsyncClient, farmer_user: dict):
     """PATCH /settings/user updates preferences."""
-    res = await client.patch("/settings/user", json={"theme": "dark"}, headers=auth_headers(farmer_user["token"]))
+    res = await client.patch(
+        "/settings/user",
+        json={"theme": "dark"},
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 200
     assert res.json()["updated"] is True
 
 
 @pytest.mark.asyncio
-async def test_get_notifications_preferences(client: httpx.AsyncClient, farmer_user: dict):
+async def test_get_notifications_preferences(
+    client: httpx.AsyncClient, farmer_user: dict
+):
     """GET /notifications/preferences returns notification prefs."""
-    res = await client.get("/notifications/preferences", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/notifications/preferences", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 200
 
 
 @pytest.mark.asyncio
-async def test_update_notifications_preferences(client: httpx.AsyncClient, farmer_user: dict):
+async def test_update_notifications_preferences(
+    client: httpx.AsyncClient, farmer_user: dict
+):
     """PATCH /notifications/preferences updates prefs."""
-    res = await client.patch("/notifications/preferences", json={"price_alerts": False}, headers=auth_headers(farmer_user["token"]))
+    res = await client.patch(
+        "/notifications/preferences",
+        json={"price_alerts": False},
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_get_sessions(client: httpx.AsyncClient, farmer_user: dict):
     """GET /settings/sessions lists active sessions."""
-    res = await client.get("/settings/sessions", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/settings/sessions", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_get_privacy_settings(client: httpx.AsyncClient, farmer_user: dict):
     """GET /settings/privacy returns privacy settings."""
-    res = await client.get("/settings/privacy", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/settings/privacy", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_update_privacy_settings(client: httpx.AsyncClient, farmer_user: dict):
     """PATCH /settings/privacy updates privacy."""
-    res = await client.patch("/settings/privacy", json={"show_location": False}, headers=auth_headers(farmer_user["token"]))
+    res = await client.patch(
+        "/settings/privacy",
+        json={"show_location": False},
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 200
 
 

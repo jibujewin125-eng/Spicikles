@@ -34,7 +34,7 @@ import argparse
 import asyncio
 import logging
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -68,7 +68,7 @@ History = list[tuple[date, float]]
 
 
 def _cutoff(days: int) -> date:
-    return (datetime.now(timezone.utc) - timedelta(days=days)).date()
+    return (datetime.now(UTC) - timedelta(days=days)).date()
 
 
 async def fetch_cardamom_history(client: httpx.AsyncClient, days: int) -> History:
@@ -80,7 +80,9 @@ async def fetch_cardamom_history(client: httpx.AsyncClient, days: int) -> Histor
     by_day: dict[str, list[float]] = {}
     for record in records:
         try:
-            by_day.setdefault(str(record["auction_date"]), []).append(float(record["avgprice"]))
+            by_day.setdefault(str(record["auction_date"]), []).append(
+                float(record["avgprice"])
+            )
         except (KeyError, TypeError, ValueError):
             continue
 
@@ -102,7 +104,11 @@ async def fetch_kisandeals_history(
     resp = await client.get(kisandeals.url_for(slug), headers=kisandeals.HEADERS)
     resp.raise_for_status()
     cutoff = _cutoff(days)
-    return [(day, price) for day, price in kisandeals.extract_history(resp.text) if day >= cutoff]
+    return [
+        (day, price)
+        for day, price in kisandeals.extract_history(resp.text)
+        if day >= cutoff
+    ]
 
 
 async def collect(days: int) -> dict[str, History]:
@@ -111,13 +117,16 @@ async def collect(days: int) -> dict[str, History]:
     async with httpx.AsyncClient(timeout=45.0, follow_redirects=True) as client:
         try:
             series["cardamom"] = await fetch_cardamom_history(client, days)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — one commodity's history
+            # being unavailable must not stop the others from being
+            # backfilled; the gap is reported and the run continues.
             logger.error(f"cardamom history unavailable: {e}")
 
         for commodity, slug in KISANDEALS_HISTORY.items():
             try:
                 series[commodity] = await fetch_kisandeals_history(client, slug, days)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — as above: the other
+                # commodities still have history to write.
                 logger.error(f"{commodity} history unavailable: {e}")
 
     return series
@@ -129,7 +138,9 @@ async def write_history(series: dict[str, History], days: int, dry_run: bool) ->
     async with async_session_factory() as db:
         for commodity, rows in series.items():
             if not rows:
-                logger.warning(f"{commodity}: no rows fetched — existing data left untouched")
+                logger.warning(
+                    f"{commodity}: no rows fetched — existing data left untouched"
+                )
                 continue
 
             existing = await db.scalar(
@@ -157,7 +168,9 @@ async def write_history(series: dict[str, History], days: int, dry_run: bool) ->
                 )
             )
             for day, price in rows:
-                db.add(HistoricalRate(commodity=commodity, price_per_kg=price, date=day))
+                db.add(
+                    HistoricalRate(commodity=commodity, price_per_kg=price, date=day)
+                )
 
         if dry_run:
             await db.rollback()
@@ -167,7 +180,9 @@ async def write_history(series: dict[str, History], days: int, dry_run: bool) ->
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--days", type=int, default=30, help="window size in days (default 30)")
+    parser.add_argument(
+        "--days", type=int, default=30, help="window size in days (default 30)"
+    )
     parser.add_argument("--dry-run", action="store_true", help="report without writing")
     args = parser.parse_args()
 
@@ -179,7 +194,9 @@ async def main() -> int:
     for commodity in ("cardamom", "turmeric", "black_pepper"):
         rows = series.get(commodity, [])
         if rows:
-            print(f"  {commodity:<14} {len(rows):>2} rows   {rows[0][0]} -> {rows[-1][0]}   latest Rs.{rows[-1][1]}")
+            print(
+                f"  {commodity:<14} {len(rows):>2} rows   {rows[0][0]} -> {rows[-1][0]}   latest Rs.{rows[-1][1]}"
+            )
         else:
             print(f"  {commodity:<14} no rows (existing data will be kept)")
 

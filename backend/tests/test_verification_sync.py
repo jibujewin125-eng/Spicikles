@@ -74,7 +74,9 @@ def _make_trader(**overrides):
 
 
 def _make_ctx():
-    return SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()), admin_role="verification_officer")
+    return SimpleNamespace(
+        user=SimpleNamespace(id=uuid.uuid4()), admin_role="verification_officer"
+    )
 
 
 def _apply(status: str, *, trader=None, ctx=None, note="note", action="test.action"):
@@ -109,7 +111,9 @@ def test_approval_sets_both_flag_and_status(audit_sink):
 
 
 def test_rejection_clears_enforcement_flag(audit_sink):
-    db, result = _apply("rejected", trader=_make_trader(verified=True, verification_status="approved"))
+    db, result = _apply(
+        "rejected", trader=_make_trader(verified=True, verification_status="approved")
+    )
     assert result["verified"] is False
     assert result["verification_status"] == "rejected"
     assert result["verified_at"] is None
@@ -118,7 +122,9 @@ def test_rejection_clears_enforcement_flag(audit_sink):
 
 
 def test_needs_info_is_not_verified(audit_sink):
-    db, result = _apply("needs_info", trader=_make_trader(verified=True, verification_status="approved"))
+    db, result = _apply(
+        "needs_info", trader=_make_trader(verified=True, verification_status="approved")
+    )
     assert result["verified"] is False
     assert result["verification_status"] == "needs_info"
     assert result["verified_at"] is None
@@ -126,7 +132,9 @@ def test_needs_info_is_not_verified(audit_sink):
 
 
 def test_unverify_withdraws_enforcement(audit_sink):
-    db, result = _apply("rejected", trader=_make_trader(verified=True, verification_status="approved"))
+    db, result = _apply(
+        "rejected", trader=_make_trader(verified=True, verification_status="approved")
+    )
     assert result["verified"] is False
     assert result["verification_status"] == "rejected"
     assert db.audit_calls[0]["before"]["verified"] is True
@@ -135,7 +143,9 @@ def test_unverify_withdraws_enforcement(audit_sink):
 def test_status_and_audit_share_the_transaction(audit_sink):
     db, _ = _apply("approved")
     assert db.flushed >= 1 and db.commits == 1
-    assert len(db.audit_calls) == 1, "the audit record must be written with the state change"
+    assert len(db.audit_calls) == 1, (
+        "the audit record must be written with the state change"
+    )
 
 
 def test_resumed_case_note_flows_to_result(audit_sink):

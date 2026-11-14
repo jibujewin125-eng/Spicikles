@@ -16,9 +16,9 @@ bootstrapped by the model baseline these columns, indexes and the unique
 constraint already exist, so this migration only runs its data statement.
 """
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 from app.migration_guards import (
     ensure_column,
     ensure_index,
@@ -35,13 +35,29 @@ depends_on = None
 def upgrade() -> None:
     self_heal_baseline()
 
-    ensure_column("users", sa.Column("token_version", sa.Integer(), server_default="0", nullable=False))
-    ensure_column("users", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_column(
+        "users",
+        sa.Column("token_version", sa.Integer(), server_default="0", nullable=False),
+    )
+    ensure_column(
+        "users", sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True)
+    )
 
-    ensure_column("active_sessions", sa.Column("jti", sa.String(length=64), nullable=True))
-    ensure_column("active_sessions", sa.Column("refresh_token_hash", sa.String(length=64), nullable=True))
-    ensure_column("active_sessions", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True))
-    ensure_column("active_sessions", sa.Column("revoked", sa.Boolean(), server_default=sa.false(), nullable=False))
+    ensure_column(
+        "active_sessions", sa.Column("jti", sa.String(length=64), nullable=True)
+    )
+    ensure_column(
+        "active_sessions",
+        sa.Column("refresh_token_hash", sa.String(length=64), nullable=True),
+    )
+    ensure_column(
+        "active_sessions",
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+    )
+    ensure_column(
+        "active_sessions",
+        sa.Column("revoked", sa.Boolean(), server_default=sa.false(), nullable=False),
+    )
     ensure_column("active_sessions", sa.Column("user_agent", sa.Text(), nullable=True))
     ensure_index("active_sessions", "ix_active_sessions_jti", ["jti"], unique=True)
     ensure_index("active_sessions", "ix_active_sessions_user_id", ["user_id"])
@@ -64,7 +80,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint("uq_bid_expression_farmer_bid", "bid_expressions", type_="unique")
+    op.drop_constraint(
+        "uq_bid_expression_farmer_bid", "bid_expressions", type_="unique"
+    )
     op.drop_index("ix_active_sessions_user_id", table_name="active_sessions")
     op.drop_index("ix_active_sessions_jti", table_name="active_sessions")
     op.drop_column("active_sessions", "user_agent")

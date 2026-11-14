@@ -1,6 +1,8 @@
 """Notifications endpoint tests."""
-import pytest
+
 import httpx
+import pytest
+
 from conftest import auth_headers
 
 
@@ -16,7 +18,9 @@ async def test_get_notifications(client: httpx.AsyncClient, farmer_user: dict):
 @pytest.mark.asyncio
 async def test_get_unread_count(client: httpx.AsyncClient, farmer_user: dict):
     """GET /notifications/unread-count returns count."""
-    res = await client.get("/notifications/unread-count", headers=auth_headers(farmer_user["token"]))
+    res = await client.get(
+        "/notifications/unread-count", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 200
     assert "count" in res.json()
 
@@ -24,7 +28,9 @@ async def test_get_unread_count(client: httpx.AsyncClient, farmer_user: dict):
 @pytest.mark.asyncio
 async def test_read_all_notifications(client: httpx.AsyncClient, farmer_user: dict):
     """PATCH /notifications/read-all marks all as read."""
-    res = await client.patch("/notifications/read-all", headers=auth_headers(farmer_user["token"]))
+    res = await client.patch(
+        "/notifications/read-all", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code == 200
 
 
@@ -38,5 +44,7 @@ async def test_notifications_unauthenticated(client: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_cleanup_notifications(client: httpx.AsyncClient, farmer_user: dict):
     """POST /notifications/cleanup cleans old notifications (admin only)."""
-    res = await client.post("/notifications/cleanup", headers=auth_headers(farmer_user["token"]))
+    res = await client.post(
+        "/notifications/cleanup", headers=auth_headers(farmer_user["token"])
+    )
     assert res.status_code in (200, 403)

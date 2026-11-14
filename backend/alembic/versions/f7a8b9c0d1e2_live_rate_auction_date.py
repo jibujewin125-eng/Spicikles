@@ -12,9 +12,9 @@ bootstrapped by the model baseline (where the model already declares the
 column) runs this migration as data work only.
 """
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 from app.migration_guards import ensure_column, self_heal_baseline
 
 revision: str = "f7a8b9c0d1e2"
@@ -37,7 +37,6 @@ def upgrade() -> None:
         "UPDATE public.live_rates SET auction_date = scraped_at::date "
         "WHERE auction_date IS NULL"
     )
-
 
 
 def downgrade() -> None:

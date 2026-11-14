@@ -10,18 +10,21 @@ unknown address and a real address without 2FA must all collapse into the
 same answer.
 """
 
-import pytest
 import httpx
+import pytest
 
 
 @pytest.mark.asyncio
 async def test_submit_anonymous_ticket(client: httpx.AsyncClient):
     """POST /help/submit files an anonymous ticket and never leaks linkage."""
-    res = await client.post("/help/submit", json={
-        "topic": "cannot_sign_in",
-        "message": "Password stopped working after the app update.",
-        "email": "anon_help@example.com",
-    })
+    res = await client.post(
+        "/help/submit",
+        json={
+            "topic": "cannot_sign_in",
+            "message": "Password stopped working after the app update.",
+            "email": "anon_help@example.com",
+        },
+    )
     assert res.status_code == 201
     data = res.json()
     assert data["status"] == "ok"
@@ -34,18 +37,24 @@ async def test_submit_anonymous_ticket(client: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_submit_rejects_bad_topic_and_long_message(client: httpx.AsyncClient):
     """Bounded input: unknown topic or over-length message is a 422."""
-    res = await client.post("/help/submit", json={
-        "topic": "nonsense",
-        "message": "hello",
-        "email": "anon_help@example.com",
-    })
+    res = await client.post(
+        "/help/submit",
+        json={
+            "topic": "nonsense",
+            "message": "hello",
+            "email": "anon_help@example.com",
+        },
+    )
     assert res.status_code == 422
 
-    res = await client.post("/help/submit", json={
-        "topic": "other",
-        "message": "x" * 2001,
-        "email": "anon_help@example.com",
-    })
+    res = await client.post(
+        "/help/submit",
+        json={
+            "topic": "other",
+            "message": "x" * 2001,
+            "email": "anon_help@example.com",
+        },
+    )
     assert res.status_code == 422
 
 
@@ -59,10 +68,13 @@ async def test_threads_require_a_session(client: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_unlock_fails_generically_for_unknown_address(client: httpx.AsyncClient):
     """An address that belongs to nobody gets the same refused answer as a wrong code."""
-    res = await client.post("/help/threads/unlock", json={
-        "email": "definitely_not_registered@example.com",
-        "code": "000000",
-    })
+    res = await client.post(
+        "/help/threads/unlock",
+        json={
+            "email": "definitely_not_registered@example.com",
+            "code": "000000",
+        },
+    )
     assert res.status_code == 401
     assert res.json()["detail"]["code"] == "SUPPORT_UNLOCK_FAILED"
 

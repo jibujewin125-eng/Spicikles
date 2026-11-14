@@ -39,10 +39,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from sqlalchemy import text
 
-from app.core.database import Base, async_session_factory, engine
-
 # Importing the models module registers every table on ``Base.metadata``.
 import app.models  # noqa: F401
+from app.core.database import Base, async_session_factory, engine
 
 
 async def main() -> int:

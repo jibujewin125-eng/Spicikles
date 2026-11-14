@@ -20,7 +20,6 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.services.geo_service import find_nearby_traders
 
-
 # Munnar, Kerala — the same coarse cell a "type your city" trader would get.
 MUNNAR = (10.09, 77.06)
 
@@ -155,7 +154,9 @@ async def _cleanup(user_ids: list[uuid.UUID]) -> None:
         return
     async with _session() as session:
         for user_id in user_ids:
-            await session.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+            await session.execute(
+                text("DELETE FROM users WHERE id = :id"), {"id": user_id}
+            )
         await session.commit()
 
 
@@ -172,7 +173,9 @@ async def test_verified_trader_without_bid_is_on_the_map():
             rows = await find_nearby_traders(session, *MUNNAR, radius_km=50)
             mine = [r for r in rows if r["id"] == trader_id]
 
-            assert len(mine) == 1, "a verified trader with a location must be discoverable"
+            assert len(mine) == 1, (
+                "a verified trader with a location must be discoverable"
+            )
             assert mine[0]["commodity"] is None
             assert mine[0]["bid_price_per_kg"] is None
             assert mine[0]["bid_active"] is None  # no bid row at all

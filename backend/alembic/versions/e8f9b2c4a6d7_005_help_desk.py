@@ -22,7 +22,6 @@ the model baseline.
 """
 
 from alembic import op
-
 from app.migration_guards import ensure_index, ensure_table, self_heal_baseline
 
 revision: str = "e8f9b2c4a6d7"

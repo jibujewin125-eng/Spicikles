@@ -5,6 +5,7 @@ anonymous map 401, deleted-account invisibility, cross-tenant RLS denial)
 belong in the integration suite once Postgres is available; these pin the
 token contract that makes those guarantees possible.
 """
+
 from app.core.auth import create_access_token, create_refresh_token, decode_token
 
 
@@ -24,7 +25,9 @@ def test_access_tokens_carry_jti_and_ver():
 
 
 def test_refresh_tokens_carry_jti_ver_and_type():
-    payload = decode_token(create_refresh_token({"sub": "user-1", "ver": 0, "jti": "abc"}))
+    payload = decode_token(
+        create_refresh_token({"sub": "user-1", "ver": 0, "jti": "abc"})
+    )
     assert payload["type"] == "refresh"
     assert payload["jti"] == "abc"
     assert payload["ver"] == 0

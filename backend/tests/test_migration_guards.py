@@ -17,8 +17,8 @@ SQLite also cannot ALTER TABLE ADD CONSTRAINT or ADD FOREIGN KEY, so:
   ``docs/MIGRATION_RUNBOOK.md``, section 3.
 """
 
-import sqlalchemy as sa
 import pytest
+import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
@@ -57,16 +57,27 @@ def ops():
 
 
 def test_ensure_column_adds_once_then_skips(ops):
-    assert mg.ensure_column("guard_items", sa.Column("note", sa.String(30), nullable=True)) is True
+    assert (
+        mg.ensure_column("guard_items", sa.Column("note", sa.String(30), nullable=True))
+        is True
+    )
     columns = {c["name"] for c in sa.inspect(ops).get_columns("guard_items")}
     assert "note" in columns
 
     # A second run must see the column and emit nothing.
-    assert mg.ensure_column("guard_items", sa.Column("note", sa.String(30), nullable=True)) is False
+    assert (
+        mg.ensure_column("guard_items", sa.Column("note", sa.String(30), nullable=True))
+        is False
+    )
 
 
 def test_ensure_column_skips_a_column_the_table_already_has(ops):
-    assert mg.ensure_column("guard_items", sa.Column("name", sa.String(60), nullable=False)) is False
+    assert (
+        mg.ensure_column(
+            "guard_items", sa.Column("name", sa.String(60), nullable=False)
+        )
+        is False
+    )
 
 
 def test_ensure_index_adds_once_then_skips(ops):
@@ -83,7 +94,9 @@ def test_ensure_unique_constraint_skips_when_it_exists(ops):
 
 
 def test_ensure_check_constraint_skips_when_it_exists(ops):
-    again = mg.ensure_check_constraint("guard_items", "ck_guard_items_amount", "amount >= 0")
+    again = mg.ensure_check_constraint(
+        "guard_items", "ck_guard_items_amount", "amount >= 0"
+    )
     assert again is False
 
 
@@ -91,7 +104,9 @@ def test_ensure_foreign_key_matches_an_unnamed_fk_structurally(ops):
     # The unnamed {item_id -> guard_items.id} foreign key must satisfy a
     # structural match, so the helper reports "nothing to do" without ever
     # reaching the ALTER that SQLite could not perform anyway.
-    result = mg.ensure_foreign_key("guard_child", None, ["item_id"], "guard_items", ["id"])
+    result = mg.ensure_foreign_key(
+        "guard_child", None, ["item_id"], "guard_items", ["id"]
+    )
     assert result is False
 
 
@@ -105,7 +120,9 @@ def test_ensure_foreign_key_detects_a_naming_collision():
         "constrained_columns": ["suspended_by"],
     }
     with pytest.raises(RuntimeError, match="collision"):
-        assert mg._fk_matches(inspected, "fk_users_suspended_by_users", ["suspended_by"], "users")
+        assert mg._fk_matches(
+            inspected, "fk_users_suspended_by_users", ["suspended_by"], "users"
+        )
 
 
 def test_ensure_table_skips_existing_table(ops):
@@ -124,7 +141,9 @@ def test_fk_matching_by_declared_name():
         "referred_table": "users",
         "constrained_columns": ["suspended_by"],
     }
-    assert mg._fk_matches(named, "fk_users_suspended_by_users", ["suspended_by"], "users")
+    assert mg._fk_matches(
+        named, "fk_users_suspended_by_users", ["suspended_by"], "users"
+    )
 
     # An explicitly named foreign key with the same columns and referent is a
     # functional twin even under a different identifier: skipping beats
@@ -140,10 +159,16 @@ def test_fk_matching_by_declared_name():
         "referred_table": "users",
         "constrained_columns": ["suspended_by"],
     }
-    assert mg._fk_matches(auto_named, "fk_users_suspended_by_users", ["suspended_by"], "users")
+    assert mg._fk_matches(
+        auto_named, "fk_users_suspended_by_users", ["suspended_by"], "users"
+    )
 
     # A structural match for an unnamed foreign key (the create_all shape).
-    unnamed = {"name": None, "referred_table": "guard_items", "constrained_columns": ["item_id"]}
+    unnamed = {
+        "name": None,
+        "referred_table": "guard_items",
+        "constrained_columns": ["item_id"],
+    }
     assert mg._fk_matches(unnamed, None, ["item_id"], "guard_items")
 
     # An unnamed foreign key pointing elsewhere is never a structural match.

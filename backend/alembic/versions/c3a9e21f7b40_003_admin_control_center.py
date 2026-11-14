@@ -31,10 +31,10 @@ reduces to the append-only trigger, the verification backfill and the
 configuration seeds — all repeatable.
 """
 
-from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
 from app.migration_guards import (
     ensure_check_constraint,
     ensure_column,
@@ -62,9 +62,14 @@ def upgrade() -> None:
     # ------------------------------------------------------------------
     # 1. users — reversible suspension
     # ------------------------------------------------------------------
-    ensure_column("users", sa.Column("suspended_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_column(
+        "users", sa.Column("suspended_at", sa.DateTime(timezone=True), nullable=True)
+    )
     ensure_column("users", sa.Column("suspension_reason", sa.Text(), nullable=True))
-    ensure_column("users", sa.Column("suspension_expires_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_column(
+        "users",
+        sa.Column("suspension_expires_at", sa.DateTime(timezone=True), nullable=True),
+    )
     ensure_column(
         "users",
         sa.Column("suspended_by", postgresql.UUID(as_uuid=True), nullable=True),
@@ -134,9 +139,13 @@ def upgrade() -> None:
     # ------------------------------------------------------------------
     ensure_table("content_reports")
     ensure_index("content_reports", "ix_content_reports_status", ["status"])
-    ensure_index("content_reports", "ix_content_reports_subject", ["subject_type", "subject_id"])
+    ensure_index(
+        "content_reports", "ix_content_reports_subject", ["subject_type", "subject_id"]
+    )
     ensure_index("content_reports", "ix_content_reports_assigned_to", ["assigned_to"])
-    ensure_index("content_reports", "ix_content_reports_created_at", ["created_at DESC"])
+    ensure_index(
+        "content_reports", "ix_content_reports_created_at", ["created_at DESC"]
+    )
 
     ensure_table("report_notes")
     ensure_index("report_notes", "ix_report_notes_report_id", ["report_id"])
@@ -155,10 +164,17 @@ def upgrade() -> None:
     # policies keep working unchanged; this column carries the richer workflow.
     ensure_column(
         "traders",
-        sa.Column("verification_status", sa.String(length=20), server_default="pending", nullable=False),
+        sa.Column(
+            "verification_status",
+            sa.String(length=20),
+            server_default="pending",
+            nullable=False,
+        ),
     )
     ensure_column("traders", sa.Column("verification_note", sa.Text(), nullable=True))
-    ensure_column("traders", sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True))
+    ensure_column(
+        "traders", sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True)
+    )
     ensure_column(
         "traders",
         sa.Column("verified_by", postgresql.UUID(as_uuid=True), nullable=True),
@@ -178,7 +194,9 @@ def upgrade() -> None:
     )
     # Backfill: existing verified traders are approved, everyone else is
     # pending. Idempotent by predicate — a second run updates nothing.
-    op.execute("UPDATE traders SET verification_status = 'approved' WHERE verified IS TRUE")
+    op.execute(
+        "UPDATE traders SET verification_status = 'approved' WHERE verified IS TRUE"
+    )
     ensure_index("traders", "ix_traders_verification_status", ["verification_status"])
 
     # ------------------------------------------------------------------

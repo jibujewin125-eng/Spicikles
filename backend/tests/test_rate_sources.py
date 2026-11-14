@@ -60,7 +60,12 @@ class TestSpicesBoardArchive:
 
     def test_no_usable_records(self):
         assert latest_auction_day_prices([]) is None
-        assert latest_auction_day_prices([{"auction_date": "2026-10-17", "avgprice": "n/a"}]) is None
+        assert (
+            latest_auction_day_prices(
+                [{"auction_date": "2026-10-17", "avgprice": "n/a"}]
+            )
+            is None
+        )
 
 
 # The visible table on the same page, trimmed to three rows across two days.
@@ -144,5 +149,8 @@ class TestKisanDeals:
         assert kisandeals.extract_price(html, "cardamom") is None
 
     def test_page_without_a_price(self):
-        assert kisandeals.extract_price("<html><body>nope</body></html>", "turmeric") is None
+        assert (
+            kisandeals.extract_price("<html><body>nope</body></html>", "turmeric")
+            is None
+        )
         assert kisandeals.extract_history("<html><body>nope</body></html>") == []

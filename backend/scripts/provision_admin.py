@@ -57,7 +57,9 @@ async def provision(email: str, role: str, dry_run: bool, force: bool) -> int:
 
     async with async_session_factory() as session:
         user = (
-            await session.execute(select(User).where(func.lower(User.email) == email.lower()))
+            await session.execute(
+                select(User).where(func.lower(User.email) == email.lower())
+            )
         ).scalar_one_or_none()
 
         if user is None:
@@ -133,14 +135,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Provision an administrative role for an existing admin account."
     )
-    parser.add_argument("--email", required=True, help="Email address of an existing admin account.")
+    parser.add_argument(
+        "--email", required=True, help="Email address of an existing admin account."
+    )
     parser.add_argument(
         "--role",
         default=SUPER_ADMIN,
         help=f"Administrative role to grant (default: {SUPER_ADMIN}).",
     )
-    parser.add_argument("--dry-run", action="store_true", help="Show what would happen, change nothing.")
-    parser.add_argument("--force", action="store_true", help="Overwrite an existing assignment.")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Show what would happen, change nothing."
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="Overwrite an existing assignment."
+    )
     args = parser.parse_args()
 
     return asyncio.run(provision(args.email, args.role, args.dry_run, args.force))
