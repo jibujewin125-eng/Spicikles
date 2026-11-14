@@ -1,6 +1,9 @@
 """Block 6: Rates and rates tests."""
-import pytest
+
 import httpx
+import pytest
+
+from conftest import auth_headers
 
 
 @pytest.mark.asyncio
@@ -28,11 +31,24 @@ async def test_get_historical_rates(client: httpx.AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_traders_map_farmers(client: httpx.AsyncClient):
-    """GET /traders/map/farmers with required bbox params."""
-    res = await client.get("/traders/map/farmers", params={
-        "minLat": 8.0, "minLng": 76.0, "maxLat": 13.0, "maxLng": 78.0,
-    })
+async def test_traders_map_farmers(client: httpx.AsyncClient, farmer_user: dict):
+    """GET /traders/map/farmers with required bbox params.
+
+    The endpoint is authenticated on purpose (F-04: anonymous enumeration
+    of names and exact coordinates is closed) and the bounding box is
+    capped at two degrees per side so the map cannot be tiled world-wide
+    (F-31). The test therefore signs in and asks for a small box.
+    """
+    res = await client.get(
+        "/traders/map/farmers",
+        params={
+            "minLat": 9.0,
+            "minLng": 76.0,
+            "maxLat": 10.0,
+            "maxLng": 77.0,
+        },
+        headers=auth_headers(farmer_user["token"]),
+    )
     assert res.status_code == 200
 
 
