@@ -38,8 +38,10 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from httpx import AsyncClient
+from sqlalchemy import delete
 
 from app.core.database import async_session_factory
+from app.models import HistoricalRate
 from app.scrapers import kisandeals, spicesboard
 from app.services.scraper_service import BaseScraper, is_permanent_http_error
 
@@ -55,6 +57,12 @@ LOOKBACK_DAYS = 30
 # this wide coming back empty means the filter is not working - not that
 # the Board has gone quiet for six months.
 WIDE_LOOKBACK_DAYS = 180
+
+# How many published days a window has to carry before the price history
+# is rewritten from it. Below this the response is too thin to be the
+# Board's real output, and rewriting good history from it would be worse
+# than leaving the history alone.
+MIN_SERIES_ROWS = 5
 
 NUTMEG_URL = kisandeals.url_for("NUTMEG")
 
@@ -92,6 +100,10 @@ class SourceAttempt:
     broken: bool = False
     transient: bool = False
     trail: list[str] = field(default_factory=list)
+    # Every price the publisher published in the window, oldest first.
+    series: list[tuple[date, float]] = field(default_factory=list)
+    # The window the series covers.
+    window: tuple[date, date] | None = None
 
 
 class NutmegScraper(BaseScraper):
@@ -157,6 +169,8 @@ class NutmegScraper(BaseScraper):
             attempt.price = price
             attempt.market_date = market_date
             attempt.grade = grade
+            attempt.series = spicesboard.price_series_for(html, "nutmeg")
+            attempt.window = (date_from, date_to)
             attempt.trail.append(
                 f"SpicesBoard -> {price} Rs/kg ({grade}, {market_date})"
             )
@@ -239,6 +253,8 @@ class NutmegScraper(BaseScraper):
         price: float,
         market_date: date | None,
         source_url: str,
+        series: list[tuple[date, float]] | None = None,
+        window: tuple[date, date] | None = None,
     ) -> None:
         """Store the rate with the market date the publisher gave it.
 
@@ -259,27 +275,85 @@ class NutmegScraper(BaseScraper):
         """
         if db is None:
             async with async_session_factory() as session:
-                await self.upsert_live_rate(
-                    session,
-                    "nutmeg",
-                    price,
-                    max_price_per_kg=price,
-                    source=source_url,
-                    is_indicative=False,
-                    auction_date=market_date,
+                await self._store(
+                    session, price, market_date, source_url, series, window
                 )
                 await session.commit()
         else:
-            await self.upsert_live_rate(
-                db,
-                "nutmeg",
-                price,
-                max_price_per_kg=price,
-                source=source_url,
-                is_indicative=False,
-                auction_date=market_date,
-            )
+            await self._store(db, price, market_date, source_url, series, window)
             await db.commit()
+
+    async def _store(
+        self,
+        db,
+        price: float,
+        market_date: date | None,
+        source_url: str,
+        series: list[tuple[date, float]] | None,
+        window: tuple[date, date] | None,
+    ) -> None:
+        await self.upsert_live_rate(
+            db,
+            "nutmeg",
+            price,
+            max_price_per_kg=price,
+            source=source_url,
+            is_indicative=False,
+            auction_date=market_date,
+        )
+        if series and window:
+            await self._publish_series(db, series, window[0], window[1])
+
+    async def _publish_series(
+        self,
+        db,
+        series: list[tuple[date, float]],
+        window_start: date,
+        window_end: date,
+    ) -> None:
+        """Replace this window's history with the Board's published series.
+
+        The history used to be written from KisanDeals, whose page this
+        deployment cannot reach (it answers 403 to every datacenter
+        address) and whose prices have been frozen at one value since
+        October. The Board is the authority for nutmeg now, so the window
+        it covers is written from the Board: every day it published -
+        overwriting what the old source wrote for the same day - and the
+        days it did not publish are removed rather than left standing at
+        a price from a source we no longer price from.
+
+        Without this the application contradicted itself: the live rate
+        would be the Board's Rs.615 while the chart beside it showed a
+        flat Rs.647 line that had not moved since October.
+        """
+        if len(series) < MIN_SERIES_ROWS:
+            # Too thin to be the Board's real output. Writing it would
+            # replace good history with a near-empty one.
+            logger.warning(
+                f"Nutmeg: the Board returned only {len(series)} prices in the window - "
+                f"leaving the price history alone"
+            )
+            return
+
+        await db.execute(
+            delete(HistoricalRate).where(
+                HistoricalRate.commodity == "nutmeg",
+                HistoricalRate.date >= window_start,
+                HistoricalRate.date <= window_end,
+            )
+        )
+        for day, series_price in series:
+            db.add(
+                HistoricalRate(
+                    commodity="nutmeg",
+                    price_per_kg=series_price,
+                    date=day,
+                )
+            )
+        logger.info(
+            f"Nutmeg: wrote {len(series)} published prices "
+            f"({series[0][0]} .. {series[-1][0]}) into the price history"
+        )
 
     async def _keep_last_known(self, db) -> bool:
         """Keep the stored rate when the publisher simply had nothing new.
@@ -315,7 +389,12 @@ class NutmegScraper(BaseScraper):
         chosen = board if board.price is not None else kisandeals_attempt
         if chosen is not None and chosen.price is not None:
             await self._publish(
-                db, chosen.price, chosen.market_date, chosen.url or self.source_url
+                db,
+                chosen.price,
+                chosen.market_date,
+                chosen.url or self.source_url,
+                series=chosen.series,
+                window=chosen.window,
             )
             result["scrape_status"] = "success"
             result["commodities"].append(

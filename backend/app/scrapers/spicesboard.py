@@ -243,6 +243,48 @@ def latest_price_for(
     return price, chosen["date"], chosen["grade"]
 
 
+def price_series_for(
+    html: str,
+    spice: str,
+    grade_preference: tuple[str, ...] = (),
+) -> list[tuple[date, float]]:
+    """Every published price for a spice, oldest first.
+
+    The Board's table is published per spice and per day, so the whole
+    series is what a commodity's price history is made of. One price per
+    day: the grade preference picks the one, exactly as it does for
+    ``latest_price_for``.
+    """
+    rows = [
+        row
+        for row in parse_market_prices(html)
+        if row["spice"].lower() == spice.lower()
+    ]
+    if not rows:
+        return []
+
+    preferred = grade_preference or GRADE_PREFERENCE.get(spice.lower(), ())
+    candidates = rows
+    for want in preferred:
+        matching = [row for row in rows if want in row["grade"].lower()]
+        if matching:
+            candidates = matching
+            break
+
+    by_date: dict[date, float] = {}
+    for row in candidates:
+        price = row["avg"]
+        if price is None:
+            price = row["max"]
+        if price is None:
+            price = row["min"]
+        if price is None:
+            continue
+        by_date[row["date"]] = price
+
+    return sorted(by_date.items())
+
+
 async def fetch_html(client, url: str, attempts: int = 3) -> str:
     """Fetch a Board page, retrying transient connection failures.
 

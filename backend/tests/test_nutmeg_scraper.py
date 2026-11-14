@@ -115,10 +115,11 @@ def _using(client):
 def _scraper(monkeypatch, *, kept: bool = True):
     """A scraper whose database work is observed instead of performed."""
     scraper = NutmegScraper()
-    calls: dict = {"published": [], "kept": 0, "failures": []}
+    calls: dict = {"published": [], "kept": 0, "failures": [], "series": []}
 
-    async def _publish(db, price, market_date, source_url):
+    async def _publish(db, price, market_date, source_url, series=None, window=None):
         calls["published"].append((price, market_date, source_url))
+        calls["series"].append((series, window))
 
     async def _keep_last_known(db):
         calls["kept"] += 1
@@ -220,6 +221,31 @@ async def test_a_published_price_carries_its_own_market_date(monkeypatch):
     assert price == 615.0
     assert market_date == date(2026, 11, 9)
     assert "filterSpice=Nutmeg" in source_url
+
+
+async def test_the_whole_published_series_is_handed_over(monkeypatch):
+    """The history is written from the Board, not from the old source.
+
+    The price history used to hold KisanDeals' frozen Rs.647 while the
+    live rate was the Board's Rs.615 - the application contradicting
+    itself. The scraper therefore hands the whole published series over
+    with the rate.
+    """
+    client = _FakeClient(default=_FakeResponse(200, FILTERED_BOARD_PAGE))
+    scraper, calls = _scraper(monkeypatch)
+
+    with _using(client):
+        await scraper.run()
+
+    series, window = calls["series"][0]
+    assert series, "the published series must be handed over with the rate"
+    assert series[-1] == (date(2026, 11, 9), 615.0)
+    assert series[0] == (date(2026, 10, 15), 595.0)
+    # One price per published day.
+    assert len(series) == len({day for day, _ in series})
+    assert window is not None
+    assert window[0] <= series[0][0]
+    assert window[1] >= series[-1][0]
 
 
 # ---------------------------------------------------------------------------
