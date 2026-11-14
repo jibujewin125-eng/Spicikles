@@ -1,13 +1,58 @@
+"""Nutmeg market rate.
+
+Where the price comes from
+--------------------------
+The Spices Board's "current market price" table is the authority for
+nutmeg: it publishes a per-kg price for Cochin, Kerala, and it answers
+Render normally.
+
+The table is published per spice, and the page's UNFILTERED view renders
+only the rows for the LATEST published date. So on any day the Board
+published pepper but not nutmeg, the unfiltered page carried no nutmeg
+row at all - and a scraper that fetched that page and looked for nutmeg
+in it read "the Board has no nutmeg price" where the truth was "the
+Board has no nutmeg row for today". That is what made nutmeg fail at
+random: it failed whenever another spice happened to be fresher.
+
+The Board's own filter (`?filterSpice=Nutmeg`) returns the spice's whole
+published series, so the newest row in the response is always the newest
+price the Board actually published. This scraper asks for that, and
+treats an empty series as "no new data published", which is what it is.
+
+The other publishers
+--------------------
+KisanDeals is the second source. It refuses every datacenter address -
+Render's included - with HTTP 403, so from the hosted deployment it never
+answers, though it answers perfectly from a residential connection. It is
+kept as a fallback because its price is a genuine market quote; the 403
+is recognised as permanent so it is not retried.
+
+commoditymarketlive.com is no longer used for nutmeg: its
+`/mandi-price/nutmeg` path answers HTTP 500 from every network, and the
+site's own commodity index has no nutmeg entry at all, so there is
+nothing there to fetch.
+"""
+
 import logging
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 
 from httpx import AsyncClient
 
 from app.core.database import async_session_factory
-from app.scrapers import commoditymarketlive, kisandeals, spicesboard
-from app.services.scraper_service import BaseScraper
+from app.scrapers import kisandeals, spicesboard
+from app.services.scraper_service import BaseScraper, is_permanent_http_error
 
 logger = logging.getLogger("spicikles.scraper.nutmeg")
+
+# How far back to ask the Board for. The filtered page returns a whole
+# series, so the window is what bounds the response; 30 days is ample
+# for a spice the Board publishes most days.
+LOOKBACK_DAYS = 30
+
+# A quote older than this many days is a carry-over rather than a fresh
+# price, and is published as indicative.
+STALE_AFTER_DAYS = 2
 
 NUTMEG_URL = kisandeals.url_for("NUTMEG")
 
@@ -23,8 +68,27 @@ NUTMEG_URL_CANDIDATES = (
 )
 
 
+@dataclass
+class SourceAttempt:
+    """What one source answered.
+
+    ``answered`` means the source responded - a 200 that carried no row
+    is still an answer, and it means something quite different from a
+    refused request. ``transient`` means the failure was the kind that
+    asking again might fix.
+    """
+
+    price: float | None = None
+    market_date: date | None = None
+    grade: str | None = None
+    url: str | None = None
+    answered: bool = False
+    transient: bool = False
+    trail: list[str] = field(default_factory=list)
+
+
 class NutmegScraper(BaseScraper):
-    source_name = "KisanDeals"
+    source_name = "Spices Board India"
     source_url = NUTMEG_URL
 
     async def record_failure(self, db, error_type: str, message: str) -> None:
@@ -43,163 +107,192 @@ class NutmegScraper(BaseScraper):
             await self.log_error(db, error_type, message)
             await db.commit()
 
-    async def _fetch_cml_price(
-        self, client: AsyncClient
-    ) -> tuple[float | None, str | None, list[str]]:
-        """Fallback: commoditymarketlive.com.
+    async def _fetch_spices_board_price(self, client: AsyncClient) -> SourceAttempt:
+        """The Board's filtered market-price table - the primary source.
 
-        KisanDeals answers HTTP 403 from Render's datacenter addresses, so
-        on the hosted deployment this scraper had no working source at all
-        and nutmeg went stale. Turmeric and black pepper already survive
-        that block through the same fallback; nutmeg had none, which is why
-        it was the only commodity left frozen.
-
-        Several paths are tried because the site has moved commodities
-        between path families before, and a path that 403s or 404s must not
-        fail the commodity.
+        The filter matters: the unfiltered table shows only the rows for
+        the latest published date, so a spice that was published on
+        another day is invisible on it. Asking for one spice returns that
+        spice's whole series and the newest row in it is the newest price
+        the Board published.
         """
-        trail: list[str] = []
-        for url in commoditymarketlive.candidate_urls("nutmeg"):
-            try:
-                resp = await client.get(url, headers=commoditymarketlive.HEADERS)
-                trail.append(f"CML {url} -> HTTP {resp.status_code}")
-                resp.raise_for_status()
-            except Exception as e:  # noqa: BLE001 — a path that 403s, 404s or
-                # times out is skipped; another candidate may still work.
-                trail.append(f"CML {url} -> {type(e).__name__}: {e}")
-                logger.warning(f"CML nutmeg candidate failed ({url}): {e}")
-                continue
-            price = commoditymarketlive.extract_price(resp.text, "nutmeg")
-            if price:
-                return price, url, trail
-            trail.append(f"CML {url} -> no price in body")
-            logger.warning(f"CML nutmeg page carried no usable price ({url})")
-        return None, None, trail
+        attempt = SourceAttempt()
+        date_from, date_to = spicesboard.lookback_window(LOOKBACK_DAYS)
+        url = spicesboard.current_market_price_url("Nutmeg", date_from, date_to)
+        attempt.url = url
 
-    async def _fetch_kisandeals_price(
-        self, client: AsyncClient
-    ) -> tuple[float | None, str | None, list[str]]:
+        try:
+            html = await spicesboard.fetch_html(client, url)
+        except Exception as e:  # noqa: BLE001 — a failed fetch means this
+            # source is out; the remaining tiers still get their turn.
+            attempt.trail.append(f"SpicesBoard {url} -> {type(e).__name__}: {e}")
+            attempt.transient = not is_permanent_http_error(e)
+            logger.warning(f"Spices Board nutmeg candidate failed ({url}): {e}")
+            return attempt
+
+        attempt.answered = True
+        attempt.trail.append(f"SpicesBoard {url} -> HTTP 200")
+
+        price, market_date, grade = spicesboard.latest_price_for(html, "nutmeg")
+        if price:
+            attempt.price = price
+            attempt.market_date = market_date
+            attempt.grade = grade
+            attempt.trail.append(
+                f"SpicesBoard -> {price} Rs/kg ({grade}, {market_date})"
+            )
+            return attempt
+
+        attempt.trail.append(
+            f"SpicesBoard {url} -> no nutmeg row in the last {LOOKBACK_DAYS} days"
+        )
+        logger.warning("Spices Board market price table carried no nutmeg row")
+        return attempt
+
+    async def _fetch_kisandeals_price(self, client: AsyncClient) -> SourceAttempt:
         """Try each KisanDeals spelling for the nutmeg page."""
-        trail: list[str] = []
+        attempt = SourceAttempt()
         for url in NUTMEG_URL_CANDIDATES:
             try:
                 resp = await client.get(url, headers=kisandeals.HEADERS)
-                trail.append(f"KisanDeals {url} -> HTTP {resp.status_code}")
+                attempt.trail.append(f"KisanDeals {url} -> HTTP {resp.status_code}")
                 resp.raise_for_status()
             except Exception as e:  # noqa: BLE001 — every failure mode here
                 # means "this spelling did not work"; the next one may.
-                trail.append(f"KisanDeals {url} -> {type(e).__name__}: {e}")
+                attempt.trail.append(f"KisanDeals {url} -> {type(e).__name__}: {e}")
+                if not is_permanent_http_error(e):
+                    attempt.transient = True
                 logger.warning(f"KisanDeals nutmeg candidate failed ({url}): {e}")
                 continue
+
+            attempt.answered = True
             price = kisandeals.extract_price(resp.text, "nutmeg")
             if price:
-                return price, url, trail
-            trail.append(f"KisanDeals {url} -> no price in body")
-        return None, None, trail
+                attempt.price = price
+                attempt.url = url
+                history = kisandeals.extract_history(resp.text)
+                if history:
+                    attempt.market_date = history[-1][0]
+                attempt.trail.append(
+                    f"KisanDeals -> {price} Rs/kg (market date {attempt.market_date})"
+                )
+                return attempt
+            attempt.trail.append(f"KisanDeals {url} -> no price in body")
+        return attempt
 
-    async def _fetch_spices_board_price(
-        self, client: AsyncClient
-    ) -> tuple[float | None, date | None, str | None, list[str]]:
-        """Fallback: the Spices Board's current market price table.
+    async def _publish(
+        self,
+        db,
+        price: float,
+        market_date: date | None,
+        source_url: str,
+    ) -> None:
+        """Store the rate with the market date the publisher gave it.
 
-        The Board publishes a per-kg market price for nutmeg at Cochin,
-        Kerala — the same body that supplies the cardamom auction prices
-        this platform already uses, and the same host, which answers the
-        hosted deployment normally. That matters because KisanDeals, the
-        other publisher of a nutmeg price, refuses every datacenter
-        address, so on the hosted deployment it was the only source and
-        it was unreachable.
-
-        The table's own date is returned as the market date so the rate
-        is attributed to the day the price was quoted rather than to the
-        moment it was fetched.
+        A quote that is more than a couple of days old is published as
+        indicative: the Board itself describes its prices as "daily
+        averages ... only indicative prices to know the trend", and the
+        platform's own badge should say so when it is carrying a
+        carry-over rather than a fresh quote.
         """
-        trail: list[str] = []
-        url = spicesboard.CURRENT_MARKET_PRICE_URL
-        try:
-            html = await spicesboard.fetch_html(client, url)
-            trail.append(f"SpicesBoard {url} -> HTTP 200")
-        except Exception as e:  # noqa: BLE001 — a failed fetch means no price
-            # from this source; the remaining tiers still get their turn.
-            trail.append(f"SpicesBoard {url} -> {type(e).__name__}: {e}")
-            logger.warning(f"Spices Board nutmeg candidate failed ({url}): {e}")
-            return None, None, None, trail
+        indicative = False
+        if market_date is not None:
+            age_days = (datetime.now(UTC).date() - market_date).days
+            indicative = age_days > STALE_AFTER_DAYS
 
-        price, market_date, grade = spicesboard.price_for(html, "nutmeg")
-        if price:
-            trail.append(f"SpicesBoard -> {price} Rs/kg ({grade}, {market_date})")
-            return price, market_date, grade, trail
-        trail.append(f"SpicesBoard {url} -> no nutmeg row")
-        logger.warning("Spices Board market price table carried no nutmeg row")
-        return None, None, None, trail
-
-    async def run(self, db=None) -> dict:
-        price = None
-        source_url = None
-        market_date = None
-        trail: list[str] = []
-
-        async with AsyncClient(timeout=30, follow_redirects=True) as client:
-            price, source_url, trail = await self._fetch_kisandeals_price(client)
-
-            if not price:
-                (
-                    price,
-                    market_date,
-                    grade,
-                    sb_trail,
-                ) = await self._fetch_spices_board_price(client)
-                trail.extend(sb_trail)
-                if price:
-                    source_url = spicesboard.CURRENT_MARKET_PRICE_URL
-
-            if not price:
-                price, cml_url, cml_trail = await self._fetch_cml_price(client)
-                trail.extend(cml_trail)
-                if price:
-                    source_url = cml_url
-
-        result = {
-            "commodities": [],
-            "source": self.source_name,
-            "scrape_status": "success",
-        }
-
-        if price:
-            commodity = "nutmeg"
-            if db is None:
-                async with async_session_factory() as session:
-                    await self.upsert_live_rate(
-                        session,
-                        commodity,
-                        price,
-                        max_price_per_kg=price,
-                        source=source_url,
-                        auction_date=market_date,
-                    )
-                    await session.commit()
-            else:
+        if db is None:
+            async with async_session_factory() as session:
                 await self.upsert_live_rate(
-                    db,
-                    commodity,
+                    session,
+                    "nutmeg",
                     price,
                     max_price_per_kg=price,
                     source=source_url,
+                    is_indicative=indicative,
                     auction_date=market_date,
                 )
-                await db.commit()
-
-            result["commodities"].append(
-                {"commodity": commodity, "price": price, "source": source_url}
-            )
-            logger.info(f"Nutmeg: Rs.{price}/kg (source: {source_url})")
+                await session.commit()
         else:
-            # Record every attempt, not just the last error. The block is
-            # IP-based and the failure log is the only place the hosted
-            # deployment's view of each source is visible.
-            detail = " | ".join(trail) or "no source attempted"
-            logger.warning(f"Could not find nutmeg price: {detail}")
-            await self.record_failure(db, "fetch_error", detail)
-            result["scrape_status"] = "failed"
+            await self.upsert_live_rate(
+                db,
+                "nutmeg",
+                price,
+                max_price_per_kg=price,
+                source=source_url,
+                is_indicative=indicative,
+                auction_date=market_date,
+            )
+            await db.commit()
 
+    async def _keep_last_known(self, db) -> bool:
+        """Keep the stored rate when the publisher simply had nothing new.
+
+        Returns True when a stored rate was found and kept, False when
+        there is nothing to keep - which is a real problem, because it
+        means the commodity has never had a price.
+        """
+        if db is None:
+            async with async_session_factory() as session:
+                return await self.refresh_last_known(session, "nutmeg")
+        return await self.refresh_last_known(db, "nutmeg")
+
+    async def run(self, db=None) -> dict:
+        result = {
+            "commodities": [],
+            "source": self.source_name,
+            "scrape_status": "failed",
+        }
+
+        async with AsyncClient(timeout=30, follow_redirects=True) as client:
+            board = await self._fetch_spices_board_price(client)
+            kisandeals_attempt = None
+            if board.price is None:
+                kisandeals_attempt = await self._fetch_kisandeals_price(client)
+
+        trail = list(board.trail)
+        transient = board.transient
+        if kisandeals_attempt is not None:
+            trail.extend(kisandeals_attempt.trail)
+            transient = transient or kisandeals_attempt.transient
+
+        chosen = board if board.price is not None else kisandeals_attempt
+        if chosen is not None and chosen.price is not None:
+            await self._publish(
+                db, chosen.price, chosen.market_date, chosen.url or self.source_url
+            )
+            result["scrape_status"] = "success"
+            result["commodities"].append(
+                {
+                    "commodity": "nutmeg",
+                    "price": chosen.price,
+                    "source": chosen.url,
+                }
+            )
+            logger.info(
+                f"Nutmeg: Rs.{chosen.price}/kg "
+                f"(source: {chosen.url}, market date: {chosen.market_date})"
+            )
+            return result
+
+        # --- no price ---------------------------------------------------
+        # The Board answered and simply had nothing new to publish. That
+        # is not a scrape failure: the source is reachable, the commodity
+        # is simply quoted on some days and not others. The last known
+        # rate stays in force, no failure is recorded and nothing is
+        # retried.
+        if board.answered and await self._keep_last_known(db):
+            result["scrape_status"] = "no_new_data"
+            logger.info(
+                "Nutmeg: the Board published no new price - keeping the last known rate"
+            )
+            return result
+
+        # Every source refused, timed out or was unreachable. Record every
+        # attempt, not just the last error, and say whether asking again
+        # could change the answer.
+        detail = "nutmeg: " + (" | ".join(trail) or "no source attempted")
+        logger.warning(f"Could not find nutmeg price: {detail}")
+        await self.record_failure(db, "fetch_error", detail)
+        result["scrape_status"] = "failed"
+        result["permanent"] = not transient
         return result

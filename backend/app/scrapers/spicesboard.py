@@ -19,15 +19,55 @@ BeautifulSoup approach used for the auction pages.
 import asyncio
 import logging
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
+from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup
+
+from app.services.scraper_service import is_permanent_http_error
 
 logger = logging.getLogger("spicikles.scraper.spicesboard")
 
 CURRENT_MARKET_PRICE_URL = (
     "https://www.indianspices.com/marketing/price/domestic/current-market-price.html"
 )
+
+
+def current_market_price_url(
+    spice: str,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> str:
+    """The current-market-price table, filtered to one spice.
+
+    The UNFILTERED table renders only the rows for the latest published
+    date. A spice the Board did not publish that day is therefore simply
+    absent from the page - which is not the same thing as "the Board has
+    no price for this spice". Nutmeg was published almost every day from
+    September to November, yet an unfiltered fetch returned no nutmeg row
+    whenever pepper happened to be the fresher spice, and the scraper read
+    that absence as a broken source.
+
+    The page's own filter is a GET form (``filterSpice``, ``filterState``,
+    ``dateFrom``, ``dateTo``). Asking it for one spice returns that
+    spice's whole published series, so the newest row in the response is
+    always the newest price the Board actually published - which is the
+    difference between "no new data today" and "this commodity has no
+    source".
+    """
+    params: dict[str, str] = {"filterSpice": spice}
+    if date_from is not None:
+        params["dateFrom"] = date_from.isoformat()
+    if date_to is not None:
+        params["dateTo"] = date_to.isoformat()
+    return f"{CURRENT_MARKET_PRICE_URL}?{urlencode(params)}"
+
+
+def lookback_window(days: int = 30, today: date | None = None) -> tuple[date, date]:
+    """The date range to ask the Board for: the last ``days``, up to today."""
+    end = today or datetime.now(UTC).date()
+    return end - timedelta(days=days), end
+
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -144,6 +184,45 @@ def price_for(
     return price, chosen["date"], chosen["grade"]
 
 
+def latest_price_for(
+    html: str,
+    spice: str,
+    grade_preference: tuple[str, ...] = (),
+) -> tuple[float | None, date | None, str | None]:
+    """The most recently published price for a spice.
+
+    Same shape as ``price_for``, but it picks the newest DATED row rather
+    than the first match, so the answer does not depend on the order the
+    rows arrive in. On the filtered table the Board returns a whole
+    series, and the latest row is the one to publish.
+    """
+    rows = [
+        row
+        for row in parse_market_prices(html)
+        if row["spice"].lower() == spice.lower()
+    ]
+    if not rows:
+        return None, None, None
+
+    preferred = grade_preference or GRADE_PREFERENCE.get(spice.lower(), ())
+    candidates = rows
+    for want in preferred:
+        matching = [row for row in rows if want in row["grade"].lower()]
+        if matching:
+            candidates = matching
+            break
+
+    chosen = max(candidates, key=lambda row: row["date"])
+
+    price = chosen["avg"]
+    if price is None:
+        price = chosen["max"]
+    if price is None:
+        price = chosen["min"]
+
+    return price, chosen["date"], chosen["grade"]
+
+
 async def fetch_html(client, url: str, attempts: int = 3) -> str:
     """Fetch a Board page, retrying transient connection failures.
 
@@ -153,6 +232,10 @@ async def fetch_html(client, url: str, attempts: int = 3) -> str:
     help. Retrying here, instead of leaning on the scheduler's
     whole-scraper retry, keeps the source chain moving and the failure
     log clean.
+
+    A refusal that asking again cannot change - a 4xx other than 408 and
+    429 - is not retried: it would only spend the budget to arrive at the
+    same answer.
     """
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
@@ -168,6 +251,12 @@ async def fetch_html(client, url: str, attempts: int = 3) -> str:
                 f"Spices Board fetch attempt {attempt}/{attempts} failed "
                 f"for {url}: {type(exc).__name__}: {exc}"
             )
+            if is_permanent_http_error(exc):
+                logger.warning(
+                    f"Spices Board refused the request for {url} - "
+                    f"asking again cannot change the answer"
+                )
+                break
             if attempt < attempts:
                 await asyncio.sleep(3 * attempt)
     raise last_error  # type: ignore[misc]

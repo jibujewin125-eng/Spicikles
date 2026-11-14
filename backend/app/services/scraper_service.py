@@ -124,6 +124,7 @@ def get_scraper_health(name: str) -> dict:
         _scraper_health[name] = {
             "last_success_at": None,
             "last_failure_at": None,
+            "last_status": None,
             "consecutive_failures": 0,
             "total_successes": 0,
             "total_failures": 0,
@@ -131,9 +132,12 @@ def get_scraper_health(name: str) -> dict:
     return _scraper_health[name]
 
 
-def record_scrape_result(name: str, success: bool, duration_ms: float):
+def record_scrape_result(
+    name: str, success: bool, duration_ms: float, status: str | None = None
+):
     health = get_scraper_health(name)
     now = datetime.now(UTC)
+    health["last_status"] = status
     if success:
         health["last_success_at"] = now.isoformat()
         health["consecutive_failures"] = 0
@@ -197,9 +201,15 @@ async def scrape_with_retry(
             # fallback all come up empty. It is a FAILURE: recorded as a
             # success it was never retried, the health endpoint showed green,
             # and the rate went stale with nobody noticing.
+            #
+            # "no_new_data" is the opposite case, and it is a SUCCESS: the
+            # source was reached and answered, it simply had nothing new to
+            # publish. The last known rate stays in force. Treating it as a
+            # failure produced a false alert, a stale badge and three
+            # pointless retries every time a publisher skipped a day.
             if status not in ("failed", "partial"):
                 duration_ms = (time.monotonic() - start) * 1000
-                record_scrape_result(name, True, duration_ms)
+                record_scrape_result(name, True, duration_ms, status)
                 result["duration_ms"] = round(duration_ms, 1)
                 return result
             logger.warning(
@@ -226,7 +236,7 @@ async def scrape_with_retry(
             await asyncio.sleep(delay)
 
     duration_ms = (time.monotonic() - start) * 1000
-    record_scrape_result(name, False, duration_ms)
+    record_scrape_result(name, False, duration_ms, "failed")
     logger.error(
         f"{name} failed after {attempts_made} attempt(s) ({duration_ms:.0f}ms)"
     )
@@ -334,7 +344,6 @@ class BaseScraper:
                 date=hist_date,
             )
             db.add(hist)
-            db.add(hist)
 
     async def log_error(self, db: AsyncSession, error_type: str, message: str):
         err = ScrapeErrorLog(
@@ -354,6 +363,28 @@ class BaseScraper:
         last_rate = last.scalar_one_or_none()
         if last_rate:
             last_rate.is_indicative = True
+
+    async def refresh_last_known(self, db: AsyncSession, commodity: str) -> bool:
+        """Keep the last known rate in force when the source had no new data.
+
+        The source was reached and answered; it simply had nothing new to
+        publish. That is not a failure, and it must not be recorded as
+        one. The stored rate stays, the row is touched so the freshness
+        check knows the source was reached, and it is marked indicative
+        because the price now predates the day it was published.
+
+        Returns True when a stored rate was found and kept, False when
+        there is nothing to keep - which is a real problem, because it
+        means the commodity has never had a price.
+        """
+        last = await db.execute(select(LiveRate).where(LiveRate.commodity == commodity))
+        last_rate = last.scalar_one_or_none()
+        if not last_rate:
+            return False
+        last_rate.is_indicative = True
+        last_rate.scraped_at = datetime.now(UTC)
+        await db.commit()
+        return True
 
     async def send_alert_email(self, error_type: str, message: str):
         if not settings.sendgrid_api_key or not settings.alert_email_to:
