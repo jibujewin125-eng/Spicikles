@@ -88,7 +88,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    fetchUser();
+    // The session is read once, on mount. The read is started from the
+    // effect's own async body rather than straight from the effect body:
+    // a state update made synchronously by an effect forces React into a
+    // second render pass before the browser paints.
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await fetchUser();
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [fetchUser]);
 
   // F-03: auth cookies are HttpOnly and set by the backend. Frontend

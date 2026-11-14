@@ -43,8 +43,12 @@ export function ChatInbox() {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    (async () => {
+      const data = await fetchConversations();
+      setConversations(data);
+      setLoading(false);
+    })();
+  }, []);
 
   useEffect(() => {
     const unsubMessage = onSocketEvent("chat_message", (data: any) => {

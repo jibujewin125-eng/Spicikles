@@ -34,14 +34,24 @@ export default function TraderProfilePage() {
   const { id } = useParams();
   const router = useNavigationRouter();
   const geo = useGeolocation();
+  const requestInputs = { id, lat: geo.lat, lng: geo.lng };
   const [trader, setTrader] = useState<TraderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [expressing, setExpressing] = useState<string | null>(null);
+  const [lastRequestInputs, setLastRequestInputs] = useState(requestInputs);
+
+  if (
+    requestInputs.id !== lastRequestInputs.id ||
+    requestInputs.lat !== lastRequestInputs.lat ||
+    requestInputs.lng !== lastRequestInputs.lng
+  ) {
+    setLastRequestInputs(requestInputs);
+    setLoading(true);
+  }
 
   useEffect(() => {
     if (!id) return;
-    setLoading(true);
     fetch(`/api/traders/${id}?lat=${geo.lat}&lng=${geo.lng}`, { credentials: "include" })
       .then(r => {
         if (!r.ok) throw new Error();

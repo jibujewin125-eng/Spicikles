@@ -72,13 +72,15 @@ export default function AdminReportDetailPage() {
   const [pending, setPending] = React.useState<null | "status" | "note" | "assign">(null);
 
   const record = report.data;
+  const [lastStatusContext, setLastStatusContext] = React.useState({ record, nextStatus });
 
-  React.useEffect(() => {
+  if (record !== lastStatusContext.record || nextStatus !== lastStatusContext.nextStatus) {
+    setLastStatusContext({ record, nextStatus });
     if (record && nextStatus === "") {
       const first = record.allowed_transitions[0];
       if (first) setNextStatus(first);
     }
-  }, [record, nextStatus]);
+  }
 
   const handleStatusChange = React.useCallback(async () => {
     if (!nextStatus) return;

@@ -43,7 +43,19 @@ export default function NotificationSettings() {
     } catch (err) { console.error("[NotificationSettings] Failed to load preferences:", err); }
   }, [])
 
-  useEffect(() => { fetchPrefs() }, [fetchPrefs])
+  // The load is started from the effect's own async body rather than
+  // straight from the effect body: a state update made synchronously by
+  // an effect forces React into a second render pass before the browser
+  // paints.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      await fetchPrefs()
+    })()
+    return () => { cancelled = true }
+  }, [fetchPrefs])
 
   const updatePref = async (key: string, value: boolean) => {
     const newPerType = { ...prefs.per_type, [key]: value }

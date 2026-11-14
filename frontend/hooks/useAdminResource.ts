@@ -65,46 +65,65 @@ export function useAdminResource<T>(
   const controllerRef = useRef<AbortController | null>(null);
 
   const fetcherRef = useRef(fetcher);
-  fetcherRef.current = fetcher;
+
+  // Keep the ref pointing at the latest fetcher without making the fetch
+  // effect depend on the fetcher's identity - a new arrow function on
+  // every render would otherwise refetch forever. The ref is written from
+  // an effect because reading or writing `ref.current` during render is
+  // not allowed; this effect is declared first so that it has already run
+  // by the time the fetch effect below reads the ref.
+  useEffect(() => {
+    fetcherRef.current = fetcher;
+  }, [fetcher]);
 
   useEffect(() => {
-    if (!enabled) {
-      setLoading(false);
-      return;
-    }
-
-    controllerRef.current?.abort();
     const controller = new AbortController();
+    controllerRef.current?.abort();
     controllerRef.current = controller;
 
-    if (!hasLoadedOnce.current) {
-      setLoading(true);
-    } else {
-      setRefreshing(true);
-    }
-    setError(null);
+    // The request is started from the effect's own async body rather than
+    // straight from the effect body. A state update made synchronously by
+    // an effect forces React into a second render pass before the browser
+    // paints, and every update below belongs to the request rather than
+    // to the effect.
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (cancelled || controller.signal.aborted) return;
 
-    fetcherRef
-      .current(controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
+      if (!enabled) {
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
+      if (!hasLoadedOnce.current) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
+      setError(null);
+
+      try {
+        const result = await fetcherRef.current(controller.signal);
+        if (cancelled || controller.signal.aborted) return;
         setDataState(result);
         hasLoadedOnce.current = true;
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
+      } catch (err: unknown) {
+        if (cancelled || controller.signal.aborted) return;
         const apiError = err as ApiError;
         // An abort surfaced as a rejection is not a failure worth reporting.
         if (apiError?.name === "AbortError") return;
         setError(apiError instanceof Error ? apiError : new Error(String(err)));
-      })
-      .finally(() => {
-        if (controller.signal.aborted) return;
+      } finally {
+        if (cancelled || controller.signal.aborted) return;
         setLoading(false);
         setRefreshing(false);
-      });
+      }
+    })();
 
     return () => {
+      cancelled = true;
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,6 +160,13 @@ export function useDebounced<T>(value: T, delay = 300): T {
 /** Read a value that stays correct across renders without retriggering effects. */
 export function useLatest<T>(value: T) {
   const ref = useRef(value);
-  ref.current = value;
+  // The ref is written from an effect rather than during render, because
+  // reading or writing `ref.current` while rendering is not allowed. The
+  // value is therefore current from the moment the effect has run - which
+  // is what "latest" is for: an effect or an event handler reading it
+  // later, never the render that produced it.
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
   return ref;
 }

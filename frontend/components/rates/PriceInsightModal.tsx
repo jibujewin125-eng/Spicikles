@@ -46,12 +46,20 @@ export function PriceInsightModal({ commodity, open, onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [aiLoading, setAiLoading] = useState(true);
   const [aiError, setAiError] = useState(false);
+  const requestKey = `${open}:${commodity}`;
+  const [lastRequestKey, setLastRequestKey] = useState(requestKey);
+
+  if (requestKey !== lastRequestKey) {
+    setLastRequestKey(requestKey);
+    if (open && commodity) {
+      setLoading(true);
+      setAiLoading(true);
+      setAiError(false);
+    }
+  }
 
   useEffect(() => {
     if (!open || !commodity) return;
-    setLoading(true);
-    setAiLoading(true);
-    setAiError(false);
 
     fetch(`/api/rates/historical/${commodity}?days=30`, { credentials: "include" })
       .then((r) => r.json())

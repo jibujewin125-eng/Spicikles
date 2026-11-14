@@ -39,8 +39,8 @@ const SEVERITY_STYLE = SEVERITY_STYLES;
 export default function AdminAttentionPage() {
   const attention = useAdminResource((signal) => adminApi.getAttention(), []);
 
-  const items: AttentionItem[] = attention.data?.items ?? [];
   const grouped = React.useMemo(() => {
+    const items: AttentionItem[] = attention.data?.items ?? [];
     const order = ["critical", "high", "normal", "low"];
     return order
       .map((severity) => ({
@@ -48,7 +48,7 @@ export default function AdminAttentionPage() {
         items: items.filter((item) => item.severity === severity),
       }))
       .filter((group) => group.items.length > 0);
-  }, [items]);
+  }, [attention.data?.items]);
 
   return (
     <>

@@ -45,6 +45,7 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
   const [hasMore, setHasMore] = useState(false);
   const [sendPulse, setSendPulse] = useState(false);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
+  const [lastExpressionId, setLastExpressionId] = useState(expressionId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -64,9 +65,13 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
     setLoading(false);
   }, [expressionId, messages]);
 
-  useEffect(() => {
+  if (expressionId !== lastExpressionId) {
+    setLastExpressionId(expressionId);
     setMessages([]);
     setLoading(true);
+  }
+
+  useEffect(() => {
     fetchMessages(expressionId).then(({ messages: fetched, has_more }) => {
       setMessages(fetched);
       setHasMore(has_more);

@@ -48,12 +48,15 @@ export function SearchFilter({
   className?: string;
 }) {
   const [local, setLocal] = React.useState(value);
+  const [lastValue, setLastValue] = React.useState(value);
 
   // Follow external changes (back button, "clear filters") without fighting
-  // the user's typing.
-  React.useEffect(() => {
+  // the user's typing. Adjusting during render keeps the displayed value in
+  // sync with the prop without an extra effect-driven render.
+  if (value !== lastValue) {
+    setLastValue(value);
     setLocal(value);
-  }, [value]);
+  }
 
   React.useEffect(() => {
     if (local === value) return;

@@ -64,7 +64,19 @@ export default function SecuritySettings() {
     }
   }, [])
 
-  useEffect(() => { fetchStatus() }, [fetchStatus])
+  // The load is started from the effect's own async body rather than
+  // straight from the effect body: a state update made synchronously by
+  // an effect forces React into a second render pass before the browser
+  // paints.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      await fetchStatus()
+    })()
+    return () => { cancelled = true }
+  }, [fetchStatus])
 
   useEffect(() => {
     if (setupData?.qr_uri) {

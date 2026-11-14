@@ -26,9 +26,11 @@ export function LocationInput({ value, onChange, placeholder = "Enter your locat
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
     setQuery(value);
-  }, [value]);
+  }
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {

@@ -55,9 +55,19 @@ export function useMapData(bounds: MapBounds | null, zoom: number, filters: MapF
     }
   }, [bounds, zoom, debouncedFilters]);
 
+  // The fetch is started from the effect's own async body rather than
+  // straight from the effect body: a state update made synchronously by
+  // an effect forces React into a second render pass before the browser
+  // paints.
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false
+    ;(async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      await fetchData()
+    })()
+    return () => { cancelled = true }
+  }, [fetchData])
 
   useEffect(() => {
     if (bounds) {

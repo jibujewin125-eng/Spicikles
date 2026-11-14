@@ -82,16 +82,17 @@ export default function AdminOverviewPage() {
   const deltas = data?.deltas;
   const windowDays = deltas?.window_days ?? 7;
 
+  const seriesData = series.data;
   const chartData = React.useMemo(() => {
-    if (!series.data) return [];
-    return series.data.days.map((day, index) => {
+    if (!seriesData) return [];
+    return seriesData.days.map((day, index) => {
       const point: Record<string, string | number> = { day };
-      for (const key of Object.keys(series.data!.series) as (keyof typeof series.data.series)[]) {
-        point[key] = series.data!.series[key][index] ?? 0;
+      for (const key of Object.keys(seriesData.series) as (keyof typeof seriesData.series)[]) {
+        point[key] = seriesData.series[key][index] ?? 0;
       }
       return point;
     });
-  }, [series.data]);
+  }, [seriesData]);
 
   const topAttention = attention.data?.items.slice(0, 3) ?? [];
 

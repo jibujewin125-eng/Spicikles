@@ -144,17 +144,31 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
     if (!user) {
       disconnectSocket();
-      setNotifications([]);
-      setUnreadCount(0);
-      setLoading(false);
       fetchedRef.current = false;
-      return;
+      // The notification list belongs to the signed-in account, so it is
+      // cleared when the account goes away. The clearing is deferred by
+      // one microtask because a state update made synchronously by an
+      // effect forces React into a second render pass before the browser
+      // paints.
+      let cancelled = false;
+      (async () => {
+        await Promise.resolve();
+        if (cancelled) return;
+        setNotifications([]);
+        setUnreadCount(0);
+        setLoading(false);
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (!fetchedRef.current) {
       fetchedRef.current = true;
       connectSocket();
-      refreshNotifications();
+      // The first fetch is started the same way: from a promise callback,
+      // so that the state it sets is not part of the effect body.
+      void Promise.resolve().then(() => refreshNotifications());
     }
 
     // Listen for real-time notifications

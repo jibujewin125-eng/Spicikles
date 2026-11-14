@@ -7,13 +7,20 @@ export function useAnimatedCounter(
   startOnMount: boolean = true
 ) {
   const [count, setCount] = useState(0);
-  const [started, setStarted] = useState(false);
+  // The counter starts with the mount decision rather than being told to
+  // start from an effect: a state update made synchronously by an effect
+  // forces React into a second render pass before the browser paints.
+  const [started, setStarted] = useState(startOnMount);
+  const [lastStartOnMount, setLastStartOnMount] = useState(startOnMount);
 
   const start = () => setStarted(true);
 
-  useEffect(() => {
+  // Switching `startOnMount` on starts the animation; switching it off
+  // does not stop one that has already started, exactly as before.
+  if (startOnMount !== lastStartOnMount) {
+    setLastStartOnMount(startOnMount);
     if (startOnMount) setStarted(true);
-  }, [startOnMount]);
+  }
 
   useEffect(() => {
     if (!started) return;

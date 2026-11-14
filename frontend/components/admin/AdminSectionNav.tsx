@@ -107,6 +107,7 @@ export function AdminSectionNav() {
   const pathname = usePathname();
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [lastPathname, setLastPathname] = React.useState(pathname);
 
   const permissions = React.useMemo(
     () => new Set(user?.admin_permissions ?? []),
@@ -123,10 +124,13 @@ export function AdminSectionNav() {
   );
 
   // Collapse the mobile panel on navigation, otherwise it covers the page the
-  // operator just asked for.
-  React.useEffect(() => {
+  // operator just asked for. The collapse is adjusted while rendering rather
+  // than in an effect: a state update made synchronously by an effect forces
+  // React into a second render pass before the browser paints.
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
     setMobileOpen(false);
-  }, [pathname]);
+  }
 
   const currentLabel = React.useMemo(() => {
     for (const group of groups) {

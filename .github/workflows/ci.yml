@@ -54,8 +54,13 @@ jobs:
       - name: Install frontend deps
         run: cd frontend && npm ci
 
+      # `--max-warnings 0`: the compiler-era react-hooks rules were
+      # downgraded to warnings in February 2026 with the migration
+      # scheduled as follow-up work. That migration is done - the whole
+      # frontend is clean under them - so a new warning now fails the
+      # build instead of scrolling past.
       - name: Next lint
-        run: cd frontend && npm run lint
+        run: cd frontend && npm run lint -- --max-warnings 0
 
   backend-tests:
     name: Backend Tests

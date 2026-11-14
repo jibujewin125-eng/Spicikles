@@ -90,6 +90,7 @@ export function CommandPalette({
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<SearchResults | null>(null);
   const [searching, setSearching] = React.useState(false);
+  const [lastOpen, setLastOpen] = React.useState(open);
 
   const debouncedQuery = useDebounced(query, 250);
 
@@ -107,45 +108,62 @@ export function CommandPalette({
   );
   const canSearch = permissions.has("users.read");
 
-  // Reset between openings so a previous search does not reappear.
-  React.useEffect(() => {
+  // Reset between openings so a previous search does not reappear. The
+  // reset is adjusted while rendering rather than in an effect: a state
+  // update made synchronously by an effect forces React into a second
+  // render pass before the browser paints.
+  if (open !== lastOpen) {
+    setLastOpen(open);
     if (!open) {
       setQuery("");
       setResults(null);
       setSearching(false);
     }
-  }, [open]);
+  }
 
   React.useEffect(() => {
     if (!open || !canSearch) return;
     const term = debouncedQuery.trim();
-    if (term.length < 2) {
-      setResults(null);
-      setSearching(false);
-      return;
-    }
 
+    // The controller is created here so that the cleanup can abort the
+    // request, but the request itself is started from the effect's own
+    // async body: every state update below belongs to the request, not to
+    // the effect, and a state update made synchronously by an effect
+    // forces a second render pass before the browser paints.
     const controller = new AbortController();
-    setSearching(true);
+    let cancelled = false;
 
-    adminApi
-      .search(term, controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
+    (async () => {
+      await Promise.resolve();
+      if (cancelled || controller.signal.aborted) return;
+
+      if (term.length < 2) {
+        setResults(null);
+        setSearching(false);
+        return;
+      }
+
+      setSearching(true);
+
+      try {
+        const data = await adminApi.search(term, controller.signal);
+        if (cancelled || controller.signal.aborted) return;
         setResults(data);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+      } catch (error: unknown) {
+        if (cancelled || controller.signal.aborted) return;
         if (error instanceof DOMException && error.name === "AbortError") return;
         // A failed auxiliary search must not break navigation, which is the
         // palette's primary purpose.
         setResults(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSearching(false);
-      });
+      } finally {
+        if (!cancelled && !controller.signal.aborted) setSearching(false);
+      }
+    })();
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [debouncedQuery, open, canSearch]);
 
   const go = React.useCallback(

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef } from 'react'
 
 const ERROR_IMG_SRC =
   'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODgiIGhlaWdodD0iODgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBvcGFjaXR5PSIuMyIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjciPjxyZWN0IHg9IjE2IiB5PSIxNiIgd2lkdGg9IjU2IiBoZWlnaHQ9IjU2IiByeD0iNiIvPjxwYXRoIGQ9Im0xNiA1OCAxNi0xOCAzMiAzMiIvPjxjaXJjbGUgY3g9IjUzIiBjeT0iMzUiIHI9IjciLz48L3N2Zz4KCg=='
@@ -11,12 +11,14 @@ interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElemen
 export function ImageWithFallback({ src, alt, style, className, fallbackSrc, ...rest }: ImageWithFallbackProps) {
   const [didError, setDidError] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [lastSrc, setLastSrc] = useState(src)
   const imgRef = useRef<HTMLImageElement>(null)
 
-  useEffect(() => {
+  if (src !== lastSrc) {
+    setLastSrc(src)
     setLoaded(false)
     setDidError(false)
-  }, [src])
+  }
 
   const handleError = () => {
     setDidError(true)

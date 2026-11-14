@@ -76,14 +76,18 @@ export function ReasonDialog({
   const [reason, setReason] = React.useState("");
   const [durationDays, setDurationDays] = React.useState("");
   const [pending, setPending] = React.useState(false);
+  const [lastOpen, setLastOpen] = React.useState(open);
 
-  React.useEffect(() => {
+  // Start each dialog session with a clean form. Adjusting the state while
+  // rendering avoids an extra effect-driven render.
+  if (open !== lastOpen) {
+    setLastOpen(open);
     if (open) {
       setReason("");
       setDurationDays("");
       setPending(false);
     }
-  }, [open]);
+  }
 
   const trimmed = reason.trim();
   const valid = !required || trimmed.length >= minimumLength;
@@ -224,10 +228,16 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const [pending, setPending] = React.useState(false);
+  const [lastOpen, setLastOpen] = React.useState(open);
 
-  React.useEffect(() => {
+  // A fresh dialog must not open with the previous one's spinner still
+  // showing. The reset is adjusted while rendering rather than in an
+  // effect: a state update made synchronously by an effect forces React
+  // into a second render pass before the browser paints.
+  if (open !== lastOpen) {
+    setLastOpen(open);
     if (open) setPending(false);
-  }, [open]);
+  }
 
   const handleConfirm = async (event: React.MouseEvent) => {
     event.preventDefault();
