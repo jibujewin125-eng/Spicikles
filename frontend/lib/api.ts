@@ -28,6 +28,32 @@ async function probeBackend(): Promise<boolean> {
 // app self-heals instead of showing a hard error to the user.
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * How long a single request may take before it is abandoned.
+ *
+ * Without a bound, a request that gets no response never settles: the caller
+ * awaits it forever, and a loading state that awaits the caller spins
+ * forever. Ten seconds is long enough for a healthy answer (these endpoints
+ * answer in well under a second) and short enough that a stalled connection
+ * becomes a visible failure the UI can render.
+ */
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/**
+ * Combine a caller-supplied abort signal with the request timeout.
+ *
+ * A caller that passes its own signal (to cancel on unmount) must still get
+ * the timeout, or its request can still hang for ever.
+ */
+function withTimeout(callerSignal?: AbortSignal | null): AbortSignal {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  if (!callerSignal) return timeout;
+  if (typeof AbortSignal.any === "function") {
+    return AbortSignal.any([callerSignal, timeout]);
+  }
+  return callerSignal;
+}
+
 const RETRIABLE_STATUS = new Set([502, 503, 504]);
 const isRetriableError = (err: unknown): boolean => {
   if (err instanceof Error && err.message === "BACKEND_OFFLINE") return true;
@@ -163,6 +189,11 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
       ...fetchOpts,
       headers,
       credentials: "include",
+      // A request that never gets a response would hang forever: the caller
+      // waits on the promise, and a loading state that waits on the caller
+      // spins for as long as the user watches. The timeout turns "hangs
+      // forever" into a bounded failure the caller can render.
+      signal: withTimeout(fetchOpts.signal),
     });
   } catch (fetchErr) {
     // An aborted request is the caller cancelling, not the backend going away.

@@ -32,7 +32,8 @@ export default function AnalyticsPage() {
   const [overview, setOverview] = useState<AnalyticsOverview | undefined>();
   const [sales, setSales] = useState<SalesSummary | undefined>();
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [overviewFailed, setOverviewFailed] = useState(false);
+  const [salesFailed, setSalesFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -42,9 +43,15 @@ export default function AnalyticsPage() {
         analyticsApi.getSales(),
       ]);
       if (!active) return;
+      // Each request is tracked on its own. Treating "both failed" as the only
+      // failure case left a state where one request succeeded and the other
+      // failed: `overview` stayed undefined, and the loading branch below
+      // (`loading || !overview`) kept rendering the skeleton for ever even
+      // though every request had settled.
       if (ov.status === "fulfilled") setOverview(ov.value);
+      else setOverviewFailed(true);
       if (sl.status === "fulfilled") setSales(sl.value);
-      if (ov.status === "rejected" && sl.status === "rejected") setFailed(true);
+      else setSalesFailed(true);
       setLoading(false);
     })();
     return () => { active = false; };
@@ -72,7 +79,7 @@ export default function AnalyticsPage() {
         </TabsList>
 
         <TabsContent value="overview" className="space-y-5 mt-5">
-          {failed ? (
+          {overviewFailed ? (
             <SectionError />
           ) : loading || !overview ? (
             <>
@@ -237,7 +244,7 @@ export default function AnalyticsPage() {
         </TabsContent>
 
         <TabsContent value="sales" className="space-y-5 mt-5">
-          {failed ? (
+          {salesFailed ? (
             <SectionError />
           ) : loading || !sales ? (
             <div className="grid sm:grid-cols-3 gap-4">
@@ -281,7 +288,7 @@ export default function AnalyticsPage() {
         </TabsContent>
 
         <TabsContent value="trends" className="space-y-5 mt-5">
-          {failed ? (
+          {overviewFailed ? (
             <SectionError />
           ) : loading || !overview ? (
             <div className="grid sm:grid-cols-2 gap-4">
