@@ -79,13 +79,20 @@ class _FakeResponse:
 class _FakeClient:
     """Stands in for the httpx client the scraper builds for itself."""
 
-    def __init__(self, responses: dict | None = None, default=None):
+    def __init__(self, responses: dict | None = None, default=None, first=None):
         self.responses = responses or {}
         self.default = default if default is not None else _FakeResponse(200, "")
+        # The answer to the FIRST request, when the order matters more
+        # than the URL.
+        self.first = first
+        self._seen = 0
         self.requested: list[str] = []
 
     async def get(self, url, headers=None):
         self.requested.append(url)
+        self._seen += 1
+        if self.first is not None and self._seen == 1:
+            return self.first
         for fragment, response in self.responses.items():
             if fragment in url:
                 return response
@@ -244,8 +251,8 @@ async def test_the_whole_published_series_is_handed_over(monkeypatch):
     # One price per published day.
     assert len(series) == len({day for day, _ in series})
     assert window is not None
-    assert window[0] <= series[0][0]
-    assert window[1] >= series[-1][0]
+    # The window is the last thirty days, whichever day the suite runs on.
+    assert (window[1] - window[0]).days == 30
 
 
 # ---------------------------------------------------------------------------
@@ -260,9 +267,11 @@ async def test_an_empty_series_keeps_the_last_known_rate(monkeypatch):
     publisher apart from a broken filter.
     """
     client = _FakeClient(
-        responses={
-            "dateFrom=2026-10-15": _FakeResponse(200, UNFILTERED_BOARD_PAGE),
-        },
+        # The Board is asked for the short window first, so the first
+        # answer is the one that comes back empty. Matching on the
+        # window's dates would tie the test to the day it runs.
+        first=_FakeResponse(200, UNFILTERED_BOARD_PAGE),
+        responses={"kisandeals": _FakeResponse(403)},
         default=_FakeResponse(200, FILTERED_BOARD_PAGE),
     )
     scraper, calls = _scraper(monkeypatch, kept=True)
