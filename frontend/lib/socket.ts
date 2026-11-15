@@ -2,37 +2,38 @@
 
 import { io, Socket } from "socket.io-client";
 
-import { PRODUCTION_BACKEND_URL } from "@/lib/backend-origin";
-
 let socket: Socket | null = null;
 
 type EventHandler = (data: any) => void;
 const listeners = new Map<string, Set<EventHandler>>();
 
-// Connect Socket.IO directly to the FastAPI backend, bypassing the
-// Cloudflare Worker proxy. The Worker cannot reliably handle Socket.IO's
-// WebSocket upgrade requests (returns HTTP 400 instead of 101), and its
-// HTTP proxy breaks polling session continuity (sid mismatches → 400).
-// Connecting directly lets the browser speak Socket.IO to the backend
-// origin; withCredentials + CORS (already configured on the backend) carry
-// the HttpOnly access_token cookie across origins.
+// Socket.IO talks to the backend THROUGH the same-origin /api proxy, exactly
+// like every other request.
 //
-// The URL comes from NEXT_PUBLIC_API_URL, which vinext/rolldown inlines at
-// build time: production builds bake in .env.production.local
-// (https://spicikles.onrender.com), dev builds bake in .env.local (the
-// local backend). The fallback for a build with no env file at all lives in
-// lib/backend-origin.js — the same constant next.config.mjs and the
-// build-time guard read — and must point at the real backend, never at a
-// loopback address, or a deployed bundle would silently dial the build
-// machine and the Cloudflare edge would refuse every such request
-// (Error 1003).
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || PRODUCTION_BACKEND_URL;
-
+// The reason is authentication, not transport. The backend authenticates a
+// socket from the HttpOnly `access_token` cookie, and that cookie is issued
+// WITHOUT a Domain attribute — the browser therefore scopes it to the exact
+// host that received it (the Worker). A direct connection from the Worker
+// origin to https://spicikles.onrender.com is a DIFFERENT origin, so the
+// cookie is never sent, the backend finds no token and refuses the
+// connection with `44 {"message":"Authentication required"}`. `withCredentials`
+// does not carry a cookie across origins; it only sends the cookies that
+// already belong to the target origin.
+//
+// Through the proxy the request is same-origin, the cookie is sent, and the
+// connection is authenticated.
+//
+// The WebSocket upgrade itself does not survive the proxy — the upgrade
+// headers are not relayed, so the backend answers the upgrade request with
+// 400. That is fine: listing "polling" FIRST makes socket.io establish the
+// session over long-polling (which works and is authenticated) and only then
+// attempt an upgrade. A failed upgrade leaves the working polling connection
+// in place, so real-time events still arrive.
 export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
 
-  socket = io(BACKEND_URL, {
-    path: "/socket.io",
+  socket = io("/", {
+    path: "/api/socket.io",
     transports: ["polling", "websocket"],
     withCredentials: true,
     reconnection: true,
