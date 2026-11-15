@@ -15,6 +15,7 @@ counted-as-passing), and no test ever auto-falls back to the application
 database.
 """
 
+import asyncio
 import os
 import uuid
 
@@ -79,14 +80,64 @@ async def client():
         yield c
 
 
+# Every account this suite creates, so it can be removed again when the run
+# ends. The suite registers real accounts over HTTP against whatever backend
+# it is pointed at, and left behind they accumulate in that database - a run
+# pointed at the production database leaves its throwaways there for good.
+_REGISTERED_EMAILS: list[str] = []
+
+
 def _register_body(email=None, password="TestPass123!", role="farmer", name=None):
+    if email is None:
+        email = f"test_{uuid.uuid4().hex[:8]}@test.com"
+        # Remembered so the session cleanup can remove it again.
+        _REGISTERED_EMAILS.append(email)
     return {
-        "email": email or f"test_{uuid.uuid4().hex[:8]}@test.com",
+        "email": email,
         "password": password,
         "confirm_password": password,
         "role": role,
         "name": name or fake.name(),
     }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _remove_registered_accounts():
+    """Delete the accounts this suite created, so it leaves nothing behind.
+
+    The suite talks to a live backend over HTTP, so the accounts it
+    registers are real rows in whatever database that backend uses. This
+    removes them at the end of the run.
+    """
+    yield
+    if not _REGISTERED_EMAILS:
+        return
+    try:
+        from sqlalchemy import text
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        async def _delete():
+            engine = create_async_engine(os.environ["TEST_DATABASE_URL"])
+            try:
+                async with engine.begin() as conn:
+                    placeholders = ", ".join(
+                        f":e{i}" for i in range(len(_REGISTERED_EMAILS))
+                    )
+                    params = {
+                        f"e{i}": email for i, email in enumerate(_REGISTERED_EMAILS)
+                    }
+                    await conn.execute(
+                        text(f"DELETE FROM users WHERE email IN ({placeholders})"),
+                        params,
+                    )
+            finally:
+                await engine.dispose()
+
+        asyncio.run(_delete())
+    except Exception as e:  # noqa: BLE001 — a failure to clean up must not
+        # fail the run, and the isolation guard may have stopped the suite
+        # before it ever reached a database.
+        print(f"[conftest] could not remove the test accounts: {e}")
 
 
 @pytest_asyncio.fixture

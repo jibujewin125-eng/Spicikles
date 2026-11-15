@@ -5,6 +5,30 @@ const BASE = "http://localhost:6174";
 const COMMODITIES = ["cardamom", "black_pepper", "nutmeg", "turmeric"] as const;
 
 /**
+ * The throwaway account this spec registers, and its removal.
+ *
+ * The suite registers against whatever backend the local frontend points
+ * at, and that is not always a disposable one - so the account is deleted
+ * again through the product's own account-deletion flow, which scrubs the
+ * personal data and retires the row. Without this, every run leaves
+ * another account behind.
+ */
+let throwaway: { email: string; password: string } | null = null;
+
+test.afterEach(async ({ page }) => {
+  if (!throwaway) return;
+  const account = throwaway;
+  throwaway = null;
+  try {
+    await page.request.post(`${BASE}/api/settings/account/delete`, {
+      data: { password: account.password, confirmation: "DELETE" },
+    });
+  } catch {
+    // A failure to clean up must not fail the test that passed.
+  }
+});
+
+/**
  * Regression test for the reported rate chart defects.
  *
  * 1. A commodity whose series held fewer than two points rendered as nothing
@@ -23,9 +47,11 @@ test("every commodity with history is drawn on the rate chart", async ({ page },
   test.setTimeout(180_000);
 
   // The backend rate-limits login per email+IP, so register a throwaway farmer
-  // and sign in through the form once. Run with --retries=0.
-  const email = `chart_${Date.now()}@test.com`;
+  // and sign in through the form once. Run with --retries=0. The account is
+  // removed again in the afterEach hook above.
+  const email = `chart_${Date.now()}_${process.pid}@test.com`;
   const password = "ChartPass123!";
+  throwaway = { email, password };
   const reg = await page.request.post(`${BASE}/api/auth/register`, {
     data: { email, password, confirm_password: password, role: "farmer", name: "Chart QA" },
   });
