@@ -306,3 +306,44 @@ export const api = {
 export function isOfflineError(err: unknown): boolean {
   return err instanceof Error && err.message === "BACKEND_OFFLINE";
 }
+
+/**
+ * The server's answer, in a form a person can act on.
+ *
+ * The API answers with three different shapes for `detail`: a plain
+ * string (the global handler), an object with `detail` and `code` (the
+ * upload routes), or a list (a 422 validation error). Anything that is
+ * not JSON at all - a proxy error page, a gateway timeout - has no
+ * message, and only the status is left to report.
+ *
+ * This lives here rather than in each caller because the multipart
+ * requests cannot use `api` (it only sends JSON) and so have to read
+ * the response themselves.
+ */
+export function describeApiFailure(
+  body: unknown,
+  status: number,
+  fallback = "Request failed"
+): string {
+  if (body && typeof body === "object") {
+    const detail = (body as { detail?: unknown }).detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const inner = (detail as { detail?: unknown; code?: unknown });
+      if (typeof inner.detail === "string" && inner.detail.trim()) return inner.detail;
+      if (typeof inner.code === "string" && inner.code.trim()) return inner.code;
+    }
+    if (Array.isArray(detail) && detail.length) {
+      return detail
+        .map((d) => (d && typeof d === "object" ? String((d as { msg?: unknown }).msg ?? "") : ""))
+        .filter(Boolean)
+        .join("; ");
+    }
+  }
+  if (typeof body === "string") {
+    const text = body.trim();
+    // A proxy error page is not a message - the status is the useful part.
+    if (text && !text.startsWith("<")) return text.slice(0, 200);
+  }
+  return `${fallback} (HTTP ${status})`;
+}

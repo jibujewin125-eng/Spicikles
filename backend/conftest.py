@@ -276,3 +276,31 @@ async def admin_user(client):
 
 def auth_headers(token):
     return {"Authorization": f"Bearer {token}"}
+
+
+# --- Offline storage fixtures ---------------------------------------------
+#
+# The image tests run in-process, with no database and no network. They
+# need the storage service pointed at a temporary directory and away
+# from Supabase, and they share those two settings with every module
+# that touches a stored photo.
+
+
+@pytest.fixture
+def upload_dir(tmp_path, monkeypatch):
+    """Point the local storage tier at a temporary directory."""
+    from app.services import image_storage
+
+    target = tmp_path / "uploads"
+    target.mkdir()
+    monkeypatch.setattr(image_storage.settings, "upload_dir", str(target))
+    return target
+
+
+@pytest.fixture
+def no_supabase(monkeypatch):
+    """A deployment with no Supabase storage configured."""
+    from app.services import image_storage
+
+    monkeypatch.setattr(image_storage.settings, "supabase_url", "")
+    monkeypatch.setattr(image_storage.settings, "supabase_service_key", "")

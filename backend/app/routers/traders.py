@@ -1,5 +1,4 @@
 import logging
-import os
 import re
 import uuid
 from datetime import UTC, datetime
@@ -8,7 +7,6 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import feature_gate, get_current_user, require_role
 from app.core.rate_limiter import check_rate_limit
@@ -25,6 +23,7 @@ from app.schemas import (
     TraderLocationUpdate,
     TraderProfileUpdate,
 )
+from app.services import image_storage
 from app.services.admin_settings import FLAG_TRADER_DISCOVERY_MAP
 from app.services.bid_identity import require_bid
 
@@ -432,8 +431,6 @@ async def upload_bid_photo(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("trader")),
 ):
-    from app.core.rate_limiter import check_rate_limit
-
     check_rate_limit(f"upload:{current_user.id}", max_attempts=20, window_seconds=3600)
     bid = await require_bid(bid_id, db)
 
@@ -444,8 +441,7 @@ async def upload_bid_photo(
             status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"}
         )
 
-    allowed_types = {"image/jpeg", "image/png", "image/webp", "image/gif"}
-    if file.content_type not in allowed_types:
+    if file.content_type not in image_storage.ALLOWED_TYPES:
         raise HTTPException(
             status_code=400,
             detail={
@@ -456,7 +452,6 @@ async def upload_bid_photo(
 
     # F-11: stream in chunks with a running cap — never buffer an unbounded
     # body before the size check.
-    max_size = 5 * 1024 * 1024
     chunks: list[bytes] = []
     total = 0
     while True:
@@ -464,7 +459,7 @@ async def upload_bid_photo(
         if not chunk:
             break
         total += len(chunk)
-        if total > max_size:
+        if total > image_storage.MAX_FILE_SIZE:
             raise HTTPException(
                 status_code=400,
                 detail={"detail": "File must be under 5MB", "code": "FILE_TOO_LARGE"},
@@ -472,26 +467,64 @@ async def upload_bid_photo(
         chunks.append(chunk)
     contents = b"".join(chunks)
 
-    ext_map = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-        "image/gif": "gif",
-    }
-    ext = ext_map.get(file.content_type, "jpg")
-    # The public reference, never the internal UUID: this filename is served
-    # as a public static asset and ends up in logs, caches and Referer headers.
-    filename = f"bid_{bid.public_id}_{uuid.uuid4().hex[:8]}.{ext}"
-    upload_path = os.path.join(settings.upload_dir, "bids", filename)
-    os.makedirs(os.path.dirname(upload_path), exist_ok=True)
+    # The photo is re-encoded before it is stored: upright (the EXIF
+    # orientation is applied, so a phone photo is not stored sideways),
+    # RGB, and bounded to 1200px on its long edge. The raw upload was
+    # stored untouched before, which left an undecodable file, an
+    # arbitrary extension and an unbounded size in the bucket.
+    try:
+        processed = image_storage.process_image(
+            contents, image_storage.LISTING_MAX_DIMENSION
+        )
+        card = image_storage.make_thumbnail(processed)
+    except Exception as e:  # noqa: BLE001 — image decode raises heterogeneous
+        # errors (PIL UnidentifiedImageError, truncated data, OOM) and every
+        # one maps to the same client-facing 400.
+        logger.error("Listing photo could not be processed: %s", e)
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "detail": "The photo is corrupt or could not be read",
+                "code": "INVALID_IMAGE",
+            },
+        ) from e
 
-    with open(upload_path, "wb") as f:
-        f.write(contents)
+    path = image_storage.new_object_path("listings", str(current_user.id))
+    card_path = image_storage.thumbnail_path_for(path)
 
-    bid.image_url = f"/uploads/bids/{filename}"
+    # The same two tiers as the avatar: Supabase when it is configured
+    # and reachable, the instance disk otherwise. The response says which
+    # one took the file, and the boot log says the same.
+    public_url, storage = await image_storage.store(
+        "listings", path, processed, "image/jpeg"
+    )
+    try:
+        card_url, _ = await image_storage.store(
+            "listings", card_path, card, "image/jpeg"
+        )
+    except HTTPException:
+        # The full photo is stored but its card-sized companion is not.
+        # Leave neither behind: an orphaned object is exactly the thing
+        # that quietly fills a storage quota.
+        await image_storage.delete("listings", path)
+        raise
+
+    # Replacing a photo must not leave the old one behind: every
+    # replacement used to orphan the previous file, and the orphaned
+    # files were never removed.
+    previous = bid.image_url
+    if previous:
+        await image_storage.delete("listings", None, previous)
+        previous_card = image_storage.thumbnail_url_for(previous)
+        if previous_card:
+            await image_storage.delete("listings", None, previous_card)
+
+    bid.image_url = public_url
     await db.commit()
     await db.refresh(bid)
-    return bid
+
+    response = TraderBidResponse.model_validate(bid)
+    return {**response.model_dump(), "storage": storage, "thumbnail_url": card_url}
 
 
 @router.patch("/bids/{bid_id}", response_model=TraderBidResponse)

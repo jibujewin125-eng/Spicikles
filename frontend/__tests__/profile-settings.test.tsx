@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/api", () => ({
   api: { get: mocks.get, patch: mocks.patch, delete: mocks.del },
+  // The upload component reads a failure through this helper.
+  describeApiFailure: vi.fn(() => "Upload failed"),
 }));
 
 vi.mock("@/lib/auth", () => ({

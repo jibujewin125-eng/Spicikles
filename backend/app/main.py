@@ -131,8 +131,8 @@ def maybe_run_startup_migrations() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from app.routers.upload import report_storage_setup
     from app.scrapers.scheduler import start_scheduler
+    from app.services.image_storage import report_storage_setup
 
     # Schema changes must NEVER happen as a side effect of launching the app.
     # See maybe_run_startup_migrations for the explicit opt-in contract.

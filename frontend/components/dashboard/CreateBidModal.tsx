@@ -1,9 +1,9 @@
 'use client';
 import { useState, useRef } from "react";
 import Image from "next/image";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { X, ChevronDown, Upload, Image as ImageIcon } from "lucide-react";
+import { describeApiFailure } from "@/lib/api";
+import { X, ChevronDown, Upload } from "lucide-react";
 
 const COMMODITIES = [
   { value: "cardamom", label: "Cardamom" },
@@ -16,9 +16,17 @@ interface CreateBidModalProps {
   open: boolean;
   onClose: () => void;
   onCreated: (bid: any) => void;
+  /**
+   * Something the trader should know about a bid that WAS created.
+   *
+   * A photo that fails to attach does not undo the bid, and it must not
+   * be reported as if the whole thing failed: the trader would press
+   * "Create Bid" again and end up with two.
+   */
+  onWarning?: (message: string) => void;
 }
 
-export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps) {
+export function CreateBidModal({ open, onClose, onCreated, onWarning }: CreateBidModalProps) {
   const [commodity, setCommodity] = useState("cardamom");
   const [price, setPrice] = useState("");
   const [activeUntil, setActiveUntil] = useState("");
@@ -74,21 +82,43 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
 
       const bid = await res.json();
 
+      // The bid exists from this point on.
+      //
+      // A photo that fails to attach is a problem with the photo, not
+      // with the bid. It used to be thrown as if the whole submission
+      // had failed, which left the trader looking at an error over a
+      // form whose bid had in fact been created - and pressing "Create
+      // Bid" again made a second one.
       if (file) {
-        const formData = new FormData();
-        formData.append("file", file);
-        // A listing response carries only its public reference (F-32), so the
-        // upload addresses the bid by `public_id`. Addressing it by `id`
-        // requested `/bids/undefined/upload`, which 404'd and dropped the
-        // image silently.
-        const uploadRes = await fetch(`/api/traders/bids/${bid.public_id}/upload`, {
-          method: "POST",
-          credentials: "include",
-          body: formData,
-        });
-        if (uploadRes.ok) {
+        try {
+          const formData = new FormData();
+          formData.append("file", file);
+          // A listing response carries only its public reference (F-32), so the
+          // upload addresses the bid by `public_id`. Addressing it by `id`
+          // requested `/bids/undefined/upload`, which 404'd and dropped the
+          // image silently.
+          const uploadRes = await fetch(`/api/traders/bids/${bid.public_id}/upload`, {
+            method: "POST",
+            credentials: "include",
+            body: formData,
+          });
+          if (!uploadRes.ok) {
+            const raw = await uploadRes.text().catch(() => "");
+            let parsed: unknown = raw;
+            try {
+              parsed = JSON.parse(raw);
+            } catch {
+              // Not JSON - the raw text is the message.
+            }
+            throw new Error(
+              describeApiFailure(parsed, uploadRes.status, "The photo was not uploaded")
+            );
+          }
           const updatedBid = await uploadRes.json();
           bid.image_url = updatedBid.image_url;
+        } catch (uploadErr: any) {
+          const reason = uploadErr?.message || "The photo was not uploaded";
+          onWarning?.(`Your bid was created, but the photo was not attached. ${reason}`);
         }
       }
 
@@ -125,9 +155,10 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
           )}
 
           <div>
-            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Commodity</label>
+            <label htmlFor="bid-commodity" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Commodity</label>
             <div className="relative">
               <select
+                id="bid-commodity"
                 value={commodity}
                 onChange={e => setCommodity(e.target.value)}
                 className="w-full appearance-none px-4 py-3 bg-muted/30 border border-border rounded-xl focus:ring-2 focus:ring-primary/30 focus:outline-none text-foreground"
@@ -141,8 +172,9 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Bid Price (₹/kg)</label>
+            <label htmlFor="bid-price" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Bid Price (₹/kg)</label>
             <input
+              id="bid-price"
               type="number"
               value={price}
               onChange={e => setPrice(e.target.value)}
@@ -155,8 +187,9 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Valid Until (optional)</label>
+            <label htmlFor="bid-valid-until" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Valid Until (optional)</label>
             <input
+              id="bid-valid-until"
               type="datetime-local"
               value={activeUntil}
               onChange={e => setActiveUntil(e.target.value)}
@@ -166,9 +199,10 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Product Photo (optional)</label>
+            <label htmlFor="bid-photo" className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Product Photo (optional)</label>
             <input
               ref={fileInputRef}
+              id="bid-photo"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
               onChange={handleFileChange}

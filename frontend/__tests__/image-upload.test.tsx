@@ -56,7 +56,7 @@ describe("ImageUpload", () => {
       }),
     });
 
-    render(<ImageUpload bucket="avatars" onUpload={vi.fn()} variant="avatar" />);
+    render(<ImageUpload onUpload={vi.fn()} />);
     await chooseAndUpload();
 
     await waitFor(() =>
@@ -76,7 +76,7 @@ describe("ImageUpload", () => {
       }),
     });
 
-    render(<ImageUpload bucket="avatars" onUpload={vi.fn()} variant="avatar" />);
+    render(<ImageUpload onUpload={vi.fn()} />);
     await chooseAndUpload();
 
     await waitFor(() =>
@@ -93,7 +93,7 @@ describe("ImageUpload", () => {
       body: "<html><body>Bad Gateway</body></html>",
     });
 
-    render(<ImageUpload bucket="avatars" onUpload={vi.fn()} variant="avatar" />);
+    render(<ImageUpload onUpload={vi.fn()} />);
     await chooseAndUpload();
 
     await waitFor(() =>
@@ -113,11 +113,33 @@ describe("ImageUpload", () => {
     });
     const onUpload = vi.fn();
 
-    render(<ImageUpload bucket="avatars" onUpload={onUpload} variant="avatar" />);
+    render(<ImageUpload onUpload={onUpload} />);
     await chooseAndUpload();
 
     await waitFor(() =>
       expect(onUpload).toHaveBeenCalledWith("/uploads/avatars/user_abc.jpg"),
     );
+  });
+
+  it("uploads to the avatar bucket", async () => {
+    // There is one bucket, and the component does not get to choose it.
+    mockFetch({
+      ok: true,
+      status: 200,
+      body: JSON.stringify({
+        url: "/uploads/avatars/user_abc.jpg",
+        path: "avatars/user_abc.jpg",
+        storage: "local",
+      }),
+    });
+
+    render(<ImageUpload onUpload={vi.fn()} />);
+    await chooseAndUpload();
+
+    await waitFor(() => {
+      const call = (globalThis as any).fetch.mock.calls[0];
+      const body = call[1].body as FormData;
+      expect(body.get("bucket")).toBe("avatars");
+    });
   });
 });

@@ -7,8 +7,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models import LiveRate, Trader, TraderBid, User
 from app.services.bid_identity import bid_lookup_clause
+from app.services.image_storage import thumbnail_url_for
 
 router = APIRouter(prefix="/marketplace", tags=["marketplace"])
+
+# One neutral placeholder for every listing that has no photo of its own.
+#
+# It used to be a stock picture of the commodity — so a trader's listing
+# for nutmeg showed a picture of nutmeg that the trader had not taken
+# and did not own, and the four files were broken anyway (one was an SVG
+# wearing a .jpg name, one a WebP wearing a .jpg name). A listing
+# without a photo now says so.
+LISTING_PLACEHOLDER = "/images/listing-placeholder.jpg"
 
 
 @router.get("/listings")
@@ -47,6 +57,13 @@ async def get_marketplace_listings(
 
     listings = []
     for row in rows:
+        # The grid shows the photo at about a third of the size it is
+        # stored at, so the grid asks for the card-sized copy and the
+        # product page asks for the full one. Serving the full photo to
+        # the grid pulled roughly five times the bytes for an image the
+        # browser then scaled down — and egress, not storage, is the
+        # quota that runs out first.
+        card_image = thumbnail_url_for(row.image_url) or row.image_url
         listings.append(
             {
                 "id": row.public_id,
@@ -56,7 +73,7 @@ async def get_marketplace_listings(
                 "price": f"{float(row.bid_price_per_kg):,.0f}",
                 "verified": bool(row.verified),
                 "location": row.zone or "Kerala",
-                "image": row.image_url or f"/images/spices/{row.commodity}.jpg",
+                "image": card_image or LISTING_PLACEHOLDER,
             }
         )
 
@@ -190,7 +207,7 @@ async def get_marketplace_product(
         "moisture": defaults["moisture"],
         "quality": defaults["quality"],
         "delivery": defaults["delivery"],
-        "image": row.image_url or f"/images/spices/{row.commodity}.jpg",
+        "image": row.image_url or LISTING_PLACEHOLDER,
         "seller": {
             "name": seller_name,
             "role": seller_user.role if seller_user else "trader",

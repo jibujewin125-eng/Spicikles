@@ -21,13 +21,14 @@ from PIL import Image
 
 from app.core import deps
 from app.routers import upload as upload_module
-from app.routers.upload import (
+from app.services import image_storage
+from app.services.image_storage import (
     STORAGE_LOCAL,
     STORAGE_SUPABASE,
-    _delete_locally,
-    _path_from_url,
-    _store,
-    _store_locally,
+    delete_locally,
+    path_from_url,
+    store,
+    store_locally,
 )
 
 PNG_BYTES = None
@@ -98,27 +99,12 @@ class _WorkingClient:
 
 
 @pytest.fixture
-def upload_dir(tmp_path, monkeypatch):
-    """Point the local tier at a temporary directory."""
-    target = tmp_path / "uploads"
-    target.mkdir()
-    monkeypatch.setattr(upload_module.settings, "upload_dir", str(target))
-    return target
-
-
-@pytest.fixture
-def no_supabase(monkeypatch):
-    monkeypatch.setattr(upload_module.settings, "supabase_url", "")
-    monkeypatch.setattr(upload_module.settings, "supabase_service_key", "")
-
-
-@pytest.fixture
 def broken_supabase(monkeypatch):
     """Configured, but the host does not resolve - the production case."""
     monkeypatch.setattr(
-        upload_module.settings, "supabase_url", "https://no-such-project.supabase.co"
+        image_storage.settings, "supabase_url", "https://no-such-project.supabase.co"
     )
-    monkeypatch.setattr(upload_module.settings, "supabase_service_key", "secret-key")
+    monkeypatch.setattr(image_storage.settings, "supabase_service_key", "secret-key")
     monkeypatch.setattr(httpx, "AsyncClient", _FailingClient)
 
 
@@ -130,7 +116,7 @@ def broken_supabase(monkeypatch):
 async def test_an_unreachable_supabase_falls_back_to_the_instance_disk(
     upload_dir, broken_supabase
 ):
-    url, storage = await _store("avatars", "avatars/x.jpg", _png(), "image/png")
+    url, storage = await store("avatars", "avatars/x.jpg", _png(), "image/png")
 
     assert storage == STORAGE_LOCAL
     assert url == "/uploads/avatars/x.jpg"
@@ -140,7 +126,7 @@ async def test_an_unreachable_supabase_falls_back_to_the_instance_disk(
 async def test_an_unconfigured_supabase_falls_back_to_the_instance_disk(
     upload_dir, no_supabase
 ):
-    url, storage = await _store("avatars", "avatars/x.jpg", _png(), "image/png")
+    url, storage = await store("avatars", "avatars/x.jpg", _png(), "image/png")
 
     assert storage == STORAGE_LOCAL
     assert url == "/uploads/avatars/x.jpg"
@@ -149,12 +135,12 @@ async def test_an_unconfigured_supabase_falls_back_to_the_instance_disk(
 
 async def test_a_reachable_supabase_is_used(upload_dir, monkeypatch):
     monkeypatch.setattr(
-        upload_module.settings, "supabase_url", "https://project.supabase.co"
+        image_storage.settings, "supabase_url", "https://project.supabase.co"
     )
-    monkeypatch.setattr(upload_module.settings, "supabase_service_key", "secret-key")
+    monkeypatch.setattr(image_storage.settings, "supabase_service_key", "secret-key")
     monkeypatch.setattr(httpx, "AsyncClient", _WorkingClient)
 
-    url, storage = await _store("avatars", "avatars/x.jpg", _png(), "image/png")
+    url, storage = await store("avatars", "avatars/x.jpg", _png(), "image/png")
 
     assert storage == STORAGE_SUPABASE
     assert url == (
@@ -172,12 +158,12 @@ async def test_a_supabase_refusal_falls_back_too(upload_dir, monkeypatch):
             return _FakeResponse(401, "invalid key")
 
     monkeypatch.setattr(
-        upload_module.settings, "supabase_url", "https://project.supabase.co"
+        image_storage.settings, "supabase_url", "https://project.supabase.co"
     )
-    monkeypatch.setattr(upload_module.settings, "supabase_service_key", "wrong")
+    monkeypatch.setattr(image_storage.settings, "supabase_service_key", "wrong")
     monkeypatch.setattr(httpx, "AsyncClient", _RefusingClient)
 
-    url, storage = await _store("avatars", "avatars/x.jpg", _png(), "image/png")
+    url, storage = await store("avatars", "avatars/x.jpg", _png(), "image/png")
 
     assert storage == STORAGE_LOCAL
     assert (upload_dir / "avatars" / "x.jpg").exists()
@@ -185,16 +171,16 @@ async def test_a_supabase_refusal_falls_back_too(upload_dir, monkeypatch):
 
 async def test_neither_store_available_is_a_readable_error(upload_dir, monkeypatch):
     """A disk that cannot be written answers with a message, not a 500."""
-    monkeypatch.setattr(upload_module.settings, "supabase_url", "")
-    monkeypatch.setattr(upload_module.settings, "supabase_service_key", "")
+    monkeypatch.setattr(image_storage.settings, "supabase_url", "")
+    monkeypatch.setattr(image_storage.settings, "supabase_service_key", "")
 
     def _boom(*args, **kwargs):
         raise OSError("Read-only file system")
 
-    monkeypatch.setattr(upload_module.os, "makedirs", _boom)
+    monkeypatch.setattr(image_storage.os, "makedirs", _boom)
 
     with pytest.raises(HTTPException) as excinfo:
-        await _store("avatars", "avatars/x.jpg", _png(), "image/png")
+        await store("avatars", "avatars/x.jpg", _png(), "image/png")
 
     assert excinfo.value.status_code == 502
     assert excinfo.value.detail["code"] == "STORAGE_UNAVAILABLE"
@@ -206,21 +192,21 @@ async def test_neither_store_available_is_a_readable_error(upload_dir, monkeypat
 
 
 def test_a_local_object_can_be_removed(upload_dir):
-    _store_locally("avatars", "avatars/x.jpg", _png())
+    store_locally("avatars", "avatars/x.jpg", _png())
     assert (upload_dir / "avatars" / "x.jpg").exists()
 
-    assert _delete_locally("avatars/x.jpg") is True
+    assert delete_locally("avatars/x.jpg") is True
     assert not (upload_dir / "avatars" / "x.jpg").exists()
 
 
 def test_removing_an_object_that_is_not_there_is_not_an_error(upload_dir):
-    assert _delete_locally("avatars/nothing.jpg") is False
+    assert delete_locally("avatars/nothing.jpg") is False
 
 
 def test_a_path_is_recovered_from_either_url_shape():
     # A Supabase public URL.
     assert (
-        _path_from_url(
+        path_from_url(
             "https://project.supabase.co/storage/v1/object/public/avatars/"
             "avatars/user_abc.jpg",
             "avatars",
@@ -229,11 +215,11 @@ def test_a_path_is_recovered_from_either_url_shape():
     )
     # A local one.
     assert (
-        _path_from_url("/uploads/avatars/user_abc.jpg", "avatars")
+        path_from_url("/uploads/avatars/user_abc.jpg", "avatars")
         == "avatars/user_abc.jpg"
     )
     # Something else entirely.
-    assert _path_from_url("https://example.test/photo.jpg", "avatars") is None
+    assert path_from_url("https://example.test/photo.jpg", "avatars") is None
 
 
 # ---------------------------------------------------------------------------
@@ -283,6 +269,21 @@ async def test_the_route_rejects_a_type_it_does_not_accept(upload_client, no_sup
     assert res.json()["detail"]["code"] == "INVALID_TYPE"
 
 
+async def test_the_route_rejects_a_file_that_is_not_an_image(
+    upload_client, no_supabase
+):
+    """A file that claims to be a PNG but is not one is a 400, not a 500."""
+    async with upload_client as client:
+        res = await client.post(
+            "/upload/image",
+            files={"file": ("a.png", b"not really a png", "image/png")},
+            data={"bucket": "avatars"},
+        )
+
+    assert res.status_code == 400
+    assert res.json()["detail"]["code"] == "INVALID_IMAGE"
+
+
 async def test_the_route_deletes_a_local_object(upload_client, no_supabase):
     async with upload_client as client:
         res = await client.post(
@@ -299,7 +300,7 @@ async def test_the_route_deletes_a_local_object(upload_client, no_supabase):
 
     assert res.status_code == 200
     assert not os.path.exists(
-        os.path.join(upload_module.settings.upload_dir, stored["path"])
+        os.path.join(image_storage.settings.upload_dir, stored["path"])
     )
 
 

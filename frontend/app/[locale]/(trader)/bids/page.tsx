@@ -300,6 +300,7 @@ export default function TraderBidsPage() {
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onCreated={(bid) => setBids(prev => [bid, ...prev])}
+        onWarning={(message) => toast.warning(message)}
       />
 
       {viewingBid && (

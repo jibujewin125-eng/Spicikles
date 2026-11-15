@@ -129,11 +129,9 @@ export default function ProfileSettings() {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <ImageUpload
-          bucket="avatars"
           currentImage={avatarUrl}
           onUpload={handleImageUpload}
           onDelete={handleImageDelete}
-          variant="avatar"
         />
         <div className="min-w-0">
           <p className="font-semibold text-foreground truncate">{name || "Unnamed User"}</p>

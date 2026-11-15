@@ -314,6 +314,12 @@ class TraderBidResponse(BaseModel):
     image_url: str | None = None
     active_until: datetime | None
     created_at: datetime
+    # Which store took the photo — "supabase" (durable) or "local" (the
+    # instance disk, which does not survive a deploy). Reported so a
+    # deployment on the fallback tier is visible rather than silent.
+    storage: str | None = None
+    # The card-sized copy of the photo, written beside it.
+    thumbnail_url: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
