@@ -128,6 +128,22 @@ describe("ProfileSettings", () => {
     );
   });
 
+  it("shows the photo the account already has", async () => {
+    mocks.get.mockResolvedValue({
+      name: "A Farmer",
+      email: "a@test.com",
+      role: "farmer",
+      avatar_url: "/uploads/avatars/saved.jpg",
+      created_at: "2026-01-01",
+    });
+
+    render(<ProfileSettings />);
+    await waitFor(() => expect(mocks.get).toHaveBeenCalled());
+
+    const image = await screen.findByRole("img");
+    expect(image).toHaveAttribute("src", "/uploads/avatars/saved.jpg");
+  });
+
   it("leaves the name and email for the Save button", async () => {
     mocks.get.mockResolvedValue({
       name: "A Farmer",

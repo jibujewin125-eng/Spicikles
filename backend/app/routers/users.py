@@ -21,6 +21,11 @@ async def get_profile(
         "name": current_user.name or current_user.email.split("@")[0],
         "email": current_user.email,
         "role": current_user.role,
+        # The avatar belongs here: the profile screen reads this response to
+        # show the photo the account already has. Without it the screen
+        # always fell back to the placeholder, so a photo that had been
+        # uploaded and saved looked as though it had never been taken.
+        "avatar_url": current_user.avatar_url,
         "created_at": current_user.created_at.isoformat(),
         "store": None,
     }
