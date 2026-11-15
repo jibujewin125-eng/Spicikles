@@ -45,7 +45,6 @@ export function ChatInbox() {
   }, [conversations]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const data = await fetchConversations();
       setConversations(data);
@@ -60,7 +59,13 @@ export function ChatInbox() {
   }, []);
 
   useEffect(() => {
-    load();
+    // The effect body itself must not set state synchronously
+    // (react-hooks/set-state-in-effect), so the load starts on the next
+    // tick - and is cancelled if the component unmounts first.
+    const t = window.setTimeout(() => {
+      load();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [load]);
 
   useEffect(() => {
@@ -126,7 +131,7 @@ export function ChatInbox() {
         <div className="w-16 h-16 rounded-full bg-destructive/10 border border-destructive/30 flex items-center justify-center mb-4">
           <AlertCircle size={24} className="text-destructive" />
         </div>
-        <h3 className="text-lg font-semibold text-foreground mb-1">Couldn't load messages</h3>
+        <h3 className="text-lg font-semibold text-foreground mb-1">Couldn&apos;t load messages</h3>
         <p className="text-sm text-muted-foreground max-w-sm mb-6">{error}</p>
         <button
           onClick={() => load()}

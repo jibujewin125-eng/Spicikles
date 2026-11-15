@@ -272,7 +272,7 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
         <div className="w-14 h-14 rounded-full bg-destructive/10 border border-destructive/30 flex items-center justify-center mb-4">
           <AlertCircle size={22} className="text-destructive" />
         </div>
-        <h3 className="text-sm font-semibold text-foreground mb-1">Couldn't load this conversation</h3>
+        <h3 className="text-sm font-semibold text-foreground mb-1">Couldn&apos;t load this conversation</h3>
         <p className="text-xs text-muted-foreground max-w-sm mb-6">{error}</p>
         <button
           onClick={() => {

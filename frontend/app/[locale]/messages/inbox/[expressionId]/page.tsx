@@ -50,7 +50,13 @@ export default function ConversationPage() {
 
   useEffect(() => {
     if (!expressionId || !user) return;
-    load();
+    // The effect body itself must not set state synchronously
+    // (react-hooks/set-state-in-effect), so the load starts on the next
+    // tick - and is cancelled if the route changes first.
+    const t = window.setTimeout(() => {
+      load();
+    }, 0);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expressionId, user]);
 
