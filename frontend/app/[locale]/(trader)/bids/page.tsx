@@ -19,12 +19,20 @@ interface Expression {
   farmer_name?: string;
   farmer_id?: string;
   trader_bid_id?: string;
+  /** The listing's PUBLIC reference — the only bid id a listing exposes. */
+  bid_public_id?: string;
   status?: string;
   yield_qty_kg?: number;
 }
 
 interface Bid {
-  id: string;
+  /**
+   * A listing exposes only its public reference (F-32): the internal UUID
+   * never leaves the server. Every request below therefore addresses the bid
+   * by `public_id` — addressing it by `id` produced `/bids/undefined` and a
+   * 404 on every action.
+   */
+  public_id: string;
   commodity?: string;
   bid_price_per_kg?: number;
   yield_qty_kg?: number;
@@ -61,9 +69,14 @@ export default function TraderBidsPage() {
         const arr = Array.isArray(list) ? list : list?.value || [];
         const grouped: Record<string, Expression[]> = {};
         for (const e of arr) {
-          const bidId = e.trader_bid_id;
-          if (!grouped[bidId]) grouped[bidId] = [];
-          grouped[bidId].push(e);
+          // Expressions carry the bid's PUBLIC reference, because a listing
+          // response exposes only that. Grouping on the internal UUID could
+          // never match a listing, so the per-bid list stayed empty and the
+          // trader never saw who had expressed interest.
+          const bidKey = e.bid_public_id;
+          if (!bidKey) continue;
+          if (!grouped[bidKey]) grouped[bidKey] = [];
+          grouped[bidKey].push(e);
         }
         setExpressionsByBid(grouped);
       })
@@ -81,11 +94,18 @@ export default function TraderBidsPage() {
   }, [loading, user, router, fetchBids, fetchExpressions]);
 
   const openBidConversation = async (bidId: string) => {
-    const res = await checkBidConversation(bidId);
-    if (res.expression_id) {
-      router.push(`/${locale}/messages/inbox/${res.expression_id}`);
-    } else {
-      router.push(`/${locale}/messages/inbox`);
+    try {
+      const res = await checkBidConversation(bidId);
+      if (res.expression_id) {
+        router.push(`/${locale}/messages/inbox/${res.expression_id}`);
+      } else {
+        // No farmer has expressed interest in this bid yet, so there is no
+        // conversation to open. Say so instead of dropping the trader into an
+        // inbox that looks empty and unexplained.
+        toast.info("No conversation yet — a farmer has to express interest in this bid first.");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Couldn't open the conversation");
     }
   };
 
@@ -116,7 +136,7 @@ export default function TraderBidsPage() {
         credentials: "include",
       });
       if (res.ok) {
-        setBids(prev => prev.filter(b => b.id !== bidId));
+        setBids(prev => prev.filter(b => b.public_id !== bidId));
         setExpressionsByBid(prev => {
           const next = { ...prev };
           delete next[bidId];
@@ -178,9 +198,9 @@ export default function TraderBidsPage() {
               <tbody className="divide-y divide-border">
                 {bids.map((bid: Bid) => {
                   const isActive = bid.active_until && new Date(bid.active_until) > new Date();
-                  const expressions = expressionsByBid[bid.id] || [];
+                  const expressions = expressionsByBid[bid.public_id] || [];
                   return (
-                    <tr key={bid.id} className="hover:bg-muted/20 transition-colors">
+                    <tr key={bid.public_id} className="hover:bg-muted/20 transition-colors">
                       <td className="px-3 sm:px-6 py-3 sm:py-4">
                         <div className="font-semibold text-foreground truncate max-w-[140px]">{bid.commodity ? bid.commodity.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : "Spice"}</div>
                       </td>
@@ -229,7 +249,7 @@ export default function TraderBidsPage() {
                             <Eye className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => openBidConversation(bid.id)}
+                            onClick={() => openBidConversation(bid.public_id)}
                             className="p-2 text-muted-foreground hover:text-amber-500 bg-muted/30 hover:bg-amber-500/10 rounded-lg transition-all"
                             title="Message"
                           >
@@ -244,7 +264,7 @@ export default function TraderBidsPage() {
                           </button>
                           {isActive && (
                             <button
-                              onClick={() => handleDeactivate(bid.id)}
+                              onClick={() => handleDeactivate(bid.public_id)}
                               className="p-2 text-muted-foreground hover:text-amber-400 bg-muted/30 hover:bg-amber-500/10 rounded-lg transition-all"
                               title="Deactivate"
                             >
@@ -312,7 +332,7 @@ export default function TraderBidsPage() {
               e.preventDefault();
               setEditSaving(true);
               try {
-                const res = await fetch(`/api/traders/bids/${editingBid.id}`, {
+                const res = await fetch(`/api/traders/bids/${editingBid.public_id}`, {
                   method: "PATCH",
                   headers: { "Content-Type": "application/json" },
                   credentials: "include",
@@ -362,7 +382,7 @@ export default function TraderBidsPage() {
             </p>
             <div className="flex gap-2">
               <Button type="button" variant="outline" className="flex-1" onClick={() => setDeletingBid(null)}>Cancel</Button>
-              <Button type="button" variant="destructive" className="flex-1" loading={deleting} onClick={() => handleDelete(deletingBid.id)}>Delete</Button>
+              <Button type="button" variant="destructive" className="flex-1" loading={deleting} onClick={() => handleDelete(deletingBid.public_id)}>Delete</Button>
             </div>
           </div>
         </div>

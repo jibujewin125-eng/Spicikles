@@ -77,7 +77,11 @@ export function CreateBidModal({ open, onClose, onCreated }: CreateBidModalProps
       if (file) {
         const formData = new FormData();
         formData.append("file", file);
-        const uploadRes = await fetch(`/api/traders/bids/${bid.id}/upload`, {
+        // A listing response carries only its public reference (F-32), so the
+        // upload addresses the bid by `public_id`. Addressing it by `id`
+        // requested `/bids/undefined/upload`, which 404'd and dropped the
+        // image silently.
+        const uploadRes = await fetch(`/api/traders/bids/${bid.public_id}/upload`, {
           method: "POST",
           credentials: "include",
           body: formData,

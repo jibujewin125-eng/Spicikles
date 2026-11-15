@@ -356,6 +356,11 @@ class BidExpressionResponse(BaseModel):
     farmer_id: str
     farmer_name: str = ""
     trader_bid_id: str
+    # The bid's PUBLIC reference. A bid listing exposes only its public
+    # reference (F-32), so without this the client cannot tell which listing
+    # an expression belongs to — it can only see the internal UUID, which
+    # never appears in a listing response.
+    bid_public_id: str = ""
     yield_qty_kg: float
     status: str
     created_at: datetime

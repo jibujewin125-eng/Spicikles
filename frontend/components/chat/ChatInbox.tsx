@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
-import { MessageSquare, Loader2 } from "lucide-react";
+import { MessageSquare, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { fetchConversations } from "@/lib/chat";
 import { onSocketEvent } from "@/lib/socket";
@@ -33,31 +33,50 @@ export function ChatInbox() {
   const locale = pathname.split("/")[1] || "en";
   const [conversations, setConversations] = useState<ConversationData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
+  // The socket handler needs to know whether a conversation is already on
+  // screen without reaching into a state updater (a fetch inside an updater
+  // is a side effect during a render phase React may run twice).
+  const conversationsRef = useRef<ConversationData[]>([]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await fetchConversations();
-    setConversations(data);
-    setLoading(false);
+    try {
+      const data = await fetchConversations();
+      setConversations(data);
+      setError(null);
+    } catch (err: any) {
+      // A failed load is NOT an empty inbox. Saying so is the difference
+      // between "you have no conversations" and "we could not load them".
+      setError(err?.message || "Couldn't load your conversations");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    (async () => {
-      const data = await fetchConversations();
-      setConversations(data);
-      setLoading(false);
-    })();
-  }, []);
+    load();
+  }, [load]);
 
   useEffect(() => {
     const unsubMessage = onSocketEvent("chat_message", (data: any) => {
+      const known = conversationsRef.current.some(
+        (c) => c.expression_id === data.expression_id
+      );
+      if (!known) {
+        // A conversation this user has not seen yet — the list is stale, so
+        // fetch it again rather than ignoring the message.
+        load();
+        return;
+      }
       setConversations((prev) => {
         const idx = prev.findIndex((c) => c.expression_id === data.expression_id);
-        if (idx === -1) {
-          load();
-          return prev;
-        }
+        if (idx === -1) return prev;
         const updated = [...prev];
         const conv = { ...updated[idx] };
         const isUnread = data.receiver_id === user?.id;
@@ -93,7 +112,7 @@ export function ChatInbox() {
     };
   }, [load, user?.id]);
 
-  if (loading) {
+  if (loading && conversations.length === 0) {
     return (
       <div className="flex items-center justify-center py-24">
         <Loader2 size={24} className="animate-spin text-muted-foreground" />
@@ -101,22 +120,57 @@ export function ChatInbox() {
     );
   }
 
-  if (conversations.length === 0) {
+  if (error && conversations.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
+      <div className="flex flex-col items-center justify-center py-24 text-center px-6">
+        <div className="w-16 h-16 rounded-full bg-destructive/10 border border-destructive/30 flex items-center justify-center mb-4">
+          <AlertCircle size={24} className="text-destructive" />
+        </div>
+        <h3 className="text-lg font-semibold text-foreground mb-1">Couldn't load messages</h3>
+        <p className="text-sm text-muted-foreground max-w-sm mb-6">{error}</p>
+        <button
+          onClick={() => load()}
+          className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-brand-700 transition-all inline-flex items-center gap-2"
+        >
+          <RefreshCw size={15} /> Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (conversations.length === 0) {
+    const isTrader = String(user?.role ?? "").toLowerCase() === "trader";
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center px-6">
         <div className="w-16 h-16 rounded-full bg-muted/30 border border-border flex items-center justify-center mb-4">
           <MessageSquare size={24} className="text-muted-foreground" />
         </div>
         <h3 className="text-lg font-semibold text-foreground mb-1">No conversations yet</h3>
-        <p className="text-sm text-muted-foreground max-w-xs mb-6">
-          Express interest in a trader&apos;s bid to start a conversation
-        </p>
-        <button
-          onClick={() => router.push(`/${locale}/marketplace`)}
-          className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-brand-700 transition-all"
-        >
-          Browse Marketplace
-        </button>
+        {isTrader ? (
+          <>
+            <p className="text-sm text-muted-foreground max-w-xs mb-6">
+              When a farmer expresses interest in one of your bids, the conversation appears here.
+            </p>
+            <button
+              onClick={() => router.push(`/${locale}/bids`)}
+              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-brand-700 transition-all"
+            >
+              Manage your bids
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground max-w-xs mb-6">
+              Express interest in a trader&apos;s bid to start a conversation
+            </p>
+            <button
+              onClick={() => router.push(`/${locale}/marketplace`)}
+              className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-brand-700 transition-all"
+            >
+              Browse Marketplace
+            </button>
+          </>
+        )}
       </div>
     );
   }

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { ChatThread } from "@/components/chat/ChatThread";
@@ -19,26 +19,39 @@ export default function ConversationPage() {
 
   const [conv, setConv] = useState<ConversationData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchConversations();
+      const found = data.find((c) => c.expression_id === expressionId);
+      if (found) {
+        setConv(found);
+        return;
+      }
+      // Not in the list — ask for this conversation directly.
+      const directConv = await fetchConversation(expressionId);
+      if (!directConv) {
+        setError("This conversation does not exist, or it was removed.");
+        return;
+      }
+      setConv(directConv);
+    } catch (err: any) {
+      // A failed lookup is not the same as a missing conversation. Reporting
+      // it as "Conversation not found" sent people looking for a deletion
+      // that never happened.
+      setError(err?.message || "Couldn't load this conversation");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!expressionId || !user) return;
-
-    fetchConversations()
-      .then((data) => {
-        const found = data.find((c) => c.expression_id === expressionId);
-        if (found) {
-          setConv(found);
-          setLoading(false);
-        } else {
-          fetchConversation(expressionId)
-            .then((directConv) => {
-              setConv(directConv);
-              setLoading(false);
-            })
-            .catch(() => setLoading(false));
-        }
-      })
-      .catch(() => setLoading(false));
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expressionId, user]);
 
   return (
@@ -72,6 +85,32 @@ export default function ConversationPage() {
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <Loader2 size={24} className="animate-spin text-muted-foreground" />
+          </div>
+        ) : error ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12">
+            <div className="w-14 h-14 rounded-full bg-destructive/10 border border-destructive/30 flex items-center justify-center mb-4">
+              <AlertCircle size={22} className="text-destructive" />
+            </div>
+            <h3 className="text-sm font-semibold text-foreground mb-1">
+              {error === "This conversation does not exist, or it was removed."
+                ? "Conversation not found"
+                : "Couldn't load this conversation"}
+            </h3>
+            <p className="text-xs text-muted-foreground max-w-sm mb-6">{error}</p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => router.push(`/${locale}/messages/inbox`)}
+                className="px-4 py-2 border border-border text-foreground rounded-xl text-sm font-semibold"
+              >
+                Back to Inbox
+              </button>
+              <button
+                onClick={load}
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+              >
+                <RefreshCw size={14} /> Try again
+              </button>
+            </div>
           </div>
         ) : !conv ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-6">

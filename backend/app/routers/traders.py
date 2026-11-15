@@ -593,7 +593,11 @@ async def get_incoming_bids(
         )
 
     expressions = await db.execute(
-        select(BidExpression, User.name.label("farmer_name"))
+        select(
+            BidExpression,
+            User.name.label("farmer_name"),
+            TraderBid.public_id.label("bid_public_id"),
+        )
         .join(TraderBid, BidExpression.trader_bid_id == TraderBid.id)
         .outerjoin(User, BidExpression.farmer_id == User.id)
         .where(TraderBid.trader_id == trader.id)
@@ -601,9 +605,12 @@ async def get_incoming_bids(
     )
 
     result = []
-    for expr, farmer_name in expressions:
+    for expr, farmer_name, bid_public_id in expressions:
         expr_dict = {c.name: getattr(expr, c.name) for c in expr.__table__.columns}
         expr_dict["farmer_name"] = farmer_name or ""
+        # The listing response carries only the public reference, so the
+        # client needs it to match an expression to the bid it belongs to.
+        expr_dict["bid_public_id"] = bid_public_id
         result.append(BidExpressionResponse(**expr_dict))
     return result
 

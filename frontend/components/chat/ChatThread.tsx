@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Send, Loader2, Check, CheckCheck } from "lucide-react";
+import { Send, Loader2, Check, CheckCheck, AlertCircle, RefreshCw } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 import { fetchMessages, sendMessage } from "@/lib/chat";
 import type { MessageData } from "@/lib/chat";
@@ -40,6 +40,7 @@ interface ChatThreadProps {
 export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadProps) {
   const [messages, setMessages] = useState<MessageData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const [hasMore, setHasMore] = useState(false);
@@ -55,14 +56,23 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
   const loadMessages = useCallback(async () => {
     setLoading(true);
     const oldest = messages.length > 0 ? messages[0].created_at : undefined;
-    const { messages: fetched, has_more } = await fetchMessages(expressionId, oldest);
-    setMessages((prev) => {
-      const existingIds = new Set(prev.map((m) => m.id));
-      const newOnes = fetched.filter((m) => !existingIds.has(m.id));
-      return [...newOnes, ...prev];
-    });
-    setHasMore(has_more);
-    setLoading(false);
+    try {
+      const { messages: fetched, has_more } = await fetchMessages(expressionId, oldest);
+      setMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id));
+        const newOnes = fetched.filter((m) => !existingIds.has(m.id));
+        return [...newOnes, ...prev];
+      });
+      setHasMore(has_more);
+      setError(null);
+    } catch (err: any) {
+      // A failed fetch must NOT be shown as an empty thread. "No messages
+      // yet" reads as "nobody has written anything", which is how a trader
+      // with three unread messages was told the conversation was empty.
+      setError(err?.message || "Couldn't load the messages");
+    } finally {
+      setLoading(false);
+    }
   }, [expressionId, messages]);
 
   if (expressionId !== lastExpressionId) {
@@ -72,14 +82,27 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
   }
 
   useEffect(() => {
-    fetchMessages(expressionId).then(({ messages: fetched, has_more }) => {
-      setMessages(fetched);
-      setHasMore(has_more);
-      setLoading(false);
-      setTimeout(() => {
-        bottomRef.current?.scrollIntoView({ behavior: "instant" });
-      }, 100);
-    });
+    let active = true;
+    (async () => {
+      try {
+        const { messages: fetched, has_more } = await fetchMessages(expressionId);
+        if (!active) return;
+        setMessages(fetched);
+        setHasMore(has_more);
+        setError(null);
+        setTimeout(() => {
+          bottomRef.current?.scrollIntoView({ behavior: "instant" });
+        }, 100);
+      } catch (err: any) {
+        if (!active) return;
+        setError(err?.message || "Couldn't load the messages");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [expressionId]);
 
   useEffect(() => {
@@ -237,6 +260,36 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
     return (
       <div className="flex-1 flex items-center justify-center">
         <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  // The conversation failed to load. Say so — and offer a way out — rather
+  // than showing "No messages yet", which claims the other side never wrote.
+  if (error && messages.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12">
+        <div className="w-14 h-14 rounded-full bg-destructive/10 border border-destructive/30 flex items-center justify-center mb-4">
+          <AlertCircle size={22} className="text-destructive" />
+        </div>
+        <h3 className="text-sm font-semibold text-foreground mb-1">Couldn't load this conversation</h3>
+        <p className="text-xs text-muted-foreground max-w-sm mb-6">{error}</p>
+        <button
+          onClick={() => {
+            setError(null);
+            setLoading(true);
+            fetchMessages(expressionId)
+              .then(({ messages: fetched, has_more }) => {
+                setMessages(fetched);
+                setHasMore(has_more);
+              })
+              .catch((err: any) => setError(err?.message || "Couldn't load the messages"))
+              .finally(() => setLoading(false));
+          }}
+          className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+        >
+          <RefreshCw size={14} /> Try again
+        </button>
       </div>
     );
   }
