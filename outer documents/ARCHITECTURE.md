@@ -693,7 +693,7 @@ form-action 'self'
 ### 8. Input Sanitization
 - Frontend: `lib/sanitize.ts` for XSS prevention
 - Backend: Pydantic validation on all request bodies
-- File uploads: restricted to `uploads/` directory, served as static files
+- File uploads: re-encoded to an upright, bounded JPEG, restricted to the `avatars`/`listings` buckets (Supabase Storage) or the `uploads/` directory (disk fallback), served as static files
 
 ### 9. Anti-Enumeration (help desk)
 - Thread unlock answers the same generic `SUPPORT_UNLOCK_FAILED` (401) for an unknown email, an account without 2FA, or a wrong code — one shape, no oracle

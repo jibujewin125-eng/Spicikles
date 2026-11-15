@@ -138,7 +138,7 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 **Trader workflow:**
 1. Create a bid with commodity, price per kg, active-until date
-2. Upload product photo (stored at `/uploads/bids/`)
+2. Upload product photo (stored in the `listings` bucket — Supabase Storage when it is configured, the instance disk at `/uploads/listings/` otherwise)
 3. Receive expressions of interest from farmers
 4. Update expression status: contacted → accepted / declined / transacted
 
@@ -242,10 +242,12 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 
 **Endpoint:** `POST /upload`, `POST /traders/bids/{id}/upload`
 
-- Static file serving via FastAPI `StaticFiles` at `/uploads/`
-- Supported formats: JPEG, PNG, WebP, GIF
+- One storage layer for every photo (`app/services/image_storage.py`): Supabase Storage when it is configured and reachable, the instance disk otherwise
+- Static file serving via FastAPI `StaticFiles` at `/uploads/` (the disk tier only)
+- Supported formats: JPEG, PNG, WebP, GIF — every photo is re-encoded as an upright, bounded JPEG before it is stored
 - Maximum size: 5 MB
-- Organized by type: `/uploads/bids/` for bid photos
+- Organized by type: `avatars/` for profile photos, `listings/` for bid photos (each with a card-sized companion written beside it)
+- A replaced photo is deleted from whichever store holds it, so the quota is not filled by orphans
 - User avatar support via `avatar_url` field
 
 ### 4.13 AI Commodity Insights (Optional)
@@ -471,7 +473,7 @@ Traders choose how their buying location appears on the trader map. The city-lev
 | Frontend port | 6174 |
 | Database | Supabase PostgreSQL (localhost:5432 in dev) |
 | Redis | localhost:6379 (optional, for caching) |
-| File storage | Local filesystem at `/uploads/` |
+| File storage | Supabase Storage (`avatars` and `listings` buckets), falling back to the instance filesystem at `/uploads/` |
 | Geocoding | OpenStreetMap Nominatim |
 | AI | OpenRouter API (optional) |
 | Docker | Multi-stage builds, non-root user, healthchecks |
