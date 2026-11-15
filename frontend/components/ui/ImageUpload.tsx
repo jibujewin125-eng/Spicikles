@@ -15,6 +15,40 @@ interface ImageUploadProps {
 const ACCEPTED = 'image/jpeg,image/png,image/webp,image/gif';
 const MAX_SIZE = 5 * 1024 * 1024;
 
+/**
+ * The server's answer, in a form a person can act on.
+ *
+ * The API answers with three different shapes for `detail`: a plain
+ * string (the global handler), an object with `detail` and `code` (the
+ * upload routes), or a list (a 422 validation error). Anything that is
+ * not JSON at all - a proxy error page, a gateway timeout - used to be
+ * reported as a bare "Upload failed", which says nothing about what to
+ * do next.
+ */
+function describeFailure(body: unknown, status: number): string {
+  if (body && typeof body === 'object') {
+    const detail = (body as { detail?: unknown }).detail;
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+      const inner = (detail as { detail?: unknown; code?: unknown });
+      if (typeof inner.detail === 'string' && inner.detail.trim()) return inner.detail;
+      if (typeof inner.code === 'string' && inner.code.trim()) return inner.code;
+    }
+    if (Array.isArray(detail) && detail.length) {
+      return detail
+        .map((d) => (d && typeof d === 'object' ? String((d as { msg?: unknown }).msg ?? '') : ''))
+        .filter(Boolean)
+        .join('; ');
+    }
+  }
+  if (typeof body === 'string') {
+    const text = body.trim();
+    // A proxy error page is not a message - the status is the useful part.
+    if (text && !text.startsWith('<')) return text.slice(0, 200);
+  }
+  return `Upload failed (HTTP ${status})`;
+}
+
 export function ImageUpload({
   bucket,
   currentImage,
@@ -70,8 +104,16 @@ export function ImageUpload({
         credentials: 'include',
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
-        throw new Error(err?.detail?.detail || err?.detail || `HTTP ${res.status}`);
+        // The body may not be JSON at all (a proxy error page, a gateway
+        // timeout), so it is read as text first and only then parsed.
+        const raw = await res.text();
+        let parsed: unknown = raw;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          // Not JSON - the raw text is the message.
+        }
+        throw new Error(describeFailure(parsed, res.status));
       }
       const data = await res.json();
       onUpload(data.url);
@@ -80,8 +122,7 @@ export function ImageUpload({
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
-      const msg = err?.response?.data?.detail?.detail || err?.message || 'Upload failed';
-      setError(msg);
+      setError(err?.message || 'Upload failed');
     } finally {
       setUploading(false);
     }

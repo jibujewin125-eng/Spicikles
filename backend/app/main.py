@@ -131,11 +131,18 @@ def maybe_run_startup_migrations() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.routers.upload import report_storage_setup
     from app.scrapers.scheduler import start_scheduler
 
     # Schema changes must NEVER happen as a side effect of launching the app.
     # See maybe_run_startup_migrations for the explicit opt-in contract.
     maybe_run_startup_migrations()
+
+    # Say at boot how uploaded images will be stored. A wrong or missing
+    # SUPABASE_URL otherwise surfaces much later as an upload that fails
+    # with an error nobody can read - which is exactly how a deployment
+    # ended up unable to take a profile photo at all.
+    await report_storage_setup()
 
     start_scheduler()
 

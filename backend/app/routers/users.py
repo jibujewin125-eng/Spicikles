@@ -184,7 +184,12 @@ async def update_profile(
     if body.name is not None:
         current_user.name = body.name.strip()
 
-    if body.avatar_url is not None:
+    # "avatar_url in model_fields_set" rather than "is not None": the field is
+    # optional, so a request that does not mention the avatar must leave it
+    # alone, while a request that explicitly sends null must CLEAR it. Without
+    # that distinction the avatar could be uploaded and stored but never
+    # removed.
+    if "avatar_url" in body.model_fields_set:
         current_user.avatar_url = body.avatar_url
 
     await db.commit()

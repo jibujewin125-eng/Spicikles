@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useAuth } from "@/lib/auth"
 import { api } from "@/lib/api"
 import { Label } from "@/components/ui/label"
@@ -46,6 +46,60 @@ export default function ProfileSettings() {
     load()
   }, [user])
 
+  /**
+   * Remove a stored image once the profile no longer points at it.
+   *
+   * The order matters: the profile is updated FIRST, and only then is
+   * the old file deleted. A failed save must never leave the account
+   * pointing at a file that has already been removed.
+   */
+  const removeStoredImage = useCallback(async (url: string | null) => {
+    if (!url) return
+    try {
+      await api.delete(
+        `/upload/image?url=${encodeURIComponent(url)}&bucket=avatars`
+      )
+    } catch {
+      // A file left behind in the bucket is not worth failing the change for.
+    }
+  }, [])
+
+  /**
+   * The photo is saved the moment it is uploaded.
+   *
+   * It used to be written to the profile only when "Save Changes" was
+   * pressed, so an uploaded photo could be lost by navigating away - and
+   * the toast said "Avatar updated" when nothing had been saved at all.
+   */
+  const handleImageUpload = useCallback(
+    async (url: string) => {
+      const previous = avatarUrl
+      try {
+        await api.patch("/users/profile", { avatar_url: url })
+        setAvatarUrl(url)
+        await refreshUser()
+        await removeStoredImage(previous)
+        toast.success("Avatar updated")
+      } catch (err: any) {
+        toast.error(err?.message || "Could not save the new photo")
+      }
+    },
+    [avatarUrl, refreshUser, removeStoredImage]
+  )
+
+  const handleImageDelete = useCallback(async () => {
+    const previous = avatarUrl
+    try {
+      await api.patch("/users/profile", { avatar_url: null })
+      setAvatarUrl(null)
+      await refreshUser()
+      await removeStoredImage(previous)
+      toast.success("Avatar removed")
+    } catch (err: any) {
+      toast.error(err?.message || "Could not remove the photo")
+    }
+  }, [avatarUrl, refreshUser, removeStoredImage])
+
   const handleSave = async () => {
     if (!name.trim()) {
       toast.error("Name is required")
@@ -53,7 +107,7 @@ export default function ProfileSettings() {
     }
     setSaving(true)
     try {
-      await api.patch("/users/profile", { name: name.trim(), email: email.trim(), avatar_url: avatarUrl })
+      await api.patch("/users/profile", { name: name.trim(), email: email.trim() })
       await refreshUser()
       toast.success("Profile updated")
     } catch (err: any) {
@@ -77,14 +131,8 @@ export default function ProfileSettings() {
         <ImageUpload
           bucket="avatars"
           currentImage={avatarUrl}
-          onUpload={(url) => {
-            setAvatarUrl(url)
-            toast.success("Avatar updated")
-          }}
-          onDelete={() => {
-            setAvatarUrl(null)
-            toast.success("Avatar removed")
-          }}
+          onUpload={handleImageUpload}
+          onDelete={handleImageDelete}
           variant="avatar"
         />
         <div className="min-w-0">
