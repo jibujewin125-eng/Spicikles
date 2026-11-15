@@ -56,7 +56,7 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
                       ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │                    SUPABASE POSTGRESQL                               │
-│  tosvyitvlewkwzbueuqs.supabase.co                                  │
+│  awnxuozplkeiwbcwstsc.supabase.co                                  │
 │  TimescaleDB · PostGIS · 16+ tables · asyncpg                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -603,7 +603,7 @@ Client → :3000 (Next.js production)
 
 :8000 (Backend)
            │
-           ├── PostgreSQL → Supabase (tosvyitvlewkwzbueuqs.supabase.co)
+           ├── PostgreSQL → Supabase (awnxuozplkeiwbcwstsc.supabase.co)
            └── Redis      → localhost:6379
 ```
 

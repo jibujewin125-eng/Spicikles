@@ -132,7 +132,7 @@
 19. ✅ All 135 tests pass (102 backend + 20 frontend + 13 E2E)
 
 ## Still Required (Manual)
-1. **Rotate Supabase DB password** via `https://supabase.com/dashboard/project/tosvyitvlewkwzbueuqs`
+1. **Rotate Supabase DB password** via `https://supabase.com/dashboard/project/awnxuozplkeiwbcwstsc`
 2. **Rotate OpenRouter API key**
 3. **Clean git history** with BFG Repo-Cleaner to purge old credentials
 4. **Set `DEBUG=false`** in production environment

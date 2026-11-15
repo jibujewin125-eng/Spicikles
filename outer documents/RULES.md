@@ -353,7 +353,7 @@ Additional security headers:
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `NEXT_PUBLIC_API_URL` | No | `https://spicikles.onrender.com` | Backend URL for API proxy |
-| `NEXT_PUBLIC_SUPABASE_URL` | No | `https://tosvyitvlewkwzbueuqs.supabase.co` | Supabase URL for CSP/connect-src |
+| `NEXT_PUBLIC_SUPABASE_URL` | No | `https://awnxuozplkeiwbcwstsc.supabase.co` | Supabase URL for CSP/connect-src |
 
 ---
 
