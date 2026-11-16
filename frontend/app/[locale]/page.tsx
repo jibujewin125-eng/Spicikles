@@ -3,6 +3,8 @@ import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Bot, MapPin, ShieldCheck, ArrowRight, TrendingUp, Leaf, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { Card, CardContent } from "@/components/ui/card";
+import { MarketTicker } from "@/components/landing/MarketTicker";
+import { SignInAction } from "@/components/landing/SignInAction";
 
 const FEATURES_DATA = [
   {
@@ -24,18 +26,11 @@ export default async function LandingPage() {
 
   return (
     <div className="overflow-hidden bg-background">
-      <section className="relative min-h-[70vh] sm:min-h-[90vh] flex items-center justify-center px-6 overflow-hidden">
+      <section className="relative min-h-[70vh] sm:min-h-[90vh] flex flex-col items-center justify-center px-6 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-[hsl(var(--bg-surface))] via-[hsl(var(--bg-canvas))] to-[hsl(var(--bg-canvas))]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(22,101,52,0.12)_0%,_transparent_70%)]" />
 
         <div className="relative max-w-4xl mx-auto text-center">
-          <ScrollReveal>
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/30 text-sm text-primary font-semibold mb-8">
-              <span className="w-2 h-2 rounded-full bg-primary" />
-              Live Market Data &middot; Updated Every 60s
-            </div>
-          </ScrollReveal>
-
           <ScrollReveal delay={1}>
             <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold mb-6 leading-tight">
               <span className="gradient-text">Bridge the gap</span>
@@ -58,9 +53,16 @@ export default async function LandingPage() {
               >
                 <TrendingUp className="w-5 h-5" /> I am a Trader <ArrowRight className="w-4 h-4" />
               </Link>
+              <SignInAction locale={locale} />
             </div>
           </ScrollReveal>
         </div>
+
+        {/* The market tape sits directly under the two role options, in
+            the space between this headline and the next one. It carries
+            the application's own prices, so the band is full width and
+            the page's overflow is clipped by the section above it. */}
+        <MarketTicker className="relative w-full -mx-6 mt-10 sm:mt-14" />
       </section>
 
       <section className="py-14 sm:py-24 px-6 bg-surface/50 border-t border-border">

@@ -31,6 +31,47 @@ interface UseRatesReturn {
 
 const COMMODITIES = ["cardamom", "black_pepper", "nutmeg", "turmeric"];
 
+/**
+ * How a commodity is written when it is shown to a person.
+ *
+ * Every surface that names a commodity - the rate card, the market
+ * ticker - reads the name from here, so the two can never disagree.
+ */
+export const COMMODITY_LABELS: Record<string, string> = {
+  cardamom: "Cardamom",
+  black_pepper: "Black Pepper",
+  nutmeg: "Nutmeg",
+  turmeric: "Turmeric",
+};
+
+/**
+ * The Spices Board dates its rows in Indian Standard Time, so "published
+ * today" is judged in IST rather than in the reader's own timezone.
+ *
+ * Without this, someone in a timezone behind IST sees a price the Board
+ * published today marked as being from yesterday - and the same card
+ * would disagree with itself depending on who is looking at it.
+ */
+const IST_OFFSET_MINUTES = 330;
+
+export function todayInIst(): string {
+  return new Date(Date.now() + IST_OFFSET_MINUTES * 60_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** "9 Nov" from the Board's "2026-11-09", with the year when it is not this one. */
+export function formatMarketDate(value: string): string {
+  const day = new Date(`${value}T00:00:00Z`);
+  const thisYear = new Date().getUTCFullYear();
+  return day.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: day.getUTCFullYear() === thisYear ? undefined : "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function mapRate(r: any): Rate {
   return {
     commodity: r.commodity,
