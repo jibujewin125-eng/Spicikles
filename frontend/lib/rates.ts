@@ -29,7 +29,14 @@ interface UseRatesReturn {
   retry: () => Promise<void>;
 }
 
-const COMMODITIES = ["cardamom", "black_pepper", "nutmeg", "turmeric"];
+/**
+ * The commodities the platform quotes, in the order it lists them.
+ *
+ * The order is fixed here rather than taken from the response, so a
+ * surface that lists every commodity - the market tape - does not
+ * rearrange itself when the API happens to answer in a different order.
+ */
+export const COMMODITIES = ["cardamom", "black_pepper", "nutmeg", "turmeric"];
 
 /**
  * How a commodity is written when it is shown to a person.

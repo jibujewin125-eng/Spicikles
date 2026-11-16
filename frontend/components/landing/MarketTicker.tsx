@@ -2,6 +2,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import {
+  COMMODITIES,
   COMMODITY_LABELS,
   formatMarketDate,
   todayInIst,
@@ -96,7 +97,9 @@ function TickerGroup({ rates, duplicate }: { rates: Rate[]; duplicate?: boolean 
 
 export function MarketTicker({ className = "" }: { className?: string }) {
   const { rates, loading, error } = useRates();
-  const list = Object.values(rates);
+  // The commodities in the platform's own order, so the tape never
+  // rearranges itself between two readings of the same prices.
+  const list = COMMODITIES.map((c) => rates[c]).filter(Boolean) as Rate[];
 
   // A failed read leaves the hook with placeholder entries, so the tape
   // says the prices are unavailable rather than scrolling a row of
