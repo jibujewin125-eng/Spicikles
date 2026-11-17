@@ -6,7 +6,6 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 
 ## System Overview
 
-```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                          CLIENTS                                    │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │
@@ -14,20 +13,21 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 │  │  (Next.js)   │  │  (Responsive)│  │  (/admin)    │              │
 │  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘              │
 └─────────┼─────────────────┼─────────────────┼──────────────────────┘
-          │ HTTP/WS :6174   │                 │
-          ▼                 ▼                 ▼
+          │ HTTPS            │                 │
+          ▼                  ▼                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                    NEXT.JS FRONTEND (:6174)                         │
-│  /api/* → proxy rewrite to :8000                                   │
-│  /socket.io/* → WebSocket proxy                                    │
-│  /uploads/* → static file proxy                                    │
+│         CLOUDFLARE WORKER — FRONTEND (spicikles-frontend)          │
+│  vinext (Vite) build of the Next.js-compatible app                  │
+│  /api/*         → rewrite to https://spicikles.onrender.com/:path*  │
+│  /api/socket.io → Socket.IO through the SAME proxy (cookie auth)   │
+│  /uploads/*     → rewrite to the backend's /uploads/*               │
 └────────────────────────────┬────────────────────────────────────────┘
-                             │ HTTP + WebSocket
+                             │ HTTPS (HTTP + Socket.IO polling)
                              ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                    FASTAPI BACKEND (:8000)                           │
+│             FASTAPI BACKEND (:8000 — Render)                        │
 │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐              │
-│  │  Auth    │ │  Rates   │ │ Marketplace│ │  Chat   │    ...14      │
+│  │  Auth    │ │  Rates   │ │ Marketplace│ │  Chat   │    ...15      │
 │  │  Router  │ │  Router  │ │  Router   │ │  Router  │    more       │
 │  └────┬─────┘ └────┬─────┘ └────┬──────┘ └────┬─────┘              │
 │       │            │            │              │                    │
@@ -39,7 +39,7 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 │                         │                                           │
 │  ┌──────────────────────┴────────────────────────────┐              │
 │  │          SQLAlchemy 2.0 Async ORM                  │              │
-│  │     asyncpg · GeoAlchemy2 · 29 models             │              │
+│  │     asyncpg · GeoAlchemy2 · 28 models             │              │
 │  └──────────────────────┬────────────────────────────┘              │
 │                         │                                           │
 │  ┌──────────────────────┴────────────────────────────┐              │
@@ -51,15 +51,14 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 │  │   Socket.IO Server      │  │   Redis (optional)   │              │
 │  │   (real-time events)    │  │   live_rates cache   │              │
 │  └─────────────────────────┘  └──────────────────────┘              │
-└─────────────────────┬───────────────────────────────────────────────┘
-                      │
-                      ▼
+└─────────────────────────────┬────────────────────────────────────────┘
+                              │
+                              ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │                    SUPABASE POSTGRESQL                               │
-│  awnxuozplkeiwbcwstsc.supabase.co                                  │
-│  TimescaleDB · PostGIS · 16+ tables · asyncpg                      │
+│  awnxuozplkeiwbcwstsc.supabase.co (ap-south-1 pooler)              │
+│  PostgreSQL 15 + PostGIS · 28 application tables · asyncpg          │
 └─────────────────────────────────────────────────────────────────────┘
-```
 
 ---
 
@@ -69,7 +68,7 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 16 (App Router, `output: standalone`) |
+| Framework | Next.js 16 (App Router) — **built and served by vinext** (Vite), on a Cloudflare Worker |
 | UI | React 19, Tailwind CSS 3.4, Radix UI primitives |
 | Maps | Leaflet + react-leaflet + Supercluster clustering |
 | Charts | Recharts |
@@ -77,6 +76,14 @@ Full-stack spice trading platform connecting Kerala spice farmers with verified 
 | State | React Context (`AuthProvider`, `NotificationContext`) |
 | Real-time | socket.io-client |
 | Testing | Vitest (unit), Playwright (e2e) |
+
+> **The runtime is vinext, not `next dev`.** `next.config.mjs` stays the
+> authoritative app config, but the production artifact is produced by
+> `npm run build:vinext` (a Vite build) and published as a Cloudflare Worker
+> by `npm run deploy:vinext`. `output: "standalone"` is only enabled for
+> Docker builds (`DOCKER_BUILD=1`) and must stay off everywhere else — when
+> the plain `next build` also produced `.next/standalone`, it broke the
+> Worker build's finalize step. See `frontend/DEPLOYMENT.md`.
 
 ### Route Structure
 
@@ -104,24 +111,48 @@ frontend/app/[locale]/
 
 ### API Proxy
 
-Next.js rewrites handle the backend proxy in production:
+The Worker proxies the backend in production:
 
 ```
 /api/:path*        →  https://spicikles.onrender.com/:path*
 /uploads/:path*    →  https://spicikles.onrender.com/uploads/:path*
 ```
 
-The frontend `lib/api.ts` client always calls `/api/*` — never the backend directly. This means:
-- In development the Next.js dev server proxies `/api` to the
+**One source of truth for the origin.** The deployed backend address lives in
+exactly one place — `frontend/lib/backend-origin.js`
+(`PRODUCTION_BACKEND_URL = "https://spicikles.onrender.com"`). It is read by:
+
+| Reader | What it does with it |
+|---|---|
+| `frontend/next.config.mjs` | the `/api` + `/uploads` rewrites **and** the CSP `connect-src` list |
+| `frontend/wrangler.json` | the Worker runtime var |
+| `frontend/cloudflare.config.ts` | the typed-config runtime var |
+| `frontend/scripts/assert-build-origin.mjs` | the build-time guard (fails the build) |
+
+The default is the **production** origin, not a development address: vinext
+inlines `process.env.NEXT_PUBLIC_*` at build time, and the git-ignored `.env`
+files do not exist on a CI runner. A build with a loopback origin published a
+Worker whose `/api` rewrite pointed at an IP the Cloudflare edge refuses
+(Error 1003), so every API call answered 403 while the page shell loaded
+normally. `scripts/assert-build-origin.mjs` runs both inside the build (a Vite
+plugin) and after it, and checks the CSP and rewrite **in the artifact** as
+well as the repository's declarations.
+
+The frontend `lib/api.ts` client always calls `/api/*` — never the backend
+directly. This means:
+- In development the dev server proxies `/api` to the
   backend origin from `NEXT_PUBLIC_API_URL`
-- In Docker/production, the frontend container proxies to the backend container
+- In production the Worker proxies to `https://spicikles.onrender.com`
 - CORS is not needed between frontend and backend in this setup
 
 ### Auth Client (`lib/auth.tsx`)
 
 AuthProvider wraps the app and exposes:
 - `user`, `role`, `authStatus` — current state
-- `login(email, password)` — calls `/auth/login`, sets cookies via `document.cookie`
+- `login(email, password)` — calls `/auth/login`; the **backend** sets the
+  HttpOnly cookies and the browser applies them. The client never mirrors a
+  token into `document.cookie` (F-03) — a script-readable copy of the access
+  token is an XSS payload, not a convenience.
 - `register(...)` — calls `/auth/register`
 - `logout()` — calls `/auth/logout`, clears cookies, redirects to `/`
 
@@ -135,9 +166,20 @@ AuthProvider wraps the app and exposes:
 
 ### Real-time Client (`lib/socket.ts`)
 
-- Connects with JWT from `access_token` cookie
+- Connects **same-origin through the `/api` proxy** (`path: "/api/socket.io"`),
+  never directly to the backend host
+- The HttpOnly `access_token` cookie authenticates the connection. The browser
+  cannot read that cookie, so the client cannot put it in `auth` — the cookie
+  travels with the same-origin request and the backend reads it server-side
+- `transports: ["polling", "websocket"]` — **polling first**. The WebSocket
+  upgrade does not survive the proxy (the upgrade headers are not relayed, so
+  the backend answers the upgrade with 400), and listing polling first means
+  socket.io establishes an authenticated session over long-polling and only
+  then attempts the upgrade. A failed upgrade leaves the working polling
+  connection in place
 - Auto-reconnects with exponential backoff (1s–30s)
-- Events: `notification`, `chat_message`, `pong`
+- Events consumed by the app: `notification`, `chat_message`, `user_typing`,
+  `user_typing_stop`, `messages_read`, `user_online`, `user_offline`
 - Singleton pattern — single socket connection per session
 
 ---
@@ -175,21 +217,22 @@ Socket.IO wraps FastAPI as the ASGI entry point:
 app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.io")
 ```
 
-### Routers (18 active)
+### Routers (19 active)
 
 | Router | Prefix | Purpose |
 |---|---|---|
 | `auth` | `/auth` | Register, login, logout, refresh, 2FA, password/username change |
 | `rates` | `/rates` | Live rates, historical rates, AI insights |
 | `profit` | `/profit` | Save/list profit analyses, live computation |
-| `traders` | `/traders` | Trader directory, search, profile, store location (pin + city-level manual upload) |
-| `marketplace` | `/marketplace` | Browse bids, place expressions of interest |
+| `traders` | `/traders` | Trader directory, search, profile, store location (pin + city-level manual upload), **bids CRUD + expressions** |
+| `marketplace` | `/marketplace` | Public bid listings and product detail |
 | `chat` | `/chat` | Messaging between farmers and traders |
 | `notifications` | `/notifications` | CRUD notifications, preferences, mark-read |
 | `analytics` | `/analytics` | Market analytics, charts data |
 | `calendar` | `/calendar` | Farming calendar events |
 | `contact` | `/contact` | Contact form submissions |
 | `help` | `/help` | Widget tickets: submit (anonymous or session-linked), 2FA-gated reply unlock, session threads |
+| `reviews` | `/reviews` | App rating: submit/replace (`POST`), own review (`GET /me`), admin aggregate (`GET /summary`, `reviews.read`) |
 | `geo` | `/geo` | Geocoding, nearby traders, zone lookup |
 | `admin` | `/admin` | Admin dashboard stats, user management; sub-routers under `routers/admin/` (users, support, reports, listings, verification, announcements, audit, …) |
 | `users` | `/users` | User profile, settings, privacy |
@@ -215,7 +258,12 @@ app = socketio.ASGIApp(sio, other_asgi_app=_fastapi_app, socketio_path="socket.i
 
 ## Database Schema
 
-Supabase-hosted PostgreSQL (TimescaleDB + PostGIS). 30 tables defined via Alembic migrations (baseline: `8d0af3ac3a79`; help desk: `e8f9b2c4a6d7`; app reviews: `b2c3d4e5f6a7`; trader city location: `c4d5e6f7a8b9`) — 28 active, two removed-payment stubs.
+Supabase-hosted PostgreSQL (PostGIS; ap-south-1 pooler). **28 application
+tables** defined via Alembic migrations (baseline: `8d0af3ac3a79`; help desk:
+`e8f9b2c4a6d7`; app reviews: `b2c3d4e5f6a7`; trader city location:
+`c4d5e6f7a8b9`), plus Alembic's own `alembic_version` bookkeeping table. The
+two removed-payment tables (`user_usage_logs`, `subscription_events`) were
+**dropped** — the models are gone and the tables do not exist in the database.
 
 ### Core Tables
 
@@ -224,8 +272,10 @@ users                    # id, email, name, password_hash, role, 2FA fields
 ├── traders              # user_id→users, store_name, location(PostGIS), zone,
 │                        #   location_method('pin'|'city'), manual_city/state/
 │                        #   country/landmark_note, location_updated_at
-│   └── trader_bids      # trader_id→traders, commodity, bid_price_per_kg
-│       └── bid_expressions  # trader_bid_id→trader_bids, farmer_id→users
+│   └── trader_bids      # trader_id→traders, commodity, bid_price_per_kg,
+│       │                #   id (UUID, server only) + public_id (16 chars, browser-safe)
+│       └── bid_expressions  # trader_bid_id→trader_bids, farmer_id→users,
+│           │                #   and bid_public_id so the client can join it to a listing
 │           └── messages     # sender_id→users, receiver_id→users
 ```
 
@@ -286,7 +336,7 @@ User ──1:1── AppReview                      # unique user_id; the submis
 ### Spatial Data
 
 - `traders.location` — PostGIS `Geography(POINT, 4326)` for proximity queries
-- Supports "find nearby traders" via Haversine distance calculations
+- Supports "find nearby traders" via PostGIS `ST_DWithin` / `ST_Distance` queries (the distance is computed by the database, not in Python)
 - **Publication resolution (privacy contract):** city-method traders store a 2-decimal (~1 km) centroid instead of any precise pin; pin-method coordinates are rounded to ~110 m in the API response; `show_approximate_location=false` removes coordinates entirely; `profile_discoverable=false` removes the trader from map SQL and 404s the detail endpoint for non-owners
 
 ---
@@ -295,9 +345,17 @@ User ──1:1── AppReview                      # unique user_id; the submis
 
 ### Conventions
 
-- **Base path**: `/api` (via Next.js proxy) or root in direct backend access
+- **Base path**: `/api` (via the Worker proxy) or root in direct backend access
 - **Auth**: Bearer token in `Authorization` header OR `access_token` HttpOnly cookie
 - **Roles**: `farmer`, `trader`, `admin` — enforced via `require_role()` dependency
+- **Bid identity**: a bid has two ids — the internal UUID `id` (server only)
+  and a 16-char `public_id`. **Only `public_id` may appear in a URL, a
+  response the browser reads, or a rendered page.** Every bid endpoint
+  accepts either form through `app/services/bid_identity.py`, so a request
+  that addresses a bid by `id` works — but a response that *omits* `public_id`
+  leaves the client with no usable identifier at all, and every request it
+  builds from that (`/bids/undefined`) is a 404. `bid_expressions` therefore
+  carries `bid_public_id` so the two sides join on the same key.
 - **Response format**: JSON with consistent error shape:
   ```json
   { "detail": "Error message", "code": "ERROR_CODE" }
@@ -324,8 +382,15 @@ POST   /profit/analyze         Compute profit (server-side engine)
 POST   /profit/save            Persist analysis
 GET    /profit/history         List saved analyses
 
-GET    /marketplace/bids       Active bids with filters
-POST   /marketplace/express    Place expression of interest
+GET    /marketplace/listings    Active bids with filters
+GET    /marketplace/product/{id}  Product detail (accepts the bid's public_id)
+
+POST   /traders/bids            Create a bid (trader, verified)
+GET    /traders/bids/mine       The trader's own bids — exposes public_id only
+GET    /traders/bids/incoming   Expressions of interest on the trader's bids
+POST   /traders/bids/express    Farmer expresses interest in a bid (409 on duplicate)
+PATCH  /traders/expressions/{id} Update an expression's status
+POST   /traders/bids/{public_id}/upload  Attach a photo to a bid
 
 GET    /traders                Directory with location search
 GET    /traders/:id            Trader profile (404 when profile_discoverable=false, unless owner/admin)
@@ -333,8 +398,11 @@ PATCH  /traders/location       Precise pin (legacy; ~110 m publication rounding)
 PATCH  /traders/location/city  City-level manual upload — server resolves via Nominatim, stores ~1 km centroid (5/h per trader)
 DELETE /traders/location       Remove all location data (trader's choice)
 
-POST   /chat/send              Send message
-GET    /chat/:expressionId     Message thread
+GET    /chat/conversations                    The caller's conversations (unread counts)
+GET    /chat/conversations/by-expression/{id} One conversation (404/403 when not a participant)
+GET    /chat/conversations/by-bid/{bid_id}    The conversation attached to a bid
+GET    /chat/conversations/{expression_id}/messages  Thread; marks unread messages read
+POST   /chat/conversations/{expression_id}/messages  Send a message
 
 POST   /help/submit            Widget ticket (5/h per IP and per email; anonymous or session-linked)
 POST   /help/threads/unlock    TOTP-gated reply reading (generic refusal, 5/5h per IP+email)
@@ -372,7 +440,8 @@ POST   /upload                 File upload (multipart)
 4. If 2FA not enabled:
    a. Generate tokens, set HttpOnly cookies
    b. Return TokenResponse { access_token, refresh_token }
-5. Client also sets cookies via document.cookie (for middleware reads)
+5. The browser applies the backend's `Set-Cookie` — the client does not and
+   must not write the tokens into `document.cookie` (F-03)
 ```
 
 ### Request Auth
@@ -442,40 +511,58 @@ Recovery:
 ASGI App = socketio.ASGIApp(sio, other_asgi_app=fastapi_app)
 
 Connection flow:
-1. Client connects with auth: { token: "..." }
-2. Server decodes JWT → stores { user_id, role } in session
-3. Client joins room: user:{user_id}
-4. Traders also join: trader:{user_id}
+1. Client connects to the SAME ORIGIN through the proxy:
+   io("/", { path: "/api/socket.io", transports: ["polling","websocket"], withCredentials: true })
+2. Server reads the HttpOnly `access_token` cookie from the request headers
+   (an explicit `auth.token` is also accepted for non-browser clients)
+3. Server decodes the JWT → verifies type=access, the token version and the
+   account state → stores { user_id, role } in the session
+4. Client joins room: user:{user_id}
+5. Traders also join: trader:{user_id} (legacy room)
 ```
 
+> **Why the proxy.** The `access_token` cookie is issued without a `Domain`
+> attribute, so the browser scopes it to the exact host that received it (the
+> Worker). A direct connection from the Worker origin to
+> `https://spicikles.onrender.com` is a *different* origin, the cookie is
+> never sent, and the backend refuses the connection with
+> `44 {"message":"Authentication required"}`. `withCredentials` does not carry
+> a cookie across origins — it only sends cookies that already belong to the
+> target origin. Through the proxy the request is same-origin, so the cookie
+> is sent and the connection authenticates.
+
 ### Events
+
+There are **no conversation rooms**. Every event is scoped to the participants'
+`user:{id}` rooms, which is what keeps a conversation private without a join
+protocol.
 
 | Direction | Event | Payload | Room |
 |---|---|---|---|
 | Server→Client | `notification` | `{ type, title, body, metadata }` | `user:{id}` |
-| Server→Client | `chat_message` | `{ sender, content, expression_id, id, created_at }` | `conversation:{id}` |
-| Server→Client | `new_bid` | `{ trader, commodity, price }` | `trader:{id}` |
-| Server→Client | `bid_status_updated` | `{ expression_id, status }` | global |
-| Server→Client | `user_online` | `{ user_id }` | `conversation:{id}` |
-| Server→Client | `user_offline` | `{ user_id }` | `conversation:{id}` |
-| Server→Client | `typing_start` | `{ user_id, conversation_id }` | `conversation:{id}` |
-| Server→Client | `typing_stop` | `{ user_id, conversation_id }` | `conversation:{id}` |
-| Client→Server | `join_conversation` | `{ conversation_id }` | `conversation:{id}` |
-| Client→Server | `leave_conversation` | `{ conversation_id }` | `conversation:{id}` |
-| Client→Server | `typing_start` | `{ conversation_id }` | broadcasts to room |
-| Client→Server | `typing_stop` | `{ conversation_id }` | broadcasts to room |
-| Client→Server | `mark_read` | `{ conversation_id }` | broadcasts to room |
-| Client→Server | `ping` | — | — |
+| Server→Client | `chat_message` | `{ id, sender_id, receiver_id, expression_id, content, created_at, … }` | `user:{id}` |
+| Server→Client | `user_online` | `{ user_id }` | broadcast |
+| Server→Client | `user_offline` | `{ user_id }` | broadcast |
+| Server→Client | `user_typing` | `{ user_id, expression_id }` | the **other** participant only |
+| Server→Client | `user_typing_stop` | `{ user_id, expression_id }` | the **other** participant only |
+| Server→Client | `messages_read` | `{ reader_id, expression_id }` | the **other** participant only |
+| Server→Client | `bid_status_updated` | `{ expression_id, status }` | the participants only (never global) |
+| Server→Client | `new_bid` | `{ trader, commodity, price }` | `trader:{id}` (legacy) |
 | Server→Client | `pong` | — | sid |
+| Client→Server | `typing_start` | `{ expression_id }` | fanned out to the other participant |
+| Client→Server | `typing_stop` | `{ expression_id }` | fanned out to the other participant |
+| Client→Server | `mark_read` | `{ expression_id }` | read receipt to the other participant |
+| Client→Server | `ping` | — | — |
 
 ### Client Connection
 
 ```typescript
-socket = io(backendUrl, {
-  path: "/socket.io",
-  transports: ["websocket", "polling"],
-  auth: { token },           // JWT from cookie
-  reconnection: true,        // infinite retries
+socket = io("/", {
+  path: "/api/socket.io",        // SAME-ORIGIN through the /api proxy
+  transports: ["polling", "websocket"], // polling first: the WS upgrade
+                                        // does not survive the proxy
+  withCredentials: true,         // same-origin → the HttpOnly cookie is sent
+  reconnection: true,            // infinite retries
   reconnectionDelayMax: 30000,
 });
 ```
@@ -568,58 +655,63 @@ APScheduler (06:00 + 18:00 IST) + Hourly Health Check
 
 ## Deployment
 
-### Docker Compose
-
-```yaml
-services:
-  postgres:    # postgres:16 + PostGIS, port 5432, healthcheck
-  redis:       # redis:7-alpine, port 6379, healthcheck
-  backend:     # FastAPI multi-stage build, port 8000, non-root user, 2 workers
-  frontend:    # Next.js multi-stage build, port 3000, healthcheck
-
-# Production overrides (docker-compose.prod.yml):
-#   - Resource limits (CPU/memory) on all services
-#   - JSON structured logging
-#   - env_file for secrets
-#   - restart: always
-```
-
-### Service Dependencies
+### Production Topology
 
 ```
-postgres (healthy) ──┐
-                     ├──► backend ──► frontend
-redis (healthy) ─────┘
+Client ──HTTPS──► Cloudflare Worker (spicikles-frontend)
+                    vinext build · same-origin /api + /api/socket.io proxy
+                          │
+                          └──HTTPS──► Render service (backend/)
+                                       FastAPI + Socket.IO ASGI app
+                                          │
+                                          ├──► Supabase PostgreSQL (ap-south-1 pooler)
+                                          └──► Redis (optional; degrades gracefully)
 ```
+
+| Piece | Where it runs | Deployed from | Authoritative guide |
+|---|---|---|---|
+| Frontend | Cloudflare Worker (`spicikles-frontend.jibujewin125.workers.dev`) | `cd frontend; npm run build:vinext; npm run deploy:vinext` | `frontend/DEPLOYMENT.md`, `frontend/CLOUDFLARE_SETUP.md` |
+| Backend | Render web service (`https://spicikles.onrender.com`), Docker runtime, root directory `backend/` | auto-deploy on push to `main` (or Manual Deploy in the dashboard) | `render-manual-deployment-guide.md` |
+| Database | Supabase PostgreSQL (`awnxuozplkeiwbcwstsc.supabase.co`, ap-south-1 pooler) | Alembic migrations, run by the operator | `backend/docs/MIGRATION_RUNBOOK.md` |
+| Cache | Redis (optional) | — | — |
+
+**There is no Docker Compose in production, and there are no compose files in
+the repository any more.** `backend/Dockerfile` still exists and is what Render
+builds; `infra/` holds only the keep-alive worker.
 
 ### Network Flow
 
 ```
-Client → :3000 (Next.js production)
+Client → Cloudflare Worker (https://spicikles-frontend.jibujewin125.workers.dev)
            │
-           ├── /api/*     → rewrites to :8000 (backend)
-           ├── /socket.io → WebSocket to :8000
-           └── /uploads/* → static proxy to :8000
+           ├── /api/*         → rewrite to https://spicikles.onrender.com/:path*
+           ├── /api/socket.io → Socket.IO (polling first) to the same origin
+           └── /uploads/*     → rewrite to https://spicikles.onrender.com/uploads/*
 
-:8000 (Backend)
+Render (Backend)
            │
            ├── PostgreSQL → Supabase (awnxuozplkeiwbcwstsc.supabase.co)
-           └── Redis      → localhost:6379
+           └── Redis      → optional
 ```
 
 ### CI/CD Pipeline
 
 ```
-GitHub Actions
-  ├─ ci.yml (on PR/push to main)
-  │    ├─ Lint (ruff backend + next lint frontend)
-  │    ├─ Backend tests (Postgres + Redis service containers)
-  │    ├─ Frontend tests (vitest)
-  │    └─ Docker build verification
-  └─ deploy.yml (manual trigger)
-       ├─ Docker buildx (push to GHCR)
-       └─ SSH deploy (alembic upgrade head + docker compose up)
+GitHub Actions — ci.yml (on PR/push to main)
+  ├─ lint            ruff check + ruff format --check (backend, whole tree)
+  │                  eslint --max-warnings 0 (frontend)
+  ├─ backend-tests   pytest against a DISPOSABLE postgres (postgis/postgis:15-3.7)
+  │                  + redis, with ALLOW_LIVE_DB_TESTS=1 and TEST_DATABASE_URL
+  ├─ frontend-tests  vitest
+  └─ frontend-build  npm run build:vinext + the backend-origin guard
+                     (builds with NO .env files, so it also proves the
+                      production origin is the default)
 ```
+
+There is **no `deploy.yml`** — deployment is not automated from CI. The
+backend auto-deploys when `main` is pushed; the frontend is deployed by hand
+from a machine that holds the Cloudflare credentials
+(`npm run deploy:vinext`).
 
 ### Environment Variables
 
@@ -627,16 +719,21 @@ GitHub Actions
 `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `SENDGRID_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`, `FRONTEND_URL`, `CORS_ORIGINS`, `APP_NAME`, `DEBUG`, `TRANSPORT_BASE_RATE_PER_KM`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `OPENROUTER_API_KEY`
 
 **Frontend** (2):
-`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MAPBOX_TOKEN`, `NEXT_PUBLIC_SUPABASE_URL`
+`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`
+
+> `NEXT_PUBLIC_MAPBOX_TOKEN` is **not** used — the maps are Leaflet +
+> OpenStreetMap. The backend origin also has a code-level default
+> (`frontend/lib/backend-origin.js`), so a build with no environment at all
+> still points at production.
 
 ### Ports
 
-| Service | Development | Docker |
+| Service | Development | Production |
 |---|---|---|
-| Frontend | 6174 (`npm run dev`) | 3000 |
-| Backend | 8000 | 8000 |
-| PostgreSQL | 5432 | 5432 |
-| Redis | 6379 | 6379 |
+| Frontend | 6174 (`npm run dev`) | Cloudflare Worker (HTTPS, no port) |
+| Backend | 8000 (`uvicorn`) | Render (HTTPS, no port) |
+| PostgreSQL | 5432 | Supabase pooler 5432 |
+| Redis | 6379 | optional |
 
 ---
 
@@ -740,4 +837,4 @@ The frontend engine provides instant preview; the backend engine computes the au
 
 ## Tech Debt / Removed Features
 
-The codebase contains `PAYMENT_GATE_REMOVED` markers indicating a previously integrated Razorpay subscription system that was removed on 2026-07-24. Related tables (`user_usage_logs`, `subscription_events`) and env vars (`RAZORPAY_*`) are preserved as commented-out code for potential reinstatement.
+The codebase contains `PAYMENT_GATE_REMOVED` markers indicating a previously integrated Razorpay subscription system that was removed on 2026-07-24. The models, the tables and the `RAZORPAY_*` env vars are **gone** — only the markers and the reinstatement notes in `backend/app/middleware/token_guard.py` and `backend/app/core/config.py` remain.

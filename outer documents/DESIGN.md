@@ -424,6 +424,49 @@ The Leaf loader is reserved **exclusively** for route changes: `TransitionLink`
 form submit, a button action or a `Suspense` boundary. An earlier attempt to
 use it as a general spinner was reverted for this reason.
 
+### Error States
+
+**A failed load is not an empty state.** This is the rule that matters most in
+a product where most screens are lists: "No conversations yet" and "No
+messages yet" make a claim about the world ("nobody has written anything").
+When a 404, a timeout or a rejected request renders that same copy, the UI
+lies — and it lies in the most damaging direction, because a trader with three
+unread messages was told the conversation was empty, with no hint that
+anything had failed.
+
+| Situation | Treatment |
+|---|---|
+| The request failed | An error panel: a destructive-tinted circle with `AlertCircle`, what went wrong in plain words, and a **Try again** button |
+| The request succeeded and the list is empty | The empty state — with copy that matches the user's role and a way forward |
+| Part of the page failed | Only that part shows the error; the rest of the page still renders |
+
+Consequences that are not negotiable:
+
+- An API helper **rejects** on failure. A helper that catches its own errors
+  and returns `[]` turns every server-side problem into a silent empty list.
+- The empty-state copy is **role-aware**. The farmer's "Express interest in a
+  trader's bid → Browse Marketplace" is wrong for a trader, whose
+  conversations arrive when a farmer expresses interest in one of *their* bids;
+  their empty state says so and points at their bids.
+- Never both. A failed load must never render the empty state alongside it,
+  and an empty list must never render an error.
+
+### Chat Error Panels
+
+The chat surfaces use one shape for a failed load:
+
+- A 56 px circle, `bg-destructive/10`, `border-destructive/30`, `AlertCircle`
+  22 px in `text-destructive`
+- A short title ("Couldn't load messages", "Couldn't load this conversation")
+  in `text-sm font-semibold text-foreground`
+- The server's message in `text-xs text-muted-foreground`, capped at
+  `max-w-sm`
+- A **Try again** button: `bg-primary text-primary-foreground`, `rounded-xl`,
+  `text-sm font-semibold`, with a `RefreshCw` 14 px icon
+
+The inbox's panel is the larger variant (64 px circle, `text-lg` title) — it
+owns the page, so it may claim the space.
+
 ### Page Transition Overlay (Leaf Lottie)
 
 `components/navigation/` — one overlay for the whole app, mounted by

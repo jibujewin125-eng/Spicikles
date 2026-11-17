@@ -31,7 +31,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | **Dev servers: hidden launchers, not agent shells** | Both servers die whenever an agent session restarts if they were started by that session — the durable pattern is the hidden runners in `%TEMP%\opencode` (`run-hidden.vbs` → `start-backend.bat` / `start-frontend.bat`, window style 0, spawned via WMI `Win32_Process.Create`). Visible consoles get closed by hand (`^C^C` in `frontend.log` proved it); hidden ones have nothing to close. Stop them with port-based `taskkill`, relaunch by spawning the bats again. |
 | **Turbopack cache keeps deleted files** | Removing/renameing referenced frontend files can leave a 500 with `ENOENT … stat` long after the file is gone, surviving dev-server restarts — the stale content-bucket mapping lives in Turbopack's **persistent** `.next` cache. Purge `.next` (stop server → delete dir → relaunch); a restart alone does not clear it. |
 | **Route transition loader** | One global Leaf Lottie overlay for route changes only. `lottie-react@3` ignores the `autoplay` prop when `prefers-reduced-motion: reduce` is set, so playback is started imperatively via `lottieRef` + the engine's `ready` subscription. |
-| **Bid public reference** | Bids have two ids: the internal UUID `id` (server only) and a 16-char `public_id`. Only `public_id` may appear in a URL, a rendered page, or a stored filename. `app/services/bid_identity.py` resolves either form. |
+| **Bid public reference** | Bids have two ids: the internal UUID `id` (server only) and a 16-char `public_id`. Only `public_id` may appear in a URL, a rendered page, or a stored filename. `app/services/bid_identity.py` resolves either form. **A response that joins two tables must carry the public reference across the join** — `bid_expressions` therefore exposes `bid_public_id`, because a listing exposes only `public_id` while an expression's `trader_bid_id` is the internal UUID. Grouping a listing against an expression on the internal UUID can never match, so the per-bid list stays empty and the trader never sees who messaged them. |
 | **JWT access (30 min) + refresh (7 days)** | HttpOnly cookies + Bearer header fallback. Token type claim (`access`/`refresh`) enforced in `deps.py`. |
 | **Alembic migrations** | Schema managed via Alembic. Baseline stamped (`8d0af3ac3a79`). Dev mode auto-upgrades on startup. `Base.metadata.create_all` removed. |
 | **TEST_MODE=1 bypasses rate limiting** | Required for pytest. Checked in `rate_limiter.py` via `os.environ.get("TEST_MODE")`. |
@@ -41,25 +41,28 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | **OpenRouter for AI insights** | Optional. `OPENROUTER_API_KEY` not set = skip AI. Uses `inclusionai/ling-3.0-flash:free` model. |
 | **Circuit breaker on scrapers** | 5 consecutive failures → open circuit → skip scrapes for 300s → half-open → test → close. Prevents cascading failures. |
 | **Chat UX: optimistic messages** | Messages appear instantly in UI before server confirmation. Status transitions: sending → sent → read. |
-| **Production Docker** | Multi-stage builds, non-root user, healthchecks, resource limits, JSON logging. `docker-compose.prod.yml` for production overrides. |
-| **CI/CD via GitHub Actions** | Lint (ruff + next lint), backend tests (Postgres/Redis containers), frontend tests (vitest), Docker build. Manual deploy workflow. |
+| **Socket.IO goes through the proxy** | The browser connects same-origin (`io("/", { path: "/api/socket.io", transports: ["polling","websocket"], withCredentials: true })`). The `access_token` cookie is host-scoped (no `Domain` attribute), so a direct connection to the backend host carries no cookie and is refused with `44 {"message":"Authentication required"}`. Polling is listed first because the WebSocket upgrade does not survive the proxy — the upgrade headers are not relayed and the backend answers the upgrade with 400; listing polling first establishes an authenticated session and a failed upgrade leaves it working. There are no conversation rooms: every event is scoped to the participants' `user:{id}` rooms, which is what keeps a conversation private without a join protocol. |
+| **One backend origin, one file** | `frontend/lib/backend-origin.js` is the only place the deployed backend address is written down. The rewrites, the CSP, `wrangler.json`, `cloudflare.config.ts` and the build guard all read it. A build with no `.env` file must still resolve to the **production** origin: a loopback origin produces a Worker whose every API call answers 403 (Cloudflare Error 1003). `npm run build:vinext` fails the build when the artifact points anywhere else. |
+| **A failed load is not an empty state** | Every chat helper used to catch its own errors and return `[]`, so a 404, a timeout or a rejection was indistinguishable from "there is nothing here" and rendered as "No conversations yet" / "No messages yet". A trader with three unread messages was told the conversation was empty. Helpers now reject and the UI reports the failure with a retry; the empty state means the list is genuinely empty. The same rule applies per panel — one failing endpoint must not blank a page whose other sections loaded fine. |
+| **Deployment is a Worker + Render + Supabase** | The frontend is a Cloudflare Worker built by vinext (`npm run build:vinext`, `npm run deploy:vinext`); the backend is a Render web service (Docker runtime, root directory `backend/`) that auto-deploys on a push to `main`; the database is Supabase PostgreSQL. There are no compose files in the repository and no `deploy.yml`. |
+| **CI/CD via GitHub Actions** | `ci.yml`: lint (ruff + eslint), backend tests (disposable Postgres/Redis), frontend tests (vitest), frontend build with the backend-origin guard. Deployment itself is not automated from CI. |
 
 ---
 
 ## Technical Stack
 
-### Frontend (`:6174`)
-- **Framework:** Next.js 16 (App Router), React 19, TypeScript
+### Frontend (`:6174` in dev, a Cloudflare Worker in production)
+- **Framework:** Next.js 16 (App Router), React 19, TypeScript — built and served by **vinext** (Vite) on a Cloudflare Worker
 - **Styling:** Tailwind CSS 3.4, CSS custom properties, Radix UI primitives
 - **State:** React Context (`AuthContext`, `NotificationContext`)
 - **Maps:** Leaflet + React-Leaflet + Supercluster for clustering
 - **Charts:** Recharts
-- **Real-time:** Socket.IO client
+- **Real-time:** Socket.IO client (same-origin through the `/api` proxy)
 - **i18n:** next-intl (locale prefix `as-needed`, default `en`)
-- **Testing:** Vitest (unit, 116 tests), Playwright (e2e, ~40 tests)
+- **Testing:** Vitest (unit, 152 tests across 24 files), Playwright (e2e, ~40 tests)
 - **UI Components:** `components/ui/` (Radix-based), `components/layout/`, `components/{feature}/`, `components/admin/`, floating `components/HelpWidget.tsx`
 
-### Backend (`:8000`)
+### Backend (`:8000` in dev, Render in production)
 - **Framework:** FastAPI 0.141, Uvicorn
 - **ORM:** SQLAlchemy 2.0 async (`asyncpg` driver)
 - **Migrations:** Alembic (async, baseline `8d0af3ac3a79`)
@@ -70,11 +73,11 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 - **Real-time:** python-socketio (ASGI wrapped)
 - **2FA:** pyotp + qrcode
 - **Email:** SendGrid
-- **Testing:** pytest + httpx async client (202 tests collected)
+- **Testing:** pytest + httpx async client (320 tests collected; they need a **disposable** database — `ALLOW_LIVE_DB_TESTS=1` and a `TEST_DATABASE_URL` whose database name contains `test`)
 
 ### Database
-- PostgreSQL 15+ with PostGIS extension
-- 29 tables defined in `backend/app/models/__init__.py` (27 active; `user_usage_logs` + `subscription_events` are the removed-payment stubs), managed via Alembic
+- Supabase PostgreSQL 15+ with PostGIS (ap-south-1 pooler; `awnxuozplkeiwbcwstsc.supabase.co`)
+- **28 application tables** in `backend/app/models/__init__.py`, managed via Alembic, plus Alembic's own `alembic_version` table. The removed-payment tables (`user_usage_logs`, `subscription_events`) were dropped — the models are gone and the tables do not exist
 - Connection pool: `pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`
 
 ---
@@ -104,7 +107,7 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 ---
 
-## API Endpoints (18 Routers)
+## API Endpoints (19 Routers)
 
 | Router | Prefix | Purpose |
 |---|---|---|
@@ -115,8 +118,9 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 | `calendar` | `/calendar` | Transaction log CRUD, dashboard aggregations |
 | `admin` | `/admin` | Admin dashboard stats; sub-routers under `routers/admin/` (users, support, reports, listings, …) |
 | `help` | `/help` | Widget tickets: `POST /help/submit` (5/h per IP **and** per email), `POST /help/threads/unlock` (TOTP gate, generic refusal), `GET /help/threads` (session-bound) |
+| `reviews` | `/reviews` | App rating: `POST /reviews` (upsert, 5/h per user), `GET /reviews/me`, `GET /reviews/summary` (reviews.read) |
 | `contact` | `/contact` | Contact form submissions |
-| `marketplace` | `/marketplace` | Marketplace listings |
+| `marketplace` | `/marketplace` | Marketplace listings (`GET /listings`, `GET /product/{id}`) |
 | `activity` | `/activity` | Activity feed |
 | `analytics` | `/analytics` | Analytics endpoints |
 | `users` | `/users` | User profile, settings, privacy, 2FA, account deactivation/deletion |
@@ -146,7 +150,8 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 ### Cookie Behavior
 - `access_token`: HttpOnly, secure (non-debug), SameSite=Lax, 30 min
 - `refresh_token`: HttpOnly, secure (non-debug), SameSite=Lax, 7 days
-- **Known gotcha:** Next.js rewrites don't forward `Set-Cookie`. Frontend also sets cookies via `document.cookie` for middleware to read.
+- **F-03: the backend sets the cookies and the browser applies them. The frontend never mirrors a token into `document.cookie`** — a script-readable copy of the access token is an XSS payload. `lib/auth.tsx` only clears the cookies on logout.
+- The `access_token` cookie is issued **without a `Domain` attribute**, so the browser scopes it to the exact host that received it. That is why the socket client must connect same-origin (see "Socket.IO goes through the proxy" below) — a cross-origin socket carries no cookie and is refused.
 
 ### Role-Based Access
 - `get_current_user()` → dependency for authenticated routes
@@ -165,7 +170,12 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 2. **Profit analysis must stay in sync.** `frontend/lib/profitAnalysis.ts` and `backend/app/services/profit_analysis.py` are independent implementations of the same logic. Changing one without the other breaks consistency.
 
-3. **Next.js rewrites don't forward Set-Cookie.** Auth cookies are set by both backend AND frontend via `document.cookie`. The proxy middleware reads from cookies, not response headers.
+3. **Never mirror tokens into `document.cookie` (F-03).** The backend sets
+   the HttpOnly cookies and the browser applies them. The old workaround —
+   "Next.js rewrites don't forward `Set-Cookie`, so the frontend writes the
+   cookies itself" — was a false premise that left the access token readable
+   by any script on the page. `document.cookie` is only ever used to *clear*
+   the cookies on logout.
 
 4. **`total_revenue` is a computed column** on `transaction_logs`. Never write to it directly — it's `Computed("qty_kg * price_per_kg")`.
 
@@ -203,9 +213,13 @@ Spicikles is a full-stack spice trading platform connecting Indian spice farmers
 
 21. **`lib/api.ts` `SESSION_ENDPOINTS` is a contract.** Any 401 from an endpoint NOT in that set triggers token-refresh + a global `auth-expired` dispatch + `SESSION_EXPIRED`. Endpoints where 401 is a legitimate *answer* rather than a stale token (widget unlock is the first) must be listed there, or their error message gets swallowed by the auth machinery.
 
-22. **Runtime URLs are locale-less.** `proxy.ts` uses `localePrefix: "as-needed"` with only `en`, so `usePathname()` returns `/marketplace`, `/admin/support`, `/` — no `/en` prefix. Strip locale segments only when they are a real locale (`i18n.ts` `locales`); the old "first segment ≤ 5 chars" heuristic unwraps `/admin/support` → `/support` (`HelpWidget` shipped with this bug; `AppShell.tsx` still carries the same heuristic — latent, see TASKS Known Issues).
+22. **Runtime URLs are locale-less.** `proxy.ts` uses `localePrefix: "as-needed"` with only `en`, so `usePathname()` returns `/marketplace`, `/admin/support`, `/` — no `/en` prefix. Strip locale segments only when they are a real locale (`lib/localePath.ts` `stripLocale`); the old "first segment ≤ 5 chars" heuristic unwraps `/admin/support` → `/support`. `HelpWidget` shipped with that bug; `AppShell` carried the same one and was fixed in task 57 — both now use `lib/localePath.ts`.
 
 23. **`uvicorn --reload` restarts are unreliable here.** The Windows watcher can print "Reloading..." and never restart the child, so edits don't take effect even though the log says they did. When iterating on backend code, run without `--reload` and restart manually; verify what's actually served via `openapi.json` path checks.
+
+24. **A missing identifier is a 404 waiting to happen.** A response that omits the id the client needs leaves every request it builds as `/bids/undefined` → `404 BID_NOT_FOUND`. The backend accepts both the public and the internal id on the request side, so the *response* is where the contract has to hold. When you add a field to a response, check what the client does with it — a field nobody reads is fine, a field the client depends on and does not receive is not.
+
+25. **The frontend runs on vinext, not `next dev`.** `next.config.mjs` is still the authoritative app config, but the artifact is a Vite build published to a Cloudflare Worker (`npm run build:vinext`, `npm run deploy:vinext`). `output: "standalone"` must stay off outside Docker builds (`DOCKER_BUILD=1`) — when `next build` also produced `.next/standalone`, it broke the Worker build's finalize step. `vite.config.ts` must not pass a `nextConfig` into vinext.
 
 ---
 
@@ -237,7 +251,18 @@ TEST_MODE=1  # Required for pytest
 ### Frontend (`frontend/.env.local`)
 ```
 NEXT_PUBLIC_API_URL=https://spicikles.onrender.com
+NEXT_PUBLIC_SUPABASE_URL=https://awnxuozplkeiwbcwstsc.supabase.co
 ```
+
+> `NEXT_PUBLIC_API_URL` is optional: `frontend/lib/backend-origin.js` already
+> holds the production origin, and that default is what a build with no `.env`
+> file must resolve to. `NEXT_PUBLIC_SUPABASE_URL` is likewise optional, with
+> the same project as the default.
+>
+> The project id matters: an earlier Supabase project
+> (`tosvyitvlewkwzbueuqs.supabase.co`) did not resolve, and it was the
+> documented default in three places — copying it into a deployment is what
+> made image uploads fail with an unreadable 500.
 
 ---
 
@@ -259,14 +284,15 @@ i-spice/
 │   ├── alembic.ini          # Alembic config
 │   ├── infrastructure/
 │   │   └── migrations/      # Raw SQL migrations (RLS etc.), applied via scripts/apply_rls.py
-│   ├── tests/               # pytest tests (202 collected; help desk in tests/test_help.py, reviews in tests/test_reviews.py)
-│   ├── conftest.py          # Test fixtures (farmer_user, trader_user, client)
+│   ├── tests/               # pytest tests (320 collected; help desk in tests/test_help.py, reviews in tests/test_reviews.py)
+│   ├── conftest.py          # Test fixtures (farmer_user, trader_user, client) + the live-DB safety guard
 │   ├── requirements.txt
-│   └── venv/                # backend\venv\Scripts\activate.ps1
+│   ├── Dockerfile           # What Render builds (root directory: backend/)
+│   └── venv/                # backend\venv\Scripts\activate.ps1 (Python 3.11)
 ├── frontend/
 │   ├── app/
-│   │   ├── [locale]/        # i18n routes: (admin), (auth), (farmer), (trader), marketplace, etc.
-│   │   ├── globals.css      # Full theme: dark/light, CSS variables, component classes
+│   │   ├── [locale]/        # i18n routes: (admin), (auth), (farmer), (trader), marketplace, admin/support/{list,detail}, etc.
+│   │   ├── globals.css      # Full theme: dark/light, CSS variables, component classes, help-widget-rise keyframes
 │   │   └── layout.tsx       # Root layout
 │   ├── components/
 │   │   ├── chat/            # ChatThread, ChatInbox, OnlineIndicator (typing, online, read receipts)
@@ -274,34 +300,35 @@ i-spice/
 │   │   ├── admin/           # AdminSectionNav, CommandPalette, primitives, charts, dialogs, filters
 │   │   ├── HelpWidget.tsx   # Floating help FAB + panel (chips, branched success, 2FA unlock, threads)
 │   │   └── layout/          # AppShell, Sidebar, ClientLayout, etc.
-│   ├── app/
-│   │   ├── [locale]/        # i18n routes: (admin), (auth), (farmer), (trader), marketplace, admin/support/{list,detail}, etc.
-│   │   ├── globals.css      # Full theme: dark/light, CSS variables, component classes, help-widget-rise keyframes
-│   │   └── layout.tsx       # Root layout
 │   ├── lib/
-│   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection, SESSION_ENDPOINTS
+│   │   ├── api.ts           # fetch wrapper with refresh dedup, offline detection, 10s timeout, SESSION_ENDPOINTS
 │   │   ├── admin.ts         # adminApi: typed admin endpoints incl. support inbox + app reviews summary
 │   │   ├── auth.tsx         # AuthContext provider
+│   │   ├── backend-origin.js  # THE backend origin — one source of truth for the rewrites, the CSP and the build guard
+│   │   ├── chat.ts          # Chat API helpers — they REJECT on failure (never return an empty list)
 │   │   ├── profitAnalysis.ts # MUST sync with backend profit_analysis.py
-│   │   ├── socket.ts        # Socket.IO client (typing, online, read receipts)
+│   │   ├── socket.ts        # Socket.IO client — same-origin through /api/socket.io, polling first
 │   │   └── types.ts         # Shared TypeScript types
-│   ├── proxy.ts             # Next.js middleware (i18n + auth guard)
-│   ├── __tests__/           # Vitest unit tests (116 tests; widget in helpwidget.test.tsx, reviews page in reviews-page.test.tsx)
+│   ├── proxy.ts             # Next/vinext middleware (i18n + auth guard)
+│   ├── vite.config.ts       # vinext + Cloudflare plugin + the backend-origin build guard
+│   ├── wrangler.json        # Worker name + runtime vars
+│   ├── scripts/assert-build-origin.mjs  # Build-time guard: refuses a build that points at the wrong backend
+│   ├── __tests__/           # Vitest unit tests (152 tests / 24 files)
 │   ├── e2e/                 # Playwright tests (~40 tests)
 │   │   ├── auth.spec.ts
 │   │   ├── marketplace.spec.ts
 │   │   ├── chat.spec.ts
 │   │   ├── settings.spec.ts
 │   │   └── fixtures/auth.ts
+│   ├── DEPLOYMENT.md        # How the Worker is built and deployed
+│   ├── CLOUDFLARE_SETUP.md  # Cloudflare account, resources, redeploy
 │   └── vitest.config.ts
-├── infrastructure/
-│   ├── docker-compose.yml   # Dev Docker (postgres, redis, backend, frontend)
-│   ├── docker-compose.prod.yml  # Production Docker (resource limits, healthchecks)
-│   └── .env.example         # Template env vars
+├── infra/
+│   └── keepalive-worker/    # The Worker that keeps the backend awake
 ├── .github/workflows/
-│   ├── ci.yml               # Lint, backend tests, frontend tests, Docker build
-│   └── deploy.yml           # Manual deploy (GHCR push, SSH deploy)
+│   └── ci.yml               # lint, backend-tests, frontend-tests, frontend-build (backend-origin guard)
 ├── docs/                    # Documentation
+├── render-manual-deployment-guide.md  # Exact Render settings for the backend
 ├── start_servers.ps1        # Dev startup script
 └── profit analyser.cpp      # Reference implementation (legacy)
 ```
@@ -351,10 +378,10 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 - **Redis cache:** `live_rates` key cleared after each scrape (TTL-based if Redis available)
 - **Rate limiter:** In-memory sliding window per key (not distributed)
 - **Socket.IO:** Single ASGI app serves both HTTP and WebSocket
-- **Frontend:** Next.js App Router with static generation where possible, React 19 concurrent features
+- **Frontend:** Next.js-compatible App Router, built by vinext (Vite) and served as a Cloudflare Worker
 - **Chat UX:** Optimistic message insertion, typing indicators (1.5s timeout), read receipts (3 states)
-- **Docker:** Multi-stage builds, non-root user, healthchecks, resource limits
-- **CI/CD:** GitHub Actions for lint, test, build, deploy
+- **Docker:** the backend image is multi-stage, non-root, with a healthcheck — it is what Render builds
+- **CI/CD:** GitHub Actions for lint, test and build (deployment itself is not automated from CI)
 
 ---
 
@@ -365,7 +392,7 @@ Seven levels: `JACKPOT` > `EXCELLENT` > `GOOD` > `AVERAGE` > `BAD` > `WORST_DEAL
 - Rate limiting: 5 attempts per window on register/login (bypassed in TEST_MODE)
 - Password/username change cooldown: 24 hours
 - 2FA: TOTP via pyotp, 2 backup codes stored hashed, admin recovery flow
-- File uploads: stored in `uploads/` directory, served as static files
+- File uploads: one storage layer (`app/services/image_storage.py`) — Supabase Storage when configured, the instance disk at `/uploads/` otherwise; served as static files
 - CORS: configured via `CORS_ORIGINS` env var
 - No secrets in code: JWT_SECRET_KEY validated at startup, warns in debug mode
 - `PAYMENT_GATE_REMOVED`: All payment-related code has been stripped (Razorpay keys, webhook secrets, token system)

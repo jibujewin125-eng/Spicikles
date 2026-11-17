@@ -6,7 +6,11 @@ Full-stack spice trading platform. Backend on `:8000`, Frontend on `:6174`.
 
 ## Code Style
 
-- **No comments in code** unless explicitly asked.
+- **Comments are for *why*, not *what*.** Explain a non-obvious constraint, a
+  decision that was forced by a past bug, or a trap a future reader would
+  fall into — with the reason and, where useful, the failure it prevents.
+  Restating the code is noise. This codebase uses that convention heavily
+  (the `F-xx` rule markers) and it is expected in new code too.
 - **No docstrings** in production code. Exceptions: data models with complex business logic (see `ProfitAnalysis` in `app/models/__init__.py`).
 - **No inline `# type: ignore`** unless unavoidable — fix the type error instead.
 - Python: 4-space indent, no trailing commas required, f-strings over `.format()`.
@@ -47,7 +51,8 @@ frontend/
       (admin)/    # Admin routes
   components/     # Reusable UI components
   hooks/          # Custom React hooks
-  lib/            # Core utilities (api.ts, auth.tsx, types.ts, sanitize.ts, socket.ts)
+  lib/            # Core utilities (api.ts, auth.tsx, types.ts, sanitize.ts, socket.ts,
+                  #  backend-origin.js = the one place the backend origin is named)
   services/       # API service functions
   types/          # TypeScript type definitions
   utils/          # Helper utilities
@@ -67,7 +72,24 @@ frontend/
 - **Refresh token**: 7-day expiry, contains `sub`, `type: "refresh"`.
 - Algorithm: HS256. Secret from `JWT_SECRET_KEY` env var.
 - Tokens set as **HttpOnly cookies** (`access_token`, `refresh_token`).
-- Frontend also sets cookies via `document.cookie` for Next.js middleware to read.
+- **Never mirror a token into `document.cookie` (F-03).** The backend sets
+  the HttpOnly cookies and the browser applies them. A script-readable copy of
+  the access token is an XSS payload, not a convenience. `lib/auth.tsx` only
+  ever *clears* the cookies on logout.
+
+### Bid Identity (F-32)
+
+- A bid has two ids: the internal UUID `id` (**server only**) and a 16-char
+  `public_id`.
+- **Only `public_id` may appear in a URL, in a browser-facing response or on
+  a rendered page.** `backend/app/services/bid_identity.py` accepts either
+  form on the request side, so addressing a bid by `id` works — but a
+  response that omits `public_id` leaves the client with no usable identifier
+  at all, and every request it then builds from that is a 404
+  (`/bids/undefined`).
+- When a response joins two tables, carry the **public** reference across the
+  join (e.g. `bid_public_id` on a `BidExpression`). Joining on the internal
+  UUID on one side and the public reference on the other can never match.
 
 ### User Roles
 
@@ -106,7 +128,7 @@ frontend/
 - Never commit `.env` files. `.env` is gitignored.
 - Never log full error tracebacks containing user data in production.
 
-### CSP Headers (enforced in `next.config.js`)
+### CSP Headers (enforced in `next.config.mjs`)
 
 ```
 default-src 'self'
@@ -160,7 +182,16 @@ Additional security headers:
 
 - **Framework**: pytest + pytest-asyncio + httpx (async test client).
 - **Run tests**: `cd backend; & .\venv\Scripts\activate.ps1; pytest`
+  (a second, newer environment also exists at the repository root —
+  `.venv\Scripts\python.exe`, Python 3.14 — with the same dependencies
+  installed; both import the app. `backend\venv` is Python 3.11 and is the
+  one the project's own instructions name.)
 - Tests hit a **live server** at `http://localhost:8000` — start backend before running tests.
+- **The live-DB safety guard is absolute.** The suite refuses to run unless
+  `ALLOW_LIVE_DB_TESTS=1` **and** `TEST_DATABASE_URL` points at a database
+  whose name contains `test`. Pointing the suite at production is a
+  destructive mistake waiting to happen; the guard exists so it cannot be
+  made by accident. See `backend/docs/MIGRATION_RUNBOOK.md`.
 - Set `TEST_MODE=1` to bypass rate limits during tests.
 - Fixtures in `backend/conftest.py`:
   - `client` — `httpx.AsyncClient` with `base_url=http://localhost:8000`.
@@ -256,8 +287,43 @@ Additional security headers:
 
 ### API Proxy
 
-- Frontend proxies `/api/*` to backend via Next.js rewrites (`next.config.js`).
+- Frontend proxies `/api/*` to the backend via rewrites in `next.config.mjs`.
 - Frontend always calls `/api/<endpoint>`, never directly to `:8000`.
+- **The backend origin has exactly one source of truth**:
+  `frontend/lib/backend-origin.js` (`PRODUCTION_BACKEND_URL`). The rewrites,
+  the CSP `connect-src`, `wrangler.json`, `cloudflare.config.ts` and the
+  build guard all read it. A build without any `.env` file must still resolve
+  to the **production** origin — a loopback origin produces a Worker whose
+  every API call answers 403 (Cloudflare Error 1003).
+- `npm run build:vinext` runs `scripts/assert-build-origin.mjs`, which fails
+  the build if the artifact's rewrite or CSP points anywhere else.
+
+### Socket.IO
+
+- The browser connects **same-origin through the proxy**:
+  `io("/", { path: "/api/socket.io", transports: ["polling", "websocket"], withCredentials: true })`.
+- **Never connect straight to the backend host.** The `access_token` cookie
+  is host-scoped (no `Domain` attribute), so a cross-origin socket carries no
+  cookie and the backend refuses it with `44 {"message":"Authentication required"}`.
+- **Polling first.** The WebSocket upgrade does not survive the proxy — the
+  upgrade headers are not relayed and the backend answers the upgrade with
+  400. Listing `polling` first establishes an authenticated session over
+  long-polling; a failed upgrade leaves that connection working.
+- There are no conversation rooms: every event is scoped to the participants'
+  `user:{id}` rooms, which is what keeps a conversation private without a
+  join protocol.
+
+### Failures Are Visible
+
+- A failed request must render an **error state with a retry**, never the
+  empty state. "No conversations yet" and "No messages yet" claim that
+  nobody has written anything; when they are also what a 404, a timeout or a
+  rejection renders, they lie.
+- The API helpers must therefore **reject** on failure. A helper that catches
+  its own errors and returns `[]` turns every server-side problem into a
+  silent empty list.
+- The same rule applies per panel: one failing endpoint must not blank a
+  page whose other sections loaded fine.
 
 ---
 
@@ -265,14 +331,17 @@ Additional security headers:
 
 ### Tech Stack
 
-- **Framework**: Next.js 16 (App Router).
+- **Framework**: Next.js 16 (App Router) — built and served by **vinext**
+  (Vite) on a Cloudflare Worker. `next.config.mjs` remains the authoritative
+  app config; `vite.config.ts` must not pass a `nextConfig` into vinext
+  (that causes config drift).
 - **React**: v19.
 - **Styling**: Tailwind CSS + Radix UI primitives + class-variance-authority + tailwind-merge + clsx.
 - **i18n**: next-intl with `[locale]` dynamic route segment.
 - **State**: React hooks + context (no Redux).
 - **Charts**: Recharts v3.
 - **Maps**: Leaflet + react-leaflet.
-- **Real-time**: Socket.IO client.
+- **Real-time**: Socket.IO client (same-origin through the `/api` proxy).
 - **Notifications**: Sonner (toast).
 
 ### Component Patterns
@@ -288,6 +357,8 @@ Additional security headers:
 - Credentials: `include` (sends cookies cross-origin).
 - 401 triggers automatic refresh token rotation, then retries — **except** for endpoints in `SESSION_ENDPOINTS`, where the 401 is the endpoint's own answer (see API Conventions).
 - Dispatches `CustomEvent("auth-expired")` on terminal auth failure.
+- Every request has a **10 s timeout** (`AbortSignal.timeout`, combined with any caller signal), so a request that never resolves cannot leave a panel spinning forever.
+- A helper must **reject** on failure, not return an empty list. Callers render an error state with a retry; the empty state means "there is genuinely nothing here".
 
 ### File Naming
 
@@ -312,23 +383,41 @@ Additional security headers:
 ### Frontend
 
 - Start: `cd frontend; npm run dev -- -p 6174`
-- Build: `cd frontend; npm run build`
-- Standalone output mode (`output: "standalone"` in `next.config.js`).
+- **Production build**: `cd frontend; npm run build:vinext` — a Vite
+  (vinext) build that also runs the backend-origin guard. `npm run build`
+  (plain `next build`) is not what is deployed.
+- **Production deploy**: `cd frontend; npm run deploy:vinext` — publishes the
+  Cloudflare Worker. Run it with `NEXT_PUBLIC_API_URL` set to
+  `https://spicikles.onrender.com` (the value is also the code-level
+  default; the env var is belt and braces).
+- Deploy from a **clean tree** when other work is in flight, so an unfinished
+  refactor is never published.
+- Standalone output mode (`output: "standalone"`) is enabled **only** for
+  Docker builds (`DOCKER_BUILD=1`) and must stay off everywhere else — when
+  the plain `next build` also produced `.next/standalone`, it broke the
+  Worker build's finalize step.
 - Dev indicators disabled (`devIndicators: false`).
+- Authoritative guides: `frontend/DEPLOYMENT.md`, `frontend/CLOUDFLARE_SETUP.md`.
+
+### Backend deployment
+
+- Production is a **Render** web service (Docker runtime, root directory
+  `backend/`). It auto-deploys on a push to `main`, or from the dashboard's
+  Manual Deploy. `render-manual-deployment-guide.md` has the exact settings.
 
 ### Docker
 
-- Backend Dockerfile: multi-stage build, non-root user (`appuser`), healthcheck, 2 workers.
-- Frontend Dockerfile: multi-stage build with curl for healthcheck.
-- `docker-compose.prod.yml`: resource limits, JSON logging, env_file, restart policies.
+- Backend Dockerfile: multi-stage build, non-root user (`appuser`), healthcheck, 2 workers. This is what Render builds.
+- **There are no Docker Compose files in the repository.** If you add one, it is a local convenience, not the production topology.
 - `.dockerignore` excludes dev files (node_modules, venv, __pycache__, .git).
-- Images restricted to Supabase storage domains.
 
 ### CI/CD
 
-- GitHub Actions on PR/push to main: lint, backend tests, frontend tests, Docker build.
-- Manual deploy workflow: buildx GHCR push + SSH deploy with `alembic upgrade head`.
-- Backend tests run with Postgres + Redis service containers.
+- GitHub Actions on PR/push to main: `lint` (ruff + eslint), `backend-tests`,
+  `frontend-tests`, `frontend-build` (with the backend-origin guard).
+- The backend tests run against a **disposable** Postgres (PostGIS image)
+  and Redis in CI, with `ALLOW_LIVE_DB_TESTS=1`.
+- **There is no `deploy.yml`.** Deployment is not automated from CI.
 
 ---
 

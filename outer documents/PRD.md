@@ -1,7 +1,7 @@
 # Spicikles — Product Requirements Document
 
-**Version:** 1.1.0
-**Date:** 2026-09-22
+**Version:** 1.2.0
+**Date:** 2026-11-16
 **Status:** Active Development — Production Hardening Complete
 **Domain:** i-spice / spicikles.com
 
@@ -152,24 +152,27 @@ A deterministic, server-side analysis engine (no LLM, no DB, no network — pure
 - Duplicate expressions from same farmer on same bid are rejected (HTTP 409)
 - Expired bids cannot receive new expressions
 - All status changes trigger push notifications to the other party
+- **Bid identity (F-32):** a bid has an internal UUID `id` (server only) and a 16-char `public_id`. Only `public_id` may appear in a URL, in a browser-facing response or on a rendered page. Bid endpoints accept either form (`app/services/bid_identity.py`), but a response that omits `public_id` leaves the client with no usable identifier — every request it then builds from that is a 404 (`/bids/undefined`). `GET /traders/bids/incoming` therefore also returns `bid_public_id`, so expressions join to listings on the same key
+- **Conversation entry points:** a trader reaches a conversation from the bid row (Message / Reply) or from the portal's Farmer Expressions table; a farmer reaches it from the marketplace bid. A conversation exists only once a farmer has expressed interest in a trader's bid — the data model anchors it on the `BidExpression`
 
 ### 4.6 Chat (Real-Time Messaging)
 
-**Endpoints:** `GET /chat/conversations`, `GET /chat/conversations/{id}/messages`, `POST /chat/conversations/{id}/messages`
+**Endpoints:** `GET /chat/conversations`, `GET /chat/conversations/by-expression/{id}`, `GET /chat/conversations/by-bid/{bid_id}`, `GET /chat/conversations/{expression_id}/messages`, `POST /chat/conversations/{expression_id}/messages`
 
-**Socket.IO Events:** `join_conversation`, `leave_conversation`, `new_message`, `typing_start`, `typing_stop`, `user_online`, `user_offline`, `message_read`
+**Socket.IO events:** server → client `notification`, `chat_message`, `user_online`, `user_offline`, `user_typing`, `user_typing_stop`, `messages_read`, `bid_status_updated`; client → server `typing_start`, `typing_stop`, `mark_read`, `ping`
 
-- Socket.IO integration for real-time message delivery
-- Conversations scoped to bid expressions (farmer ↔ trader)
+- Socket.IO integration for real-time message delivery, connected **same-origin through the `/api` proxy** (`path: "/api/socket.io"`, polling first) so the HttpOnly session cookie authenticates the connection
+- Conversations scoped to bid expressions (farmer ↔ trader). There are **no conversation rooms** — every event is scoped to the participants' `user:{id}` rooms, which is what keeps a conversation private without a join protocol
 - Cursor-based pagination for message history
 - Unread message count per conversation
 - Auto-read on message fetch (mark unread messages as read)
 - Notifications dispatched on new messages via `NotificationService`
 - Batch-loaded conversation list with last message preview and unread counts
-- **Typing indicators:** Real-time typing status per conversation (1.5s timeout)
-- **Online/offline status:** Server tracks connected SIDs; broadcasts join/leave to conversation peers
+- **Typing indicators:** Real-time typing status per conversation (1.5s timeout), delivered to the other participant only
+- **Online/offline status:** Server tracks connected SIDs and broadcasts to every connected user
 - **Read receipts:** Three states — `sending` (optimistic, no server ID), `sent` (server ID assigned), `read` (recipient viewed)
 - **Optimistic message insertion:** Messages appear instantly in UI before server confirmation
+- **Failures are visible:** a request that fails must render an error state with a retry, never the empty state. A 404, a timeout or a rejected request that is rendered as "No conversations yet" / "No messages yet" reads as "nobody has written anything" — which is how a trader with three unread messages was told the conversation was empty
 
 ### 4.7 Calendar & Transaction Log
 
@@ -355,6 +358,8 @@ Traders choose how their buying location appears on the trader map. The city-lev
 - `pool_pre_ping` enabled for connection health checks
 - Statement cache disabled (`statement_cache_size=0`) for async compatibility
 - Batch-loaded queries in chat and trader list endpoints (N+1 prevention)
+- **Every API request has a 10 s timeout** (`AbortSignal.timeout`, combined with any caller signal), so a request that never resolves cannot leave a panel spinning forever
+- **Failures are per-section, not per-page:** a panel that fails shows its own error and the rest of the page still renders. "Both sections must fail" is not a failure condition — one broken endpoint must not blank the page
 
 ### 5.2 Security
 - CORS configurable via `CORS_ORIGINS` env var
@@ -380,7 +385,7 @@ Traders choose how their buying location appears on the trader map. The city-lev
 
 ### 5.4 Scalability
 - Async I/O throughout (FastAPI + asyncpg + SQLAlchemy async)
-- Socket.IO for real-time features (WebSocket transport)
+- Socket.IO for real-time features (long-polling first through the same-origin proxy; the WebSocket upgrade does not survive the proxy)
 - Cursor-based pagination (not offset-based)
 - APScheduler for background job management
 
@@ -405,16 +410,16 @@ Traders choose how their buying location appears on the trader map. The city-lev
 ### 6.1 Frontend
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 16 (App Router) |
+| Framework | Next.js 16 (App Router) — built and served by **vinext** (Vite) on a Cloudflare Worker |
 | Language | TypeScript 5.4+ |
 | UI | React 19, Radix UI primitives, Tailwind CSS 3.4 |
 | State/Forms | React hooks, controlled components |
 | Charts | Recharts 3.8 |
 | Maps | Leaflet + React-Leaflet + Supercluster |
-| Real-time | Socket.IO Client 4.8 |
+| Real-time | Socket.IO Client 4.8 (same-origin through the `/api` proxy) |
 | i18n | next-intl 4.14 |
 | Testing | Vitest 4.11, Testing Library, Playwright 1.62 |
-| Build | Next.js, PostCSS, Autoprefixer |
+| Build | `vite build` (vinext) + a backend-origin guard, deployed with `vinext-cloudflare deploy` |
 
 ### 6.2 Backend
 | Layer | Technology |
@@ -436,7 +441,7 @@ Traders choose how their buying location appears on the trader map. The city-lev
 
 ### 6.3 Database
 
-29 tables managed via Alembic migrations (baseline: `8d0af3ac3a79`) — 27 active; `user_usage_logs` + `subscription_events` remain only as the removed-payment stubs:
+28 application tables managed via Alembic migrations (baseline: `8d0af3ac3a79`; help desk `e8f9b2c4a6d7`; app reviews `b2c3d4e5f6a7`; trader city location `c4d5e6f7a8b9`), plus Alembic's own `alembic_version` bookkeeping table. The removed-payment tables (`user_usage_logs`, `subscription_events`) were dropped — the models are gone and the tables do not exist:
 
 | Table | Purpose |
 |---|---|
@@ -469,16 +474,18 @@ Traders choose how their buying location appears on the trader map. The city-lev
 ### 6.4 Infrastructure
 | Component | Details |
 |---|---|
-| Backend port | 8000 |
-| Frontend port | 6174 |
-| Database | Supabase PostgreSQL (localhost:5432 in dev) |
-| Redis | localhost:6379 (optional, for caching) |
+| Frontend hosting | Cloudflare Worker (`spicikles-frontend.jibujewin125.workers.dev`) — vinext build, deployed with `npm run deploy:vinext` |
+| Backend hosting | Render web service (`https://spicikles.onrender.com`), Docker runtime, root directory `backend/`, auto-deploy on push to `main` |
+| Backend port | 8000 (dev) |
+| Frontend port | 6174 (dev) |
+| Database | Supabase PostgreSQL (ap-south-1 pooler; `awnxuozplkeiwbcwstsc.supabase.co`), PostGIS |
+| Redis | optional, for caching |
 | File storage | Supabase Storage (`avatars` and `listings` buckets), falling back to the instance filesystem at `/uploads/` |
 | Geocoding | OpenStreetMap Nominatim |
 | AI | OpenRouter API (optional) |
-| Docker | Multi-stage builds, non-root user, healthchecks |
-| CI/CD | GitHub Actions (lint, test, build, deploy) |
-| Migrations | Alembic async (baseline stamped, dev auto-upgrade) |
+| Docker | `backend/Dockerfile` only (multi-stage, non-root, healthcheck) — what Render builds. There are no compose files in the repository |
+| CI/CD | GitHub Actions: lint, backend tests, frontend tests, frontend build + backend-origin guard. Deployment itself is not automated from CI |
+| Migrations | Alembic async (baseline stamped; applied by the operator, or via the explicit `RUN_MIGRATIONS_ON_STARTUP` opt-in in disposable environments) |
 
 ---
 
@@ -503,10 +510,11 @@ Traders choose how their buying location appears on the trader map. The city-lev
 - Profit analyser usage rate
 
 ### 7.4 Code Quality
-- Backend test coverage: 202 tests collected (pytest, live :8000) — includes help desk + review suites
-- Frontend unit tests: 116 tests (vitest, incl. 15 for the help widget, 6 for the reviews page + 5 for the shared locale-strip util)
+- Backend test coverage: **320 tests collected** (pytest) — they drive a live backend and require a **disposable** database (see `backend/docs/MIGRATION_RUNBOOK.md`); the suite refuses to run against a database whose name does not contain `test` unless `ALLOW_LIVE_DB_TESTS=1`
+- Frontend unit tests: **152 tests across 24 files** (vitest) — including the help widget, the reviews page, the locale-strip util, the analytics loading states, the API timeout and the messaging regressions
 - E2E tests: ~40 tests (Playwright) — auth, marketplace, chat, settings
-- CI/CD: GitHub Actions for lint, tests, Docker build, manual deploy
+- Lint: `ruff check` + `ruff format --check` (backend), `eslint --max-warnings 0` (frontend) — both clean; CI fails on any new warning
+- CI/CD: GitHub Actions for lint, backend tests, frontend tests and the frontend build (with the backend-origin guard)
 - Zero critical security vulnerabilities
 
 ---
@@ -551,10 +559,12 @@ Traders choose how their buying location appears on the trader map. The city-lev
 | `/auth` | `auth.py` | Authentication |
 | `/rates` | `rates.py` | Live & historical rates |
 | `/profit` | `profit.py` | Profit analysis |
-| `/traders` | `traders.py` | Trader profiles, bids, expressions |
+| `/traders` | `traders.py` | Trader profiles, bids, expressions, location |
 | `/calendar` | `calendar.py` | Transaction calendar |
-| `/admin` | `admin.py` | Admin dashboard |
+| `/admin` | `admin.py` (+ `routers/admin/`) | Admin dashboard, users, support, reports, listings, verification |
 | `/contact` | `contact.py` | Contact form |
+| `/help` | `help.py` | Help-desk widget tickets |
+| `/reviews` | `reviews.py` | App rating |
 | `/marketplace` | `marketplace.py` | Public marketplace listings |
 | `/activity` | `activity.py` | User activity feed |
 | `/analytics` | `analytics.py` | Analytics dashboard |
@@ -564,7 +574,11 @@ Traders choose how their buying location appears on the trader map. The city-lev
 | `/geo` | `geo.py` | Geocoding |
 | `/settings` | `settings.py` | User settings |
 | `/upload` | `upload.py` | File uploads |
+| `/admin/scraper-health` | `scraper_health.py` | Scraper health |
 | `/health` | `main.py` | Health check |
+
+Nineteen routers are mounted in `backend/app/main.py`. The payment router was
+removed on 2026-07-24 (`PAYMENT_GATE_REMOVED`).
 
 ---
 
@@ -625,35 +639,43 @@ APScheduler (06:00 & 18:00 IST) + Hourly Health Check
 
 ### 10.4 Docker Architecture
 
-```
-Docker Compose (production)
-  ├─ postgres (PostgreSQL 16 + PostGIS)
-  ├─ redis (Redis 7)
-  ├─ backend (FastAPI, multi-stage build, non-root user, 2 workers)
-  └─ frontend (Next.js, multi-stage build)
+There is no Docker Compose in the repository and none in production. The only
+Docker artifact is `backend/Dockerfile` (multi-stage, non-root user,
+healthcheck, 2 workers), which is what **Render builds** from the `backend/`
+root directory.
 
-Production concerns:
-  - Resource limits (CPU/memory) on all services
-  - JSON structured logging (stdout/stderr)
-  - Healthchecks on backend and frontend
-  - .dockerignore excludes dev files
-  - docker-compose.prod.yml overrides for production
 ```
+Render (Docker runtime)
+  └─ backend image
+       ├─ FastAPI + Socket.IO ASGI app (2 workers, port 8000)
+       └─ /uploads mounted as static files
+```
+
+Production concerns carried by that image:
+  - Resource limits and JSON structured logging are configured on the Render
+    service, not by a compose file
+  - `.dockerignore` excludes dev files and the local `.env`
+  - The database, the cache and the file store are external (Supabase,
+    optional Redis, Supabase Storage or the disk)
 
 ### 10.5 CI/CD Pipeline
 
 ```
-GitHub Actions
-  ├─ ci.yml (on PR/push to main)
-  │    ├─ Lint (ruff + next lint)
-  │    ├─ Backend tests (Postgres + Redis service containers)
-  │    ├─ Frontend tests (vitest)
-  │    └─ Docker build (verify images build)
-  └─ deploy.yml (manual trigger)
-       ├─ Docker buildx (GHCR push)
-       └─ SSH deploy (alembic upgrade head + docker compose up)
+GitHub Actions — ci.yml (on PR/push to main)
+  ├─ lint            ruff check + ruff format --check (backend, whole tree)
+  │                  eslint --max-warnings 0 (frontend)
+  ├─ backend-tests   pytest against a DISPOSABLE postgres (postgis/postgis:15-3.7)
+  │                  + redis, with ALLOW_LIVE_DB_TESTS=1 and TEST_DATABASE_URL
+  ├─ frontend-tests  vitest
+  └─ frontend-build  npm run build:vinext + the backend-origin guard
+                     (builds with NO .env files, so it also proves the
+                      production origin is the default)
 ```
+
+There is no `deploy.yml`. The backend auto-deploys when `main` is pushed; the
+frontend is deployed by hand (`npm run deploy:vinext`) from a machine holding
+the Cloudflare credentials.
 
 ---
 
-*Document generated from codebase analysis. Last updated: 2026-10-22.*
+*Document generated from codebase analysis. Last updated: 2026-11-16.*
