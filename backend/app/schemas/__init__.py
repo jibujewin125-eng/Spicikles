@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, datetime
 from typing import Literal
 
@@ -305,6 +306,16 @@ class TraderBidUpdate(BaseModel):
     active_until: datetime | None = None
 
 
+class CloseBidDealRequest(BaseModel):
+    """Close the deal behind a bid.
+
+    The expression is the farmer the deal was made with - the bid is not
+    simply retired, it is closed against somebody.
+    """
+
+    expression_id: str
+
+
 class TraderBidResponse(BaseModel):
     # F-32: only the public reference leaves the server. The internal UUID
     # ``id`` and the owner ``trader_id`` are never serialized.
@@ -320,6 +331,10 @@ class TraderBidResponse(BaseModel):
     storage: str | None = None
     # The card-sized copy of the photo, written beside it.
     thumbnail_url: str | None = None
+    # When the deal behind this bid was closed, and the farmer it was
+    # made with. A closed bid has left the marketplace.
+    closed_at: datetime | None = None
+    closed_expression_id: uuid.UUID | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

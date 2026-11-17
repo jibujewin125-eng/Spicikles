@@ -14,6 +14,7 @@ interface NotificationState {
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   deleteNotification: (id: string) => Promise<void>;
+  clearAll: () => Promise<void>;
   fetchOlder: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
 }
@@ -26,6 +27,7 @@ const NotificationContext = createContext<NotificationState>({
   markAsRead: async () => {},
   markAllAsRead: async () => {},
   deleteNotification: async () => {},
+  clearAll: async () => {},
   fetchOlder: async () => {},
   refreshNotifications: async () => {},
 });
@@ -138,6 +140,23 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [notifications, refreshNotifications]);
 
+  // Delete every notification of this account (optimistic)
+  const clearAll = useCallback(async () => {
+    setNotifications([]);
+    setUnreadCount(0);
+    cursorRef.current = null;
+    setHasMore(false);
+    try {
+      const res = await fetch(`/api/notifications`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Could not clear the notifications");
+    } catch {
+      refreshNotifications();
+    }
+  }, [refreshNotifications]);
+
   // Connect socket + fetch initial data when user logs in
   useEffect(() => {
     if (authLoading) return;
@@ -196,6 +215,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         markAsRead,
         markAllAsRead,
         deleteNotification,
+        clearAll,
         fetchOlder,
         refreshNotifications,
       }}

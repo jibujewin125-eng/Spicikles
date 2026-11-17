@@ -4,6 +4,7 @@ export type NotificationType =
   | "bid_declined"
   | "bid_completed"
   | "bid_cancelled"
+  | "bid_closed"
   | "bid_expired"
   | "new_message"
   | "system";

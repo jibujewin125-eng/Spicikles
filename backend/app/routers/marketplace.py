@@ -44,6 +44,8 @@ async def get_marketplace_listings(
             Trader.verified.is_(True),
             User.deleted_at.is_(None),
             User.is_active.is_(True),
+            # A bid whose deal is done has left the marketplace.
+            TraderBid.closed_at.is_(None),
             TraderBid.active_until.is_(None)
             | (TraderBid.active_until > datetime.now(UTC)),
         )
@@ -151,6 +153,8 @@ async def get_marketplace_product(
             Trader.verified.is_(True),
             User.deleted_at.is_(None),
             User.is_active.is_(True),
+            # A closed bid has traded: it is no longer on the marketplace.
+            TraderBid.closed_at.is_(None),
             (
                 TraderBid.active_until.is_(None)
                 | (TraderBid.active_until > datetime.now(UTC))

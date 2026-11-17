@@ -6,6 +6,7 @@ Endpoints:
   PATCH /notifications/{id}/read   — mark single read
   PATCH /notifications/read-all    — mark all read
   DELETE /notifications/{id}       — delete single
+  DELETE /notifications            — delete all of the signed-in account's
   GET  /notifications/preferences  — get preferences
   PATCH /notifications/preferences — update preferences
   POST /notifications/cleanup      — admin: delete old notifications
@@ -189,6 +190,28 @@ async def delete_notification(
     await db.delete(notification)
     await db.commit()
     return {"status": "deleted"}
+
+
+# ── Delete every notification of the signed-in account ─────────────────────
+
+
+@router.delete("")
+async def clear_notifications(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Remove every notification belonging to the signed-in account.
+
+    A trader accumulates notifications from the farmers who bid on their
+    listings and from the platform, and the single delete made clearing
+    them a click per row. This is the same thing in one click, and it
+    touches nobody else's notifications.
+    """
+    result = await db.execute(
+        delete(Notification).where(Notification.user_id == current_user.id)
+    )
+    await db.commit()
+    return {"status": "cleared", "deleted": result.rowcount}
 
 
 # ── Preferences ──────────────────────────────────────────────────────────────

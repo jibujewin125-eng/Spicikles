@@ -415,6 +415,14 @@ class TraderBid(Base):
     image_url = Column(String(500), nullable=True)
     active_until = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # A deal that is done. The bid row survives - so the trading record
+    # does - but it has left the marketplace and cannot be re-activated.
+    # ``closed_expression_id`` names the farmer the deal was made with. It
+    # is a plain reference rather than a foreign key: bid_expressions
+    # already points back at trader_bids, and a second key between the
+    # same two tables would make the schema circular.
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+    closed_expression_id = Column(UUID(as_uuid=True), nullable=True)
 
     trader = relationship("Trader", back_populates="bids")
     expressions = relationship(

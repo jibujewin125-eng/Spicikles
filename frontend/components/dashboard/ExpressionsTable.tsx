@@ -4,17 +4,20 @@ import { useNavigationRouter } from "@/components/navigation/useNavigationRouter
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CloseDealButton } from "@/components/dashboard/CloseDealButton";
 import { safeDateFormat } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Eye, Users, MessageSquare } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 interface Expression {
   id: string;
   farmer_id: string;
   farmer_name?: string;
   trader_bid_id: string;
+  /** The bid's public reference — the only reference a listing exposes. */
+  bid_public_id?: string;
   commodity?: string;
   yield_qty_kg: number;
   price_per_kg?: number;
@@ -25,8 +28,11 @@ interface Expression {
 const statusConfig: Record<string, { label: string; className: string }> = {
   pending: { label: "New", className: "bg-primary/10 text-primary" },
   viewed: { label: "Viewed", className: "bg-muted/50 text-muted-foreground" },
+  contacted: { label: "Contacted", className: "bg-blue-500/10 text-blue-400" },
   accepted: { label: "Accepted", className: "bg-green-500/10 text-green-400" },
   rejected: { label: "Rejected", className: "bg-red-500/10 text-red-400" },
+  declined: { label: "Declined", className: "bg-red-500/10 text-red-400" },
+  transacted: { label: "Completed", className: "bg-brand-500/10 text-brand-text" },
 };
 
 export function ExpressionsTable({ loading }: { loading?: boolean }) {
@@ -36,16 +42,28 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
   const [expressions, setExpressions] = useState<Expression[]>([]);
   const [fetching, setFetching] = useState(true);
 
-  useEffect(() => {
-    fetch("/api/traders/bids/incoming", { credentials: "include" })
-      .then(r => r.json())
-      .then((data: any) => {
-        const list = Array.isArray(data) ? data : data?.value || [];
-        setExpressions(list);
-      })
-      .catch((err) => console.error("[ExpressionsTable] Failed to load expressions:", err))
-      .finally(() => setFetching(false));
+  const loadExpressions = useCallback(async () => {
+    setFetching(true);
+    try {
+      const res = await fetch("/api/traders/bids/incoming", { credentials: "include" });
+      const data: any = await res.json();
+      const list = Array.isArray(data) ? data : data?.value || [];
+      setExpressions(list);
+    } catch (err) {
+      console.error("[ExpressionsTable] Failed to load expressions:", err);
+    } finally {
+      setFetching(false);
+    }
   }, []);
+
+  useEffect(() => {
+    // The load is started on the next tick: the effect body itself must
+    // not set state synchronously (react-hooks/set-state-in-effect).
+    const t = window.setTimeout(() => {
+      void loadExpressions();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadExpressions]);
 
   if (loading || fetching) {
     return (
@@ -132,14 +150,28 @@ export function ExpressionsTable({ loading }: { loading?: boolean }) {
                     {safeDateFormat(expr.created_at)}
                   </td>
                   <td className="px-3 sm:px-5 py-3 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-xs px-3"
-                      onClick={() => router.push(`/${locale}/messages/inbox/${expr.id}`)}
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 mr-1" /> Chat
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs px-3"
+                        onClick={() => router.push(`/${locale}/messages/inbox/${expr.id}`)}
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 mr-1" /> Chat
+                      </Button>
+                      {expr.bid_public_id &&
+                        expr.status !== "transacted" &&
+                        expr.status !== "declined" && (
+                          <CloseDealButton
+                            bidPublicId={expr.bid_public_id}
+                            expressionId={expr.id}
+                            farmerName={expr.farmer_name || "this farmer"}
+                            onClosed={() => {
+                              void loadExpressions();
+                            }}
+                          />
+                        )}
+                    </div>
                   </td>
                 </tr>
               );

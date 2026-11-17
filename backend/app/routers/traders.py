@@ -14,6 +14,7 @@ from app.models import BidExpression, PrivacySettings, Trader, TraderBid, User
 from app.schemas import (
     BidExpressionCreate,
     BidExpressionResponse,
+    CloseBidDealRequest,
     TraderBidCreate,
     TraderBidResponse,
     TraderBidUpdate,
@@ -25,6 +26,12 @@ from app.schemas import (
 )
 from app.services import image_storage
 from app.services.admin_settings import FLAG_TRADER_DISCOVERY_MAP
+from app.services.bid_deals import (
+    TERMINAL_FROM_TRADER,
+    audit_expression_transition,
+    notify_bid_closed,
+    notify_expression_transition,
+)
 from app.services.bid_identity import require_bid
 
 # PAYMENT_GATE_REMOVED — deduct_token, token_gate imports removed from token_guard
@@ -558,6 +565,18 @@ async def update_bid(
             },
         )
 
+    # A closed bid has left the marketplace for good. Extending its dates
+    # would look like it worked while the bid stayed hidden, so the
+    # change is refused instead.
+    if bid.closed_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "This deal is closed. The bid cannot be re-activated.",
+                "code": "BID_CLOSED",
+            },
+        )
+
     if body.bid_price_per_kg is not None:
         bid.bid_price_per_kg = body.bid_price_per_kg
     if body.active_until is not None:
@@ -697,7 +716,6 @@ async def update_bid_status(
 
     # F-10: moderation-terminal states are immutable from the trader path;
     # idempotent no-ops skip notifications and audit noise.
-    TERMINAL_FROM_TRADER = {"declined"}
     if expression.status in TERMINAL_FROM_TRADER:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -713,108 +731,128 @@ async def update_bid_status(
     expression.status = status
     await db.commit()
 
-    # Audit every real transition (actor, from, to).
-    try:
-        from app.models import AuditLog
-
-        db.add(
-            AuditLog(
-                actor_id=current_user.id,
-                actor_email=current_user.email,
-                actor_role=current_user.role,
-                action="bid_expression.status_changed",
-                entity_type="bid_expression",
-                entity_id=expression_id,
-                outcome="success",
-                before_state={"status": old_status},
-                after_state={"status": status},
-            )
-        )
-        await db.commit()
-    except Exception:  # noqa: BLE001 — audit trail is best-effort bookkeeping;
-        # a failed audit write must not fail the user-facing status change.
-        logger.warning("Audit trail write failed", exc_info=True)
-
-    # Send notifications based on status change
-    try:
-        farmer_result = await db.execute(
-            select(User).where(User.id == expression.farmer_id)
-        )
-        farmer_user = farmer_result.scalar_one_or_none()
-        trader_user_result = await db.execute(
-            select(User).where(User.id == current_user.id)
-        )
-        trader_user = trader_user_result.scalar_one_or_none()
-
-        farmer_name = (
-            farmer_user.name or farmer_user.email.split("@")[0]
-            if farmer_user
-            else "A farmer"
-        )
-        trader_name = (
-            trader_user.name or trader_user.email.split("@")[0]
-            if trader_user
-            else "A trader"
-        )
-
-        notification_svc = NotificationService(db)
-
-        if status == "contacted" and farmer_user:
-            await notification_svc.create_and_notify(
-                user_id=farmer_user.id,
-                type="trader_contacted",
-                title="Trader Reached Out",
-                body=f"{trader_name} has contacted you about your {bid.commodity} expression",
-                metadata={
-                    "bid_id": bid.public_id,
-                    "expression_id": expression_id,
-                    "commodity": bid.commodity,
-                },
-            )
-
-        elif status == "declined" and farmer_user:
-            await notification_svc.create_and_notify(
-                user_id=farmer_user.id,
-                type="bid_declined",
-                title="Expression Declined",
-                body=f"{trader_name} declined your expression for {bid.commodity}",
-                metadata={
-                    "bid_id": bid.public_id,
-                    "expression_id": expression_id,
-                    "commodity": bid.commodity,
-                },
-            )
-
-        elif status == "transacted":
-            if farmer_user:
-                await notification_svc.create_and_notify(
-                    user_id=farmer_user.id,
-                    type="bid_completed",
-                    title="Deal Completed!",
-                    body=f"Your {bid.commodity} deal with {trader_name} was completed successfully!",
-                    metadata={
-                        "bid_id": bid.public_id,
-                        "expression_id": expression_id,
-                        "commodity": bid.commodity,
-                    },
-                )
-            if trader_user:
-                await notification_svc.create_and_notify(
-                    user_id=trader_user.id,
-                    type="bid_completed",
-                    title="Deal Completed!",
-                    body=f"Your {bid.commodity} deal with {farmer_name} was completed successfully!",
-                    metadata={
-                        "bid_id": bid.public_id,
-                        "expression_id": expression_id,
-                        "commodity": bid.commodity,
-                    },
-                )
-    except Exception:  # noqa: BLE001 — notification push is best-effort; the
-        # status update itself is already committed.
-        logger.warning("Status-change notification failed", exc_info=True)
+    # Audit every real transition (actor, from, to), then tell the farmer.
+    # Both are best-effort: the status change is already committed.
+    await audit_expression_transition(
+        db,
+        expression=expression,
+        status=status,
+        actor=current_user,
+        old_status=old_status,
+    )
+    await notify_expression_transition(
+        db, expression=expression, bid=bid, status=status, actor=current_user
+    )
 
     return {"expression_id": expression_id, "status": status}
+
+
+@router.post("/bids/{bid_id}/close", response_model=TraderBidResponse)
+async def close_bid_deal(
+    bid_id: str,
+    body: CloseBidDealRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("trader")),
+):
+    """Close the deal behind a bid.
+
+    A bid used to have two states: live, and expired. There was no way
+    to say that a deal had actually been made, so "this bid is over" and
+    "this bid traded" were indistinguishable. Closing records the deal:
+    the expression becomes "transacted", the bid leaves the marketplace
+    and cannot be re-activated, the farmer is told the deal completed,
+    and the other farmers who wanted the same bid are told it is gone
+    rather than left waiting on a bid that can no longer trade.
+
+    The bid row survives: the trading record does.
+    """
+    try:
+        eid = uuid.UUID(body.expression_id)
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid expression ID", "code": "INVALID_ID"},
+        ) from exc
+
+    bid = await require_bid(bid_id, db)
+
+    trader = await db.execute(select(Trader).where(Trader.user_id == current_user.id))
+    trader = trader.scalar_one_or_none()
+    if not trader or bid.trader_id != trader.id:
+        raise HTTPException(
+            status_code=403, detail={"detail": "Not your bid", "code": "NOT_OWNER"}
+        )
+    if not trader.verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "detail": "Trader account not yet verified by admin",
+                "code": "TRADER_NOT_VERIFIED",
+            },
+        )
+
+    result = await db.execute(select(BidExpression).where(BidExpression.id == eid))
+    expression = result.scalar_one_or_none()
+    if not expression or expression.trader_bid_id != bid.id:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "detail": "No expression from that farmer on this bid",
+                "code": "EXPRESSION_NOT_FOUND",
+            },
+        )
+
+    if expression.status in TERMINAL_FROM_TRADER:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "This expression has a final moderation outcome and cannot be changed.",
+                "code": "EXPRESSION_TERMINAL",
+            },
+        )
+
+    # Closing twice against the same farmer is the same act seen twice,
+    # and answering it as one keeps a double-click from looking like a
+    # failure. Closing against a DIFFERENT farmer is a real conflict:
+    # two farmers cannot both have this deal.
+    if bid.closed_at is not None:
+        if str(bid.closed_expression_id) == str(eid):
+            return TraderBidResponse.model_validate(bid)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "This bid is already closed with another farmer.",
+                "code": "BID_ALREADY_CLOSED",
+            },
+        )
+
+    old_status = expression.status
+    expression.status = "transacted"
+    bid.closed_at = datetime.now(UTC)
+    bid.closed_expression_id = eid
+    await db.commit()
+    await db.refresh(bid)
+
+    await audit_expression_transition(
+        db,
+        expression=expression,
+        status="transacted",
+        actor=current_user,
+        old_status=old_status,
+    )
+    await notify_expression_transition(
+        db,
+        expression=expression,
+        bid=bid,
+        status="transacted",
+        actor=current_user,
+        notify_actor=False,
+    )
+    await notify_bid_closed(
+        db, bid=bid, closed_expression=expression, actor=current_user
+    )
+
+    return TraderBidResponse.model_validate(bid)
 
 
 @router.get("/bids/mine", response_model=list[TraderBidResponse])
@@ -855,6 +893,14 @@ async def express_interest(
         raise HTTPException(
             status_code=400,
             detail={"detail": "This bid has expired", "code": "BID_EXPIRED"},
+        )
+
+    # A closed bid has traded: it is off the marketplace, so nobody new
+    # can express interest in it.
+    if bid.closed_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={"detail": "This bid is closed", "code": "BID_CLOSED"},
         )
 
     # Prevent duplicate expressions from the same farmer on the same bid

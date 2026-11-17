@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/emptystate";
 import { CreateBidModal } from "@/components/dashboard/CreateBidModal";
+import { CloseDealButton } from "@/components/dashboard/CloseDealButton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { checkBidConversation } from "@/lib/chat";
 import { safeDateFormat } from "@/lib/utils";
@@ -40,6 +41,8 @@ interface Bid {
   created_at?: string;
   image_url?: string;
   expression_count?: number;
+  /** When the deal behind this bid was closed. A closed bid is off the marketplace. */
+  closed_at?: string | null;
 }
 
 export default function TraderBidsPage() {
@@ -198,6 +201,7 @@ export default function TraderBidsPage() {
               <tbody className="divide-y divide-border">
                 {bids.map((bid: Bid) => {
                   const isActive = bid.active_until && new Date(bid.active_until) > new Date();
+                  const isClosed = Boolean(bid.closed_at);
                   const expressions = expressionsByBid[bid.public_id] || [];
                   return (
                     <tr key={bid.public_id} className="hover:bg-muted/20 transition-colors">
@@ -207,10 +211,10 @@ export default function TraderBidsPage() {
                       <td className="px-3 sm:px-6 py-3 sm:py-4 font-bold text-foreground whitespace-nowrap">₹{bid.bid_price_per_kg}/kg</td>
                       <td className="px-3 sm:px-6 py-3 sm:py-4 whitespace-nowrap">
                         <StatusPill
-                          dot={!!isActive}
-                          className={isActive ? 'bg-primary/10 text-primary' : 'bg-muted/50 text-muted-foreground'}
+                          dot={!!isActive && !isClosed}
+                          className={isClosed ? 'bg-primary/10 text-primary' : isActive ? 'bg-primary/10 text-primary' : 'bg-muted/50 text-muted-foreground'}
                         >
-                          {isActive ? "Active" : "Expired"}
+                          {isClosed ? "Closed" : isActive ? "Active" : "Expired"}
                         </StatusPill>
                       </td>
                       <td className="px-3 sm:px-6 py-3 sm:py-4">
@@ -220,18 +224,42 @@ export default function TraderBidsPage() {
                         {expressions.length > 0 && (
                           <div className="mt-2 space-y-1">
                             {expressions.map((e: Expression) => (
-                              <button
+                              <div
                                 key={e.id}
-                                onClick={() => router.push(`/${locale}/messages/inbox/${e.id}`)}
                                 className="w-full flex items-center justify-between gap-2 text-left px-2.5 py-1.5 rounded-lg bg-muted/30 hover:bg-primary/10 border border-border hover:border-primary/40 transition-all"
                               >
-                                <span className="text-xs font-medium text-foreground truncate">
+                                <button
+                                  onClick={() => router.push(`/${locale}/messages/inbox/${e.id}`)}
+                                  className="text-xs font-medium text-foreground truncate text-left hover:text-primary transition-colors"
+                                  title={`Open the conversation with ${e.farmer_name || "this farmer"}`}
+                                >
                                   {e.farmer_name || "Farmer"}
-                                </span>
-                                <span className="flex items-center gap-1 text-[10px] text-primary font-bold shrink-0">
-                                  <MessageSquare className="w-3 h-3" /> Reply
-                                </span>
-                              </button>
+                                </button>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {e.status && e.status !== "pending" && (
+                                    <span className="text-[10px] font-bold capitalize text-muted-foreground">
+                                      {e.status}
+                                    </span>
+                                  )}
+                                  <button
+                                    onClick={() => router.push(`/${locale}/messages/inbox/${e.id}`)}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:text-brand-700 transition-colors"
+                                  >
+                                    <MessageSquare className="w-3 h-3" /> Reply
+                                  </button>
+                                  {!isClosed && e.status !== "transacted" && e.status !== "declined" && (
+                                    <CloseDealButton
+                                      bidPublicId={bid.public_id}
+                                      expressionId={e.id}
+                                      farmerName={e.farmer_name || "this farmer"}
+                                      onClosed={() => {
+                                        fetchBids();
+                                        fetchExpressions();
+                                      }}
+                                    />
+                                  )}
+                                </div>
+                              </div>
                             ))}
                           </div>
                         )}
@@ -257,12 +285,13 @@ export default function TraderBidsPage() {
                           </button>
                           <button
                             onClick={() => { setEditingBid(bid); setEditPrice(String(bid.bid_price_per_kg || "")); setEditCommodity(bid.commodity || ""); }}
-                            className="p-2 text-muted-foreground hover:text-foreground bg-muted/30 hover:bg-muted/50 rounded-lg transition-all"
-                            title="Edit"
+                            disabled={isClosed}
+                            className="p-2 text-muted-foreground hover:text-foreground bg-muted/30 hover:bg-muted/50 rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-muted/30 disabled:hover:text-muted-foreground"
+                            title={isClosed ? "A closed deal cannot be edited" : "Edit"}
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
-                          {isActive && (
+                          {isActive && !isClosed && (
                             <button
                               onClick={() => handleDeactivate(bid.public_id)}
                               className="p-2 text-muted-foreground hover:text-amber-400 bg-muted/30 hover:bg-amber-500/10 rounded-lg transition-all"
@@ -313,7 +342,7 @@ export default function TraderBidsPage() {
             <div className="space-y-3 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Commodity</span><span className="font-semibold text-foreground capitalize">{(viewingBid.commodity || "").replace(/_/g, " ")}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Price</span><span className="font-semibold text-foreground">₹{viewingBid.bid_price_per_kg}/kg</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Status</span><span className="font-semibold text-foreground">{viewingBid.active_until && new Date(viewingBid.active_until) > new Date() ? "Active" : "Expired"}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Status</span><span className="font-semibold text-foreground">{viewingBid.closed_at ? "Closed" : viewingBid.active_until && new Date(viewingBid.active_until) > new Date() ? "Active" : "Expired"}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Valid Until</span><span className="font-semibold text-foreground">{safeDateFormat(viewingBid.active_until, "en-IN")}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Expressions</span><span className="font-semibold text-foreground">{viewingBid.expression_count || 0}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Created</span><span className="font-semibold text-foreground">{safeDateFormat(viewingBid.created_at, "en-IN")}</span></div>

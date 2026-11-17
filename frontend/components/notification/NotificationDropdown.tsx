@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useCallback } from "react";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
-import { Bell, CheckCheck, Loader2 } from "lucide-react";
+import { Bell, CheckCheck, Loader2, Trash2 } from "lucide-react";
 import { useNotifications } from "@/lib/NotificationContext";
 import { NotificationItem } from "./NotificationItem";
 import { EmptyState } from "@/components/ui/emptystate";
 import { cn } from "@/components/ui/utils";
+import { toast } from "sonner";
 import type { Notification } from "@/lib/types";
 
 interface NotificationDropdownProps {
@@ -16,7 +17,7 @@ interface NotificationDropdownProps {
 }
 
 export function NotificationDropdown({ open, onClose, locale }: NotificationDropdownProps) {
-  const { notifications, unreadCount, loading, hasMore, markAsRead, markAllAsRead, fetchOlder } = useNotifications();
+  const { notifications, unreadCount, loading, hasMore, markAsRead, markAllAsRead, deleteNotification, clearAll, fetchOlder } = useNotifications();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const router = useNavigationRouter();
@@ -59,7 +60,7 @@ export function NotificationDropdown({ open, onClose, locale }: NotificationDrop
     if (n.type === "farmer_interested" || n.type === "bid_completed" || n.type === "bid_declined") {
       // Trader notifications — go to bids page
       router.push(`/${locale}/bids`);
-    } else if (n.type === "trader_contacted" || n.type === "bid_cancelled" || n.type === "bid_expired") {
+    } else if (n.type === "trader_contacted" || n.type === "bid_cancelled" || n.type === "bid_closed" || n.type === "bid_expired") {
       // Farmer notifications — go to dashboard
       router.push(`/${locale}/dashboard`);
     }
@@ -114,6 +115,18 @@ export function NotificationDropdown({ open, onClose, locale }: NotificationDrop
               Mark all read
             </button>
           )}
+          {notifications.length > 0 && (
+            <button
+              onClick={() => {
+                clearAll();
+                toast.success("Notifications cleared");
+              }}
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors"
+            >
+              <Trash2 size={14} />
+              Clear all
+            </button>
+          )}
         </div>
 
         {/* Notifications list */}
@@ -140,6 +153,7 @@ export function NotificationDropdown({ open, onClose, locale }: NotificationDrop
                   notification={n}
                   onMarkRead={markAsRead}
                   onClick={handleNotificationClick}
+                  onDelete={deleteNotification}
                 />
               ))}
               {hasMore && (
