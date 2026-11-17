@@ -52,7 +52,10 @@ async def audit_expression_transition(
                 actor_role=actor.role,
                 action=action,
                 entity_type="bid_expression",
-                entity_id=expression.id,
+                # AuditLog.entity_id is text. A UUID here is refused by
+                # asyncpg, and the failed commit leaves the session in a
+                # broken transaction that fails everything after it.
+                entity_id=str(expression.id),
                 outcome="success",
                 before_state={"status": old_status},
                 after_state={"status": status},
@@ -60,8 +63,10 @@ async def audit_expression_transition(
         )
         await db.commit()
     except Exception:  # noqa: BLE001 — the state change is already committed;
-        # a failed audit write must not fail the user's request.
+        # a failed audit write must not fail the user's request. Roll the
+        # session back so the failed statement cannot poison the next one.
         logger.warning("Audit trail write failed", exc_info=True)
+        await db.rollback()
 
 
 async def notify_expression_transition(
@@ -146,6 +151,7 @@ async def notify_expression_transition(
     except Exception:  # noqa: BLE001 — the status update itself is already
         # committed; a failed notification must not fail the request.
         logger.warning("Status-change notification failed", exc_info=True)
+        await db.rollback()
 
 
 async def notify_bid_closed(
@@ -194,6 +200,7 @@ async def notify_bid_closed(
     except Exception:  # noqa: BLE001 — the deal is already closed; a failed
         # notification must not fail the request.
         logger.warning("Bid-closed notification failed", exc_info=True)
+        await db.rollback()
 
 
 def now_utc() -> datetime:

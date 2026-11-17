@@ -103,6 +103,11 @@ class _FakeDB:
     async def commit(self):
         self.committed = True
 
+    async def rollback(self):
+        # The best-effort helpers roll back if a notification or audit
+        # write fails; a fake session needs the same surface.
+        return None
+
     async def refresh(self, obj):
         return None
 
