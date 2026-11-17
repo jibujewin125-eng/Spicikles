@@ -87,7 +87,7 @@ export default function ConversationPage() {
         </div>
       </div>
 
-      <div className="flex-1 max-w-2xl mx-auto w-full flex flex-col min-h-0">
+      <div className="flex-1 max-w-5xl lg:max-w-6xl mx-auto w-full flex flex-col min-h-0">
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <Loader2 size={24} className="animate-spin text-muted-foreground" />

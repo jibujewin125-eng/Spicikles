@@ -377,34 +377,36 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
         <div ref={bottomRef} />
       </div>
 
-      <div className="border-t border-border p-3 bg-background">
-        <div className="flex items-end gap-2">
-          <textarea
-            ref={textareaRef}
-            value={inputValue}
-            onChange={handleTextareaInput}
-            onKeyDown={handleKeyDown}
-            onBlur={handleBlur}
-            placeholder="Type a message..."
-            rows={1}
-            className="flex-1 px-4 py-2.5 bg-muted/30 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 text-foreground placeholder:text-muted-foreground resize-none overflow-hidden"
-            style={{ minHeight: "42px", maxHeight: "120px" }}
-            disabled={sending}
-          />
-          <button
-            onClick={handleSend}
-            disabled={!inputValue.trim() || sending}
-            className={cn(
-              "w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:bg-brand-700 transition-all active:scale-95 shrink-0",
-              sendPulse
-            )}
-          >
-            {sending ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <Send size={16} />
-            )}
-          </button>
+      <div className="border-t border-border bg-background p-3">
+        <div className="mx-auto w-full max-w-3xl lg:max-w-5xl">
+          <div className="flex items-end rounded-xl bg-muted/30 border border-border">
+            <textarea
+              ref={textareaRef}
+              value={inputValue}
+              onChange={handleTextareaInput}
+              onKeyDown={handleKeyDown}
+              onBlur={handleBlur}
+              placeholder="Type a message..."
+              rows={1}
+              className="min-w-0 flex-1 px-4 py-3 bg-transparent border-none rounded-l-xl text-sm focus:ring-2 focus:ring-accent/30 text-foreground placeholder:text-muted-foreground resize-none overflow-hidden"
+              style={{ minHeight: "48px", maxHeight: "120px" }}
+              disabled={sending}
+            />
+            <button
+              onClick={handleSend}
+              disabled={!inputValue.trim() || sending}
+              className={cn(
+                "w-12 h-12 rounded-r-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:bg-brand-700 transition-all active:scale-95 shrink-0",
+                sendPulse
+              )}
+            >
+              {sending ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Send size={16} />
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>
