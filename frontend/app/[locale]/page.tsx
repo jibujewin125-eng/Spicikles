@@ -1,4 +1,5 @@
 import { getLocale } from "next-intl/server";
+import Image from "next/image";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { Bot, MapPin, ShieldCheck, ArrowRight, TrendingUp, Leaf, Sparkles } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
@@ -26,66 +27,95 @@ export default async function LandingPage() {
 
   return (
     <div className="overflow-hidden bg-background">
-      <section className="relative min-h-[70vh] sm:min-h-[90vh] flex flex-col items-center justify-center px-6 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-[hsl(var(--bg-surface))] via-[hsl(var(--bg-canvas))] to-[hsl(var(--bg-canvas))]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(22,101,52,0.12)_0%,_transparent_70%)]" />
+      {/* HERO — full-bleed section with background image and dark overlay for text readability */}
+      <section className="relative min-h-[85vh] sm:min-h-[100vh] flex flex-col items-center justify-center px-6 overflow-hidden">
+        <div className="absolute inset-0 z-0">
+          <Image
+            src="/images/landing-bg.png"
+            alt=""
+            className="w-full h-full object-cover"
+            fill
+            sizes="100vw"
+            priority
+            decoding="async"
+            aria-hidden="true"
+          />
+          {/* Dark overlay so white text stays readable over any part of the image */}
+          <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/60 to-black/40" />
+          {/* Subtle brand-green glow behind the heading for depth */}
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(22,101,52,0.18)_0%,transparent_55%)]" />
+        </div>
 
-        <div className="relative max-w-4xl mx-auto text-center">
+        <div className="relative z-10 max-w-4xl mx-auto text-center">
           <ScrollReveal delay={1}>
-            <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold mb-6 leading-tight">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground mb-6 leading-tight tracking-tight">
               <span className="gradient-text">Bridge the gap</span>
               <br />
               <span className="text-foreground">between Farmers &amp; Traders</span>
             </h1>
-            <p className="text-lg sm:text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
+            <p className="text-lg sm:text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed opacity-90">
               Connect directly with verified traders, access real-time commodity prices, and maximize your profits with data-driven market insights. Built exclusively for Kerala&apos;s spice ecosystem.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+              {/* Primary CTA — single clear action */}
               <Link
                 href={`/${locale}/register`}
-                className="btn-primary"
+                className="btn-primary w-full sm:w-auto px-8 py-3.5 text-base sm:text-lg font-semibold shadow-[0_0_20px_rgb(22,101,52,0.35)]"
               >
-                <Leaf className="w-5 h-5" /> I am a Farmer <ArrowRight className="w-4 h-4" />
+                <Leaf className="w-5 h-5 mr-2" /> Get Started <ArrowRight className="w-4 h-4 ml-2" />
               </Link>
-              <Link
-                href={`/${locale}/register`}
-                className="btn-secondary"
-              >
-                <TrendingUp className="w-5 h-5" /> I am a Trader <ArrowRight className="w-4 h-4" />
-              </Link>
-              <SignInAction locale={locale} />
+              {/* Secondary role buttons — mobile stacked, desktop inline */}
+              <div className="mt-4 sm:mt-0 sm:flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                <Link
+                  href={`/${locale}/register?role=farmer`}
+                  className="btn-secondary w-full sm:w-auto px-6 py-3 text-sm sm:text-base"
+                >
+                  <Leaf className="w-4 h-4 mr-2" /> I am a Farmer
+                </Link>
+                <Link
+                  href={`/${locale}/register?role=trader`}
+                  className="btn-secondary w-full sm:w-auto px-6 py-3 text-sm sm:text-base"
+                >
+                  <TrendingUp className="w-4 h-4 mr-2" /> I am a Trader
+                </Link>
+              </div>
+              <div className="mt-4 sm:mt-0">
+                <SignInAction locale={locale} />
+              </div>
             </div>
           </ScrollReveal>
         </div>
 
-        {/* The market tape sits directly under the two role options, in
-            the space between this headline and the next one. It carries
-            the application's own prices, so the band is full width and
-            the page's overflow is clipped by the section above it. */}
-        <MarketTicker className="relative w-full -mx-6 mt-10 sm:mt-14" />
+        {/* Market tape sits at the bottom of the hero, readable over the image */}
+        <div className="mt-12 sm:mt-16 relative z-10 w-full">
+          <MarketTicker className="backdrop-blur-sm bg-surface/90 border-y border-border" />
+        </div>
       </section>
 
-      <section className="py-14 sm:py-24 px-6 bg-surface/50 border-t border-border">
+      {/* FEATURES — clean grid on the canvas background */}
+      <section className="py-12 sm:py-20 px-6 bg-surface/40 border-t border-border">
         <div className="max-w-7xl mx-auto">
           <ScrollReveal className="text-center mb-16">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-semibold mb-4 border border-primary/30">
               <Sparkles className="w-4 h-4" />
               Built for the Spice Economy
             </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">Built for the Spice Economy</h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">Everything you need to trade smarter, faster, and more profitably.</p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-4">Built for the Spice Economy</h2>
+            <p className="text-sm sm:text-base text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+              Everything you need to trade smarter, faster, and more profitably.
+            </p>
           </ScrollReveal>
 
-          <div className="grid md:grid-cols-3 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
             {FEATURES_DATA.map((f, i) => (
               <ScrollReveal key={i} delay={i as 1 | 2 | 3}>
-                <Card className="h-full">
-                  <CardContent className="p-5 sm:p-8 h-full">
-                    <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
-                      <f.icon className="w-7 h-7 text-primary" />
+                <Card className="h-full border-border bg-surface/60 backdrop-blur-sm">
+                  <CardContent className="p-6 sm:p-8 h-full flex flex-col">
+                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-6 text-primary">
+                      <f.icon className="w-6 h-6" />
                     </div>
-                    <h3 className="text-xl font-bold text-foreground mb-3">{f.title}</h3>
-                    <p className="text-muted-foreground leading-relaxed">{f.desc}</p>
+                    <h3 className="text-lg font-bold text-foreground mb-3">{f.title}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed flex-1">{f.desc}</p>
                   </CardContent>
                 </Card>
               </ScrollReveal>
@@ -94,36 +124,29 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      <section className="py-14 sm:py-24 px-6">
+      {/* CTA STRIP */}
+      <section className="py-12 sm:py-20 px-6">
         <div className="max-w-3xl mx-auto text-center">
           <ScrollReveal>
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent/10 text-accent text-sm font-semibold mb-6 border border-accent/20">
               <TrendingUp className="w-4 h-4" />
               Free for Everyone
             </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">Ready to Trade Smarter?</h2>
-            <p className="text-lg text-muted-foreground mb-10 max-w-xl mx-auto">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground mb-4">Ready to Trade Smarter?</h2>
+            <p className="text-sm sm:text-base text-muted-foreground mb-8 max-w-xl mx-auto leading-relaxed">
               Join the platform built for Kerala&apos;s spice heritage. All features <strong className="text-primary">unlocked</strong> — no credit card required.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link
-                href={`/${locale}/register`}
-                className="btn-primary"
-              >
-                Create Free Account <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                href={`/${locale}/features`}
-                className="btn-secondary"
-              >
-                See All Features
-              </Link>
-            </div>
+            <Link
+              href={`/${locale}/register`}
+              className="btn-primary px-8 py-3 text-base font-semibold shadow-[0_0_20px_rgb(22,101,52,0.35)]"
+            >
+              Create Free Account <ArrowRight className="w-4 h-4 ml-2" />
+            </Link>
           </ScrollReveal>
         </div>
       </section>
 
-      <footer className="border-t border-border py-10 px-6">
+      <footer className="border-t border-border py-8 sm:py-12 px-6">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6 text-sm text-muted-foreground">
           <p className="text-center sm:text-left">
             © {new Date().getFullYear()} Spicikles — Bridge between farmers and traders in Kerala&apos;s spice ecosystem.
