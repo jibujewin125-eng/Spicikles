@@ -6,7 +6,6 @@ import SpiciklesLogo from "@/components/SpiciklesLogo";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { Card, CardContent } from "@/components/ui/card";
 import { MarketTicker } from "@/components/landing/MarketTicker";
-import { SignInAction } from "@/components/landing/SignInAction";
 
 const FEATURES_DATA = [
   {
@@ -53,7 +52,14 @@ export default async function LandingPage() {
             <Link href={`/${locale}`} aria-label="Spicikles home" className="shrink-0">
               <SpiciklesLogo height={36} className="h-9 w-auto" />
             </Link>
-            <SignInAction locale={locale} />
+            {/* Always rendered: the old auth-gated action vanished while
+                /auth/me was loading or unavailable, leaving no way in. */}
+            <Link
+              href={`/${locale}/login`}
+              className="btn-secondary shrink-0 px-5 py-2.5 text-sm sm:px-6"
+            >
+              Sign in
+            </Link>
           </div>
         </div>
 
