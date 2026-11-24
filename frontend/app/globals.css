@@ -734,3 +734,34 @@
     animation: none;
   }
 }
+
+/* The welcome hero sits on a dark photograph in both colour themes. These
+   rules are scoped to the hero only, so the app's shared buttons and market
+   tape keep their normal light/dark styling everywhere else. */
+.hero-on-image .btn-secondary {
+  color: #f5f5f4;
+  background-color: rgba(9, 9, 9, 0.38);
+  border-color: rgba(245, 245, 244, 0.38);
+  backdrop-filter: blur(6px);
+}
+
+.hero-on-image .btn-secondary:hover {
+  background-color: rgba(9, 9, 9, 0.58);
+  border-color: rgba(245, 245, 244, 0.6);
+}
+
+.hero-ticker > div[class] {
+  background-color: rgba(9, 9, 9, 0.55);
+}
+
+.hero-on-image .ticker-track span.text-muted-foreground {
+  color: rgba(245, 245, 244, 0.8);
+}
+
+.hero-on-image .ticker-track strong.text-foreground {
+  color: #f5f5f4;
+}
+
+.hero-on-image .ticker-track .text-border-strong {
+  color: rgba(245, 245, 244, 0.28);
+}
