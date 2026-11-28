@@ -110,6 +110,10 @@ const SESSION_ENDPOINTS = new Set([
   "/auth/login/2fa",
   "/auth/2fa/recovery-request",
   "/auth/2fa/recovery-verify",
+  // Password-reset requests are unauthenticated by design. A 401 here must
+  // never trigger the refresh path (which would dispatch auth-expired).
+  "/auth/forgot-password",
+  "/auth/reset-password",
   "/auth/logout",
   "/auth/refresh",
   // The help widget's thread unlock: anonymous, pre-session, and 401 is the
@@ -180,7 +184,9 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
 
   const now = Date.now();
   if (!backendOnline && endpoint !== "/health" && now - lastCheck < CHECK_INTERVAL) {
-    throw new Error("BACKEND_OFFLINE");
+    const offline = new Error("BACKEND_OFFLINE") as Error & { code?: string };
+    offline.code = "BACKEND_OFFLINE";
+    throw offline;
   }
 
   let res: Response;
@@ -203,7 +209,9 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
     }
     backendOnline = false;
     lastCheck = Date.now();
-    throw new Error("BACKEND_OFFLINE");
+    const offline = new Error("BACKEND_OFFLINE") as Error & { code?: string };
+    offline.code = "BACKEND_OFFLINE";
+    throw offline;
   }
 
   if (res.ok) {
@@ -221,6 +229,8 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
         ...fetchOpts,
         headers,
         credentials: "include",
+        // Keep the same bounded request guarantee on the retry.
+        signal: withTimeout(fetchOpts.signal),
       });
       if (retryRes.ok) {
         return retryRes.json();
@@ -236,13 +246,18 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
     const message = error.detail?.detail || error.detail || `HTTP ${res.status}`;
     const err = new Error(typeof message === "string" ? message : JSON.stringify(message));
     (err as any).status = res.status;
+    // Auth errors carry a stable machine code inside detail (for example
+    // INVALID_OR_EXPIRED_TOKEN). Preserve it so pages can render the right
+    // state without parsing human-readable text.
+    const detailCode = error?.detail?.code;
+    if (typeof detailCode === "string") (err as any).code = detailCode;
 
     if (res.status === 429) {
       const retryAfter = res.headers.get("Retry-After");
       (err as any).retryAfter = retryAfter ? parseInt(retryAfter, 10) : 60;
-      (err as any).code = "RATE_LIMITED";
+      if (!detailCode) (err as any).code = "RATE_LIMITED";
     } else if (res.status === 403) {
-      (err as any).code = "FORBIDDEN";
+      if (!detailCode) (err as any).code = "FORBIDDEN";
     }
 
     throw err;
@@ -262,6 +277,10 @@ async function apiFetchOnce<T>(endpoint: string, options: FetchOptions = {}): Pr
  */
 const RETRY_DELAYS_MS = [5000, 15000];
 
+// A lost response to a state-changing, single-use request must not be
+// replayed: the token may already have been consumed on the first attempt.
+const NO_RETRY_ENDPOINTS = new Set(["/auth/reset-password"]);
+
 async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
@@ -271,7 +290,11 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
       lastErr = err;
       // Only transient gateway/connectivity failures are worth retrying; a
       // 401/403/404 is a real answer from the backend and must surface.
-      if (attempt < RETRY_DELAYS_MS.length && isRetriableError(err)) {
+      if (
+        attempt < RETRY_DELAYS_MS.length &&
+        !NO_RETRY_ENDPOINTS.has(endpoint) &&
+        isRetriableError(err)
+      ) {
         // The offline short-circuit in apiFetchOnce would otherwise reject the
         // retry before it ever reaches the network. A retry is a deliberate
         // second attempt, so clear the cooldown and let it through.

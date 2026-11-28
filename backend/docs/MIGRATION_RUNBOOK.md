@@ -42,6 +42,20 @@ python -m alembic current
 3. `python -m alembic history` should show it as a single unbroken chain with
    exactly one head.
 
+### Specific note: `b1f6e2d9c4a7` (password_reset_tokens)
+
+This revision creates the dedicated token table for self-service password
+recovery. It uses the guarded helpers (`self_heal_baseline`, `ensure_table`,
+`ensure_index`, `ensure_unique_constraint`) and applies the same server-only
+RLS posture as `006_app_reviews`: `REVOKE` from `anon`/`authenticated`,
+`ENABLE` + `FORCE ROW LEVEL SECURITY`, with no policies. Under FORCE RLS even
+the table owner is subject to the deny-by-default posture, so the application
+role in `DATABASE_URL` must have `BYPASSRLS` (or be a superuser), as it must for
+the other server-only tables. Confirm this before deploying. The unique constraint on `token_hash` and
+the composite `(user_id, used_at)` index are part of the replay/race defence —
+do not drop them. Downgrade drops the table and all live reset links; see
+`PASSWORD_RESET.md` for the API and environment configuration.
+
 ## 3. Test the upgrade against an isolated database — NEVER the live one
 
 The live Supabase project is **never** a migration target during review. Use a

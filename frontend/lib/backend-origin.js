@@ -49,3 +49,26 @@ export const PRODUCTION_BACKEND_URL = "https://spicikles.onrender.com";
 export function toWebSocketUrl(url) {
   return url.replace(/^http/, "ws");
 }
+
+/**
+ * Resolve a relative upload path (e.g., "/uploads/avatars/user.jpg") to an
+ * absolute URL on the backend origin.
+ *
+ * The backend serves uploads at "/uploads/..." on its own origin. The
+ * frontend is on a different origin (Cloudflare Workers), so relative paths
+ * would resolve to the frontend origin and 404. This function prepends the
+ * configured backend origin, falling back to the production constant in CI.
+ *
+ * @param {string | null | undefined} path - Relative upload path like "/uploads/avatars/x.jpg"
+ * @returns {string} Absolute URL, or an empty string if input is falsy
+ */
+export function resolveUploadUrl(path) {
+  if (!path) return "";
+  // Already absolute (shouldn't happen, but handle gracefully)
+  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  // Ensure path starts with /
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  const origin = (configured || PRODUCTION_BACKEND_URL).replace(/\/$/, "");
+  return `${origin}${normalized}`;
+}

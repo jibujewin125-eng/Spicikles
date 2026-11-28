@@ -1,10 +1,12 @@
-/**
+﻿/**
  * Sanitize a string for safe display in JSX.
  * Escapes HTML special characters to prevent XSS.
  *
  * Handles the case where input may already contain escaped entities
  * by first decoding them, then re-escaping consistently.
  */
+import { resolveUploadUrl } from "./backend-origin";
+
 export function sanitize(str: string | null | undefined): string {
   if (!str) return "";
   // Decode any already-encoded entities first, then re-encode consistently.
@@ -24,10 +26,17 @@ export function sanitize(str: string | null | undefined): string {
     .replace(/'/g, "&#x27;");
 }
 
+/**
+ * Sanitize and resolve a URL for safe display.
+ * Relative upload paths are resolved against the configured backend origin;
+ * absolute https and data URLs are passed through unchanged.
+ */
 export function sanitizeUrl(url: string | null | undefined): string {
   if (!url) return "";
   if (url.startsWith("https://")) return url;
   if (url.startsWith("data:")) return url;
-  if (url.startsWith("/")) return url;
+  // A protocol-relative URL resolves to a different origin; never emit one.
+  if (url.startsWith("//")) return "";
+  if (url.startsWith("/")) return resolveUploadUrl(url) || "";
   return "";
 }

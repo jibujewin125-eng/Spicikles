@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -639,6 +640,37 @@ class TotpBackupCode(Base):
     code_hash = Column(Text, nullable=False)
     used = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class PasswordResetToken(Base):
+    """A single-use password-reset token.
+
+    The plaintext token exists only in the emailed link and in the browser
+    that submitted it. PostgreSQL stores a SHA-256 hex digest, an expiry and
+    the consumption timestamp. The uniqueness constraint on ``token_hash``
+    plus the atomic conditional UPDATE in the reset router make replay and
+    double consumption impossible even under concurrent requests.
+    """
+
+    __tablename__ = "password_reset_tokens"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_password_reset_token_hash"),
+        Index("ix_password_reset_user_unused", "user_id", "used_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token_hash = Column(String(64), nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class RecoveryRequest(Base):

@@ -1,5 +1,6 @@
 import logging
 import secrets
+from urllib.parse import urlparse
 
 from pydantic_settings import BaseSettings
 
@@ -32,6 +33,14 @@ class Settings(BaseSettings):
     alert_email_from: str = "alerts@spicikles.com"
     alert_email_to: str = "admin@spicikles.com"
 
+    # Transactional email for password resets. The API key is a backend-only
+    # secret: it is never sent to the browser and never written to a log.
+    resend_api_key: str = ""
+    email_from: str = "onboarding@resend.dev"
+    frontend_base_url: str = ""
+    password_reset_ttl_minutes: int = 20
+    password_reset_locale: str = "en"
+
     frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000"
     app_name: str = "Spicikles"
@@ -44,6 +53,36 @@ class Settings(BaseSettings):
 
     supabase_url: str = ""
     supabase_service_key: str = ""
+
+    @property
+    def password_reset_base_url(self) -> str:
+        """Trusted frontend origin used to build reset links.
+
+        ``FRONTEND_BASE_URL`` is canonical; the older ``FRONTEND_URL`` remains
+        a fallback so existing deployments do not break. An attacker-controlled
+        value here would turn a reset email into an open redirect / token
+        theft link, so refuse anything but an absolute http(s) origin without
+        embedded credentials.
+        """
+        raw = (self.frontend_base_url or self.frontend_url).strip().rstrip("/")
+        parsed = urlparse(raw)
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.netloc
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+        ):
+            raise RuntimeError(
+                "FRONTEND_BASE_URL must be an absolute http(s) URL with no "
+                "credentials or fragment"
+            )
+        if not self.debug and parsed.hostname in ("localhost", "127.0.0.1", "::1"):
+            logger.warning(
+                "FRONTEND_BASE_URL is a loopback address while DEBUG=false; "
+                "password reset links will point at localhost"
+            )
+        return f"{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip('/')}"
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1,12 +1,20 @@
+import asyncio
 import logging
 import secrets as _secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import bcrypt as _bcrypt
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -20,18 +28,33 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.rate_limiter import check_cooldown, check_rate_limit
-from app.models import RecoveryRequest, TotpBackupCode, Trader, User
+from app.core.request_limits import check_request_limit
+from app.models import (
+    PasswordResetToken,
+    RecoveryRequest,
+    TotpBackupCode,
+    Trader,
+    User,
+)
 from app.schemas import (
     ChangeUsernameRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     PasswordChangeRequest,
     RecoveryRequestSchema,
     RecoveryVerifyRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TokenResponse,
     TwoFactorLoginRequest,
 )
 from app.services import runtime_config
+from app.services.password_reset_service import (
+    build_reset_url,
+    generate_reset_token,
+    hash_reset_token,
+)
+from app.services.resend_email_service import get_resend_email_sender
 
 
 class RoleUpdateRequest(BaseModel):
@@ -41,6 +64,23 @@ class RoleUpdateRequest(BaseModel):
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# One generic answer for every address, registered or not. The wording is a
+# contract: the frontend and the tests both depend on it being identical.
+FORGOT_PASSWORD_MESSAGE = (
+    "We've received your request. If an account exists with this email address, "
+    "you'll receive a password reset link shortly."
+)
+
+# Fixed windows, in seconds. Separate keys for source IP and account keep both
+# spray-from-one-host and spray-at-one-inbox bounded.
+REQUEST_WINDOW_SECONDS = 3600
+RESET_WINDOW_SECONDS = 900
+
+# A real cost-12 hash, generated once at import. The previous hard-coded
+# string was too short to be a bcrypt hash, so checkpw raised immediately and
+# the "timing equalisation" path did no work at all — an account oracle.
+_DUMMY_HASH = hash_password("dummy-password-for-timing")
 
 
 def _assert_account_usable(user: User) -> None:
@@ -175,21 +215,18 @@ async def login(
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
 
-    # F-30: always run a bcrypt comparison so unknown-email logins take the
-    # same time as wrong-password logins (no timing oracle for enumeration).
-    _DUMMY_HASH = "$2b$12$R9h/J9qjQ8Q8Q8Q8Q8Q8Qu2v2v2v2v2v2v2v2v2v2v2v2v2v2v2"
+    # F-30: always run a real bcrypt comparison so unknown-email logins take
+    # the same time as wrong-password logins. Any bcrypt failure (corrupt hash
+    # or an over-long password) must still be the same generic 401, never a
+    # 500 or a distinguishable answer.
     try:
         if user:
             password_valid = verify_password(body.password, user.password_hash)
         else:
-            try:
-                verify_password("dummy-password-for-timing", _DUMMY_HASH)
-            except Exception:  # noqa: BLE001 — timing-equalisation dummy call:
-                # by construction it succeeds; any failure means a corrupt
-                # server-side dummy hash must not surface on a loginattempt.
-                pass
+            verify_password("dummy-password-for-timing", _DUMMY_HASH)
             password_valid = False
-    except (ValueError, _bcrypt.exceptions.InvalidHashError) as exc:
+    except Exception as exc:  # noqa: BLE001 — bcrypt 4.x has no stable
+        # exception hierarchy for these inputs.
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -259,6 +296,185 @@ async def login(
     set_auth_cookies(response, access_token, refresh_token)
 
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    send_email=Depends(get_resend_email_sender),
+):
+    """Start a password reset without revealing whether the email is known.
+
+    The token is generated server-side and only its SHA-256 digest is stored.
+    Delivery happens after the response so the observable response time does
+    not depend on an external mail API call.
+    """
+    client_ip = request.client.host if request.client else "unknown"
+    email = body.email.strip().lower()
+    # Budgets are deliberately generous enough that a few hostile requests
+    # cannot lock a real account out of recovery, while still bounding spray.
+    await check_request_limit(
+        f"forgot-ip:{client_ip}",
+        max_attempts=20,
+        window_seconds=REQUEST_WINDOW_SECONDS,
+    )
+    await check_request_limit(
+        f"forgot-account:{email}",
+        max_attempts=10,
+        window_seconds=REQUEST_WINDOW_SECONDS,
+    )
+
+    # Case-insensitive lookup: existing rows may have been registered with a
+    # mixed-case local part, and login/registration are left unchanged.
+    result = await db.execute(select(User).where(func.lower(User.email) == email))
+    user = result.scalar_one_or_none()
+
+    if user is not None and user.deleted_at is None:
+        raw_token = generate_reset_token()
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=hash_reset_token(raw_token),
+                expires_at=datetime.now(UTC)
+                + timedelta(minutes=settings.password_reset_ttl_minutes),
+            )
+        )
+        await db.commit()
+        try:
+            reset_url = build_reset_url(raw_token)
+        except (RuntimeError, ValueError):
+            # urlparse can raise ValueError for malformed hosts in addition to
+            # our own RuntimeError validation. Neither may turn a request into
+            # a 500 that differs by account existence. The token row still
+            # exists, so a
+            # corrected deployment can issue a fresh link to the same user.
+            logger.error("FRONTEND_BASE_URL is invalid; reset email suppressed")
+        else:
+            background_tasks.add_task(send_email, user.email, reset_url)
+
+    return {"message": FORGOT_PASSWORD_MESSAGE}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    body: ResetPasswordRequest,
+    response: Response,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Consume a reset token once and set a new password atomically."""
+    from app.services.session_service import (
+        bump_token_version,
+        revoke_all_user_sessions,
+    )
+
+    client_ip = request.client.host if request.client else "unknown"
+    await check_request_limit(
+        f"reset-ip:{client_ip}",
+        max_attempts=10,
+        window_seconds=RESET_WINDOW_SECONDS,
+    )
+
+    if body.new_password != body.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"detail": "Passwords do not match", "code": "PASSWORD_MISMATCH"},
+        )
+
+    token_hash = hash_reset_token(body.token.strip())
+    await check_request_limit(
+        f"reset-token:{token_hash[:16]}",
+        max_attempts=5,
+        window_seconds=RESET_WINDOW_SECONDS,
+    )
+
+    now = datetime.now(UTC)
+    invalid = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail={
+            "detail": "This reset link is invalid or has expired.",
+            "code": "INVALID_OR_EXPIRED_TOKEN",
+        },
+    )
+
+    # Lock the token row: a concurrent second request waits here and then sees
+    # the committed used_at, so it cannot pass the conditions below.
+    token_result = await db.execute(
+        select(PasswordResetToken)
+        .where(
+            PasswordResetToken.token_hash == token_hash,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    token_row = token_result.scalar_one_or_none()
+    if token_row is None:
+        raise invalid
+
+    user_result = await db.execute(
+        select(User)
+        .where(User.id == token_row.user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    user = user_result.scalar_one_or_none()
+    if user is None:
+        raise invalid
+
+    # bcrypt is CPU-bound; keep it off the event loop so a burst of resets
+    # cannot stall health checks and other sessions on a single worker.
+    if await asyncio.to_thread(verify_password, body.new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": "New password must be different from the current one",
+                "code": "PASSWORD_UNCHANGED",
+            },
+        )
+
+    # Second guard inside the write itself: even if a lock is lost (e.g. a
+    # connection without row locks), only one UPDATE can return a row here.
+    consumed = await db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.id == token_row.id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(PasswordResetToken.id)
+        # Avoid SQLAlchemy's Python-side session synchronisation: comparing a
+        # naive timestamp from a non-PostgreSQL backend with an aware ``now``
+        # raises there, and the returned row is all this write needs.
+        .execution_options(synchronize_session=False)
+    )
+    if consumed.scalar_one_or_none() is None:
+        raise invalid
+
+    user.password_hash = await asyncio.to_thread(hash_password, body.new_password)
+    user.password_changed_at = now
+    bump_token_version(user)
+    await revoke_all_user_sessions(db, user.id)
+    await db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.id != token_row.id,
+        )
+        .values(used_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+
+    # Drop stale HttpOnly cookies as well; token_version already rejects them.
+    clear_auth_cookies(response)
+    return {"message": "Your password has been reset. You can now sign in."}
 
 
 @router.post("/login/2fa")
@@ -739,9 +955,20 @@ async def change_password(
         )
     current_user.password_hash = hash_password(body.new_password)
     current_user.password_changed_at = datetime.now(UTC)
-    # F-02: password change revokes all other sessions.
+    # F-02: password change revokes all other sessions. Any reset link that
+    # was already emailed must also die with the old password, otherwise it
+    # would remain a valid credential-change capability for up to 20 minutes.
     bump_token_version(current_user)
     await revoke_all_user_sessions(db, current_user.id)
+    await db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == current_user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=datetime.now(UTC))
+        .execution_options(synchronize_session=False)
+    )
     await db.commit()
     return {"id": str(current_user.id), "updated": True}
 

@@ -181,10 +181,17 @@ All variable names derive from `backend/app/core/config.py` (`pydantic-settings`
 | 18 | `RUN_MIGRATIONS_ON_STARTUP` | Optional (not in local `.env`) | Opt-in (`on`) to run `alembic upgrade head` inside the container at boot; boot fails loudly if migrations fail | your decision | **Only** if deploying to a fresh/empty DB you need migrated. Your Supabase schema already exists → NOT REQUIRED (leave unset) |
 | 19 | `PORT` | NOT REQUIRED | Reserved: Render manages it (default `10000`). Only consumed if you use the §2.4 Docker Command override | Render-managed | LEAVE EMPTY |
 | 20 | `TEST_MODE` / `TEST_DATABASE_URL` / `ALLOW_LIVE_DB_TESTS` | **NOT REQUIRED** | Test-harness-only knobs (grep-verified: absent from runtime code paths) | — | ❌ DO NOT SET in Render |
+| 21 | `RESEND_API_KEY` | **REQUIRED for password recovery** | Send-only Resend key used by the backend to deliver reset links | create a separate send-scoped key in Resend | 🔴 Highly sensitive. Add as a Render secret; never commit, never prefix `NEXT_PUBLIC_`, never paste into the frontend. Without it `/auth/forgot-password` still answers generically but delivers no mail |
+| 22 | `EMAIL_FROM` | Recommended | Verified sending address, e.g. `Spicikles <security@your-verified-domain.com>` | your verified Resend domain | `onboarding@resend.dev` works only for local testing; use a verified domain in production |
+| 23 | `FRONTEND_BASE_URL` | **REQUIRED for password recovery** | Trusted origin used to build reset links (`/{locale}/reset-password#token=...`) | the real deployed frontend origin | ❗ Must NOT be `localhost` in production; a loopback value is logged as a warning but still used. Falls back to `FRONTEND_URL` if unset |
+| 24 | `PASSWORD_RESET_TTL_MINUTES` | Optional | Reset-token lifetime (default `20`) | default | Leave unset unless you have a documented reason to change it |
+
+> Migration note: apply `b1f6e2d9c4a7` (`password_reset_tokens`) before the new endpoints are used. With `RUN_MIGRATIONS_ON_STARTUP` unset, run `python -m alembic upgrade head` as a one-off job from the backend image. See `backend/docs/PASSWORD_RESET.md`.
 
 ### 4.3 Missing variables and development-only values
 
-- **No required-by-code variable is missing from your local `.env`** — all 17 keys present locally cover the Required rows above. Nothing new must be invented.
+- **New password-recovery variables are documented in rows 21–24 and in `backend/docs/PASSWORD_RESET.md`.** Copy no secret from chat or source: create a send-scoped `RESEND_API_KEY` in Resend and set it only in the backend Render service.
+- **Placeholder/development-only values to watch for password recovery:** `FRONTEND_BASE_URL=http://localhost:6174` is correct locally but must be replaced with the deployed frontend origin; `EMAIL_FROM=onboarding@resend.dev` is a test-only sender.
 - **Placeholder/development-only values to watch** (per `config.py` defaults, not verified against actual values): any leftover `change-this-to-a-random-256-bit-secret` JWT value → the app will **reject it in production**; `CORS_ORIGINS`/`FRONTEND_URL` defaulting to `localhost:3000` → fine for local, adjust for Render; `DATABASE_URL` code-default `localhost:5432` → irrelevant once Render var is set.
 - `REDIS_URL` is declared in `.env.example` but marked optional by design (app degrades gracefully) — leaving it unset on Render is correct, not a gap.
 
@@ -249,6 +256,8 @@ Free instance reality: **0.1 CPU / 512 MB RAM / spin-down after 15 min without i
     - `DEBUG` ✅ `false`
     - `CORS_ORIGINS` ✅ your browser origins, comma-separated
     - `FRONTEND_URL` ✅ or ➖ as applicable
+    - `RESEND_API_KEY` ✅ send-scoped key from Resend (secret; backend only)
+    - `EMAIL_FROM` ✅ verified sender · `FRONTEND_BASE_URL` ✅ real frontend origin (never localhost in production)
     - `TRANSPORT_BASE_RATE_PER_KM` 📋 (recommended for demo parity)
     - `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` 📋 (only if demoing image uploads)
     - `ACCESS_TOKEN_EXPIRE_MINUTES` ➖ optional

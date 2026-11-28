@@ -201,6 +201,11 @@ export default function LoginPage() {
                   />
                 </div>
               </div>
+              <div className="flex justify-end -mt-1">
+                <Link href={`/${locale}/forgot-password`} className="text-xs font-medium text-primary hover:text-primary/80">
+                  Forgot password?
+                </Link>
+              </div>
               <div>
                 <Button
                   type="submit"

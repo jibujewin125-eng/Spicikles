@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime, timedelta, timezone
 
 import bcrypt as _bcrypt
@@ -8,12 +9,25 @@ from app.core.config import settings
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
+# bcrypt 4.x refuses inputs longer than 72 bytes. The public password policy
+# allows 128 characters (which can be more bytes), so pre-hash only over-long
+# inputs. Passwords within the limit are unchanged: existing hashes stay valid.
+_BCRYPT_MAX_BYTES = 72
+
+
+def _password_bytes(password: str) -> bytes:
+    raw = password.encode("utf-8")
+    if len(raw) > _BCRYPT_MAX_BYTES:
+        return hashlib.sha256(raw).hexdigest().encode("ascii")
+    return raw
+
+
 def hash_password(password: str) -> str:
-    return _bcrypt.hashpw(password.encode(), _bcrypt.gensalt()).decode()
+    return _bcrypt.hashpw(_password_bytes(password), _bcrypt.gensalt()).decode()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return _bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    return _bcrypt.checkpw(_password_bytes(plain_password), hashed_password.encode())
 
 
 def create_access_token(
