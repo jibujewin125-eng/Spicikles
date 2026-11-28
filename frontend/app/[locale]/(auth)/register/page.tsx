@@ -1,6 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState, FormEvent, useEffect, useRef } from "react";
+import { useCallback, useState, FormEvent, useEffect, useRef } from "react";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { useLocale } from "next-intl";
@@ -76,11 +76,11 @@ export default function RegisterPage() {
   const isPasswordValid = password.length >= 8;
   const isFormValid = isEmailValid && isPasswordValid && termsAccepted;
 
-  const showToast = (text: string) => {
+  const showToast = useCallback((text: string) => {
     setToast({ text, visible: true });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast((t) => ({ ...t, visible: false })), 3200);
-  };
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -226,17 +226,15 @@ export default function RegisterPage() {
             onClick={handleDemoLogin}
             className="text-[var(--text-primary)] font-semibold underline underline-offset-2 hover:text-[var(--brand-500)] transition-colors"
           >
-            {t("signIn")}
+            Sign in
           </Link>
         </p>
 
-        {/* Social buttons row */}
+        {/* Social buttons row - custom styled to match reference exactly */}
         <div className="grid grid-cols-2 gap-4 mb-7" role="group" aria-label="Sign up with a provider">
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="lg"
-            className="h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold"
+            className="h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold rounded-[15px] flex items-center justify-center px-4"
             onClick={() => handleSocialClick("Google")}
             disabled={loading}
           >
@@ -247,12 +245,10 @@ export default function RegisterPage() {
               <path fill="#EA4335" d="M12 6.28c1.43 0 2.71.49 3.72 1.47l2.79-2.79C16.84 3.37 14.63 2.4 12 2.4a9.74 9.74 0 0 0-8.7 5.38l3.24 2.52c.77-2.31 2.92-4.02 5.46-4.02Z" />
             </svg>
             <span>Continue with Google</span>
-          </Button>
-          <Button
+          </button>
+          <button
             type="button"
-            variant="outline"
-            size="lg"
-            className="h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold"
+            className="h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold rounded-[15px] flex items-center justify-center px-4"
             onClick={() => handleSocialClick("Apple")}
             disabled={loading}
           >
@@ -260,7 +256,7 @@ export default function RegisterPage() {
               <path d="M16.37 12.24c.02 2.13 1.87 2.84 1.89 2.85-.02.05-.3 1.03-.98 2.04-.59.87-1.21 1.73-2.18 1.75-.95.02-1.26-.56-2.35-.56-1.08 0-1.43.54-2.33.58-.94.04-1.65-.94-2.25-1.8-1.23-1.78-2.17-5.02-.91-7.21a3.48 3.48 0 0 1 2.93-1.78c.92-.02 1.79.62 2.35.62.55 0 1.59-.77 2.68-.66.46.02 1.76.18 2.59 1.39-.07.04-1.55.91-1.54 2.78ZM14.7 6.37c.49-.59.82-1.4.73-2.21-.71.03-1.57.47-2.08 1.06-.45.52-.85 1.34-.74 2.13.79.06 1.6-.4 2.09-.98Z" />
             </svg>
             <span>Continue with Apple</span>
-          </Button>
+          </button>
         </div>
 
         {/* Divider */}
@@ -331,6 +327,16 @@ export default function RegisterPage() {
             </div>
           </div>
 
+          {/* Forgot password entry point — no extra information is collected. */}
+          <div className="flex justify-end -mt-3">
+            <Link
+              href={`/${locale}/forgot-password`}
+              className="text-xs font-medium text-[var(--brand-500)] hover:underline transition-colors"
+            >
+              {t("forgotPassword")}
+            </Link>
+          </div>
+
           {/* Terms agreement */}
           <label
             htmlFor="terms-check"
@@ -367,21 +373,19 @@ export default function RegisterPage() {
             )}
             <span>
               I agree to the{" "}
-              <a
-                href="#"
+              <Link
+                href="/legal/terms"
                 className="text-[var(--text-primary)] underline underline-offset-3 hover:text-[var(--brand-500)] transition-colors"
-                onClick={handleLegalClick("Terms & Conditions")}
               >
                 Terms & Conditions
-              </a>{" "}
+              </Link>{" "}
               and{" "}
-              <a
-                href="#"
+              <Link
+                href="/legal/privacy"
                 className="text-[var(--text-primary)] underline underline-offset-3 hover:text-[var(--brand-500)] transition-colors"
-                onClick={handleLegalClick("Privacy Policy")}
               >
                 Privacy Policy
-              </a>
+              </Link>
               .
             </span>
           </label>
@@ -425,27 +429,24 @@ export default function RegisterPage() {
         {/* Footer legal links */}
         <p className="text-center text-xs text-[#8e968f] leading-relaxed mt-7">
           By creating an account, you agree to our{" "}
-          <a
-            href="#"
+          <Link
+            href="/legal/terms"
             className="text-[#c1c8c2] underline underline-offset-3 hover:text-[var(--brand-500)] transition-colors"
-            onClick={handleLegalClick("Terms & Conditions")}
           >
             Terms & Conditions
-          </a>{", "}
-          <a
-            href="#"
+          </Link>{", "}
+          <Link
+            href="/legal/acceptable-use"
             className="text-[#c1c8c2] underline underline-offset-3 hover:text-[var(--brand-500)] transition-colors"
-            onClick={handleLegalClick("Acceptable Use Policy")}
           >
             Acceptable Use Policy
-          </a>{", and "}
-          <a
-            href="#"
+          </Link>{", and "}
+          <Link
+            href="/legal/privacy"
             className="text-[#c1c8c2] underline underline-offset-3 hover:text-[var(--brand-500)] transition-colors"
-            onClick={handleLegalClick("Privacy Policy")}
           >
             Privacy Policy
-          </a>
+          </Link>
           .
         </p>
       </main>
