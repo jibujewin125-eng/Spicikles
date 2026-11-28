@@ -187,13 +187,36 @@ export default function RegisterPage() {
           background: linear-gradient(34deg, rgba(255,255,255,.01) 12%, rgba(198,205,200,.26) 45%, rgba(255,255,255,.065) 63%, rgba(0,0,0,.2) 82%);
           box-shadow: inset -14px 12px 38px rgba(255,255,255,.07), 20px -10px 80px rgba(0,0,0,.35);
         }
+
+        /* Mobile responsive styles (matching reference HTML) */
+        @media (max-width: 560px) {
+          .home-link { top: 19px; left: 18px; }
+          .page { width: min(100% - 40px, 512px); padding-top: 82px; padding-bottom: 26px; }
+          .brand-mark { margin-bottom: 21px; }
+          .social-row { gap: 10px; }
+          .social-button { padding: 0 8px; gap: 8px; font-size: 12px; }
+          .divider { margin: 23px 0; }
+          .field { margin-bottom: 16px; }
+          .submit-button { height: 49px; }
+          body::before { width: 100vw; height: 100vw; top: -65vw; right: -48vw; }
+          body::after { width: 100vw; height: 100vw; left: -62vw; bottom: -66vw; }
+        }
+
+        @media (max-height: 760px) and (min-width: 561px) {
+          .page { padding-top: 66px; }
+          .brand-mark { margin-bottom: 17px; }
+          .login-prompt { margin-bottom: 21px; }
+          .divider { margin: 21px 0; }
+          .field { margin-bottom: 16px; }
+          .footer { margin-top: 20px; }
+        }
       `}</style>
 
       {/* Home link - top left */}
       <a
         href={`/${locale}`}
         onClick={handleHomeClick}
-        className="fixed top-7 left-7 lg:top-8 lg:left-8 z-10 inline-flex items-center gap-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors text-sm font-medium"
+        className="home-link fixed top-7 left-7 lg:top-8 lg:left-8 z-10 inline-flex items-center gap-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors text-sm font-medium"
         aria-label={t("home")}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -202,11 +225,11 @@ export default function RegisterPage() {
         <span className="hidden sm:inline">{t("home")}</span>
       </a>
 
-      <main className="w-full max-w-[512px] mx-auto px-4" id="home">
+      <main className="page w-full max-w-[512px] mx-auto px-4" id="home">
         {/* Brand mark */}
         <div className="flex justify-center mb-6">
           <div
-            className="relative w-12 h-12 flex items-center justify-center rounded-2xl border border-white/14 bg-white/5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-sm"
+            className="brand-mark relative w-12 h-12 flex items-center justify-center rounded-2xl border border-white/14 bg-white/5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-sm"
             aria-label="Spicikles logo"
           >
             <BrandLogo variant="symbol" size={28} />
@@ -231,10 +254,10 @@ export default function RegisterPage() {
         </p>
 
         {/* Social buttons row - custom styled to match reference exactly */}
-        <div className="grid grid-cols-2 gap-4 mb-7" role="group" aria-label="Sign up with a provider">
+        <div className="social-row grid grid-cols-2 gap-4 mb-7" role="group" aria-label="Sign up with a provider">
           <button
             type="button"
-            className="h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold rounded-[15px] flex items-center justify-center px-4"
+            className="social-button h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold rounded-[15px] flex items-center justify-center px-4"
             onClick={() => handleSocialClick("Google")}
             disabled={loading}
           >
@@ -248,7 +271,7 @@ export default function RegisterPage() {
           </button>
           <button
             type="button"
-            className="h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold rounded-[15px] flex items-center justify-center px-4"
+            className="social-button h-12 min-h-[49px] gap-3 bg-[rgba(37,40,38,0.94)] border border-white/9 hover:bg-[var(--bg-surface)] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_5px_18px_rgba(0,0,0,0.12)] text-[var(--text-primary)] font-semibold rounded-[15px] flex items-center justify-center px-4"
             onClick={() => handleSocialClick("Apple")}
             disabled={loading}
           >
@@ -260,7 +283,7 @@ export default function RegisterPage() {
         </div>
 
         {/* Divider */}
-        <div className="flex items-center gap-4 text-[var(--text-muted)] text-sm mb-7" role="separator" aria-label="or">
+        <div className="divider flex items-center gap-4 text-[var(--text-muted)] text-sm mb-7" role="separator" aria-label="or">
           <span className="flex-1 h-px bg-white/12" />
           <span>or</span>
           <span className="flex-1 h-px bg-white/12" />
@@ -269,7 +292,7 @@ export default function RegisterPage() {
         {/* Form */}
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
           {/* Email field */}
-          <div>
+          <div className="field">
             <label htmlFor="email" className="block text-sm text-[#b8beb9] mb-2">
               Email
             </label>
@@ -291,7 +314,7 @@ export default function RegisterPage() {
           </div>
 
           {/* Password field */}
-          <div>
+          <div className="field">
             <label htmlFor="password" className="block text-sm text-[#b8beb9] mb-2">
               Password
             </label>
@@ -351,7 +374,7 @@ export default function RegisterPage() {
               checked={termsAccepted}
               onChange={(e) => setTermsAccepted(e.target.checked)}
               disabled={loading}
-              className="mt-0.5 flex-none w-5 h-5 appearance-none rounded-[6px] border border-white/20 bg-[rgba(21,25,22,0.8)] cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(34,197,94,0.8)] focus-visible:ring-offset-3 focus-visible:ring-offset-[var(--bg-canvas)]"
+              className="mt-0.5 flex-none w-6 h-6 sm:w-5 sm:h-5 appearance-none rounded-[6px] border border-white/20 bg-[rgba(21,25,22,0.8)] cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(34,197,94,0.8)] focus-visible:ring-offset-3 focus-visible:ring-offset-[var(--bg-canvas)]"
               style={{
                 backgroundColor: termsAccepted ? "rgb(34, 197, 94)" : "rgba(21, 25, 22, 0.8)",
                 borderColor: termsAccepted ? "rgb(34, 197, 94)" : "rgba(255, 255, 255, 0.2)",
@@ -398,7 +421,7 @@ export default function RegisterPage() {
             disabled={!isFormValid || !!rateLimitRetry}
             size="lg"
             className={cn(
-              "w-full h-[49px] rounded-[15px] font-semibold text-base transition-all duration-200",
+              "submit-button w-full h-[49px] rounded-[15px] font-semibold text-base transition-all duration-200",
               isFormValid && !loading && !rateLimitRetry
                 ? "bg-gradient-to-b from-[#39d56f] to-[#22b957] border border-[#42e47d]/50 text-[#041108] shadow-[0_7px_24px_rgba(24,180,82,0.16)] hover:from-[#4ae17e] hover:to-[#25c460] hover:-translate-y-0.5"
                 : "bg-gradient-to-b from-[rgba(29,33,30,0.74)] to-[rgba(19,22,20,0.8)] border border-white/2.5 text-[#626b64] cursor-not-allowed"
@@ -427,7 +450,7 @@ export default function RegisterPage() {
         </form>
 
         {/* Footer legal links */}
-        <p className="text-center text-xs text-[#8e968f] leading-relaxed mt-7">
+        <p className="footer text-center text-xs text-[#8e968f] leading-relaxed mt-7">
           By creating an account, you agree to our{" "}
           <Link
             href="/legal/terms"
