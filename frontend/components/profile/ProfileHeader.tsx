@@ -3,6 +3,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Shield, Sprout, TrendingUp } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { resolveUploadUrl } from "@/lib/backend-origin";
 
 interface ProfileHeaderProps {
   name: string;
@@ -27,7 +28,7 @@ export function ProfileHeader({ name, email, role, avatar_url, created_at }: Pro
       <CardContent className="p-6">
         <div className="flex items-center gap-5">
           <Avatar className="w-16 h-16 transition-transform duration-200 ease-out group-hover:scale-105">
-            {avatar_url && <AvatarImage src={avatar_url} alt={name} />}
+            {avatar_url && <AvatarImage src={resolveUploadUrl(avatar_url)} alt={name} />}
             <AvatarFallback className="bg-primary text-primary-foreground text-2xl font-bold">
               {name?.charAt(0)?.toUpperCase() || "U"}
             </AvatarFallback>

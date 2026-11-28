@@ -2,6 +2,7 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/components/ui/utils";
+import { resolveUploadUrl } from "@/lib/backend-origin";
 
 const SIZES = {
   xs: "w-6 h-6 text-[10px]",
@@ -23,9 +24,10 @@ interface UserAvatarProps {
  */
 export function UserAvatar({ name, avatar_url, size = "sm", className }: UserAvatarProps) {
   const initial = name?.trim().charAt(0).toUpperCase() || "U";
+  const resolvedAvatarUrl = resolveUploadUrl(avatar_url);
   return (
     <Avatar className={cn(SIZES[size], "shrink-0", className)}>
-      {avatar_url && <AvatarImage src={avatar_url} alt={name || "User"} />}
+      {resolvedAvatarUrl && <AvatarImage src={resolvedAvatarUrl} alt={name || "User"} />}
       <AvatarFallback className="bg-gradient-to-br from-[var(--cardamom)] to-[var(--primary-hover)] text-white font-bold">
         {initial}
       </AvatarFallback>

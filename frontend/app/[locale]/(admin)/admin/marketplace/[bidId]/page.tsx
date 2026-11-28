@@ -17,6 +17,7 @@ import { ArrowLeft, ImageOff, ShieldAlert, Store } from "lucide-react";
 
 import { adminApi } from "@/lib/admin";
 import { useAdminResource } from "@/hooks/useAdminResource";
+import { resolveUploadUrl } from "@/lib/backend-origin";
 import { useHasPermission } from "@/components/admin/AdminGuard";
 import { ConfirmDialog, ReasonDialog } from "@/components/admin/dialogs";
 import {
@@ -157,7 +158,7 @@ export default function AdminListingDetailPage() {
             <div className="border-t border-border p-4">
               <div className="relative h-40 w-full overflow-hidden rounded-lg border border-border">
                 <Image
-                  src={record.image_url}
+                  src={resolveUploadUrl(record.image_url)}
                   alt={`${record.commodity} listing image`}
                   fill
                   className="object-cover"

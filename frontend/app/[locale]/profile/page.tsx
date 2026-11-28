@@ -7,6 +7,7 @@ import { StoreInfo } from "@/components/profile/StoreInfo";
 import { TransactionHistory } from "@/components/profile/TransactionHistory";
 import { ExpressionHistory } from "@/components/profile/ExpressionHistory";
 import { VerifiedTraders } from "@/components/profile/VerifiedTraders";
+import { resolveUploadUrl } from "@/lib/backend-origin";
 
 // TOKEN_SYSTEM_REMOVED — tier and tokens_remaining removed from UserProfile.
 interface UserProfile {
@@ -135,7 +136,7 @@ export default function ProfilePage() {
           name={profile.name}
           email={profile.email}
           role={profile.role}
-          avatar_url={profile.avatar_url ?? user?.avatar_url}
+          avatar_url={resolveUploadUrl(profile.avatar_url ?? user?.avatar_url)}
           created_at={profile.created_at}
         />
 

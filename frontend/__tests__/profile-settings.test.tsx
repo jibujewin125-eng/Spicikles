@@ -143,7 +143,7 @@ describe("ProfileSettings", () => {
     await waitFor(() => expect(mocks.get).toHaveBeenCalled());
 
     const image = await screen.findByRole("img");
-    expect(image).toHaveAttribute("src", "/uploads/avatars/saved.jpg");
+    expect(image).toHaveAttribute("src", "https://spicikles.onrender.com/uploads/avatars/saved.jpg");
   });
 
   it("leaves the name and email for the Save button", async () => {

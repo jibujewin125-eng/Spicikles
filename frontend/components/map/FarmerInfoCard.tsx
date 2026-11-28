@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { sanitize } from "@/lib/sanitize";
 import { X, MapPin, Star, Phone, Navigation } from "lucide-react";
+import { resolveUploadUrl } from "@/lib/backend-origin";
 
 interface FarmerInfoCardProps {
   farmer: {
@@ -65,7 +66,7 @@ function CardContent({ farmer, onClose }: Omit<FarmerInfoCardProps, "onViewProfi
         <div className="flex items-start gap-3">
           <Avatar className="w-14 h-14 bg-card shadow-lg border-2 border-card flex-shrink-0">
             {farmer.profileImage && (
-              <AvatarImage src={sanitize(farmer.profileImage)} alt={sanitize(farmer.name)} />
+              <AvatarImage src={resolveUploadUrl(sanitize(farmer.profileImage))} alt={sanitize(farmer.name)} />
             )}
             <AvatarFallback className="bg-card text-xl font-bold text-primary">
               {sanitize(farmer.name).charAt(0).toUpperCase()}

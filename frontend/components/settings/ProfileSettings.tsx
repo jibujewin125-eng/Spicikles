@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { ImageUpload } from "@/components/ui/ImageUpload"
 import { toast } from "sonner"
+import { resolveUploadUrl } from "@/lib/backend-origin"
 
 interface ProfileData {
   name: string
@@ -129,7 +130,7 @@ export default function ProfileSettings() {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <ImageUpload
-          currentImage={avatarUrl}
+          currentImage={resolveUploadUrl(avatarUrl)}
           onUpload={handleImageUpload}
           onDelete={handleImageDelete}
         />
