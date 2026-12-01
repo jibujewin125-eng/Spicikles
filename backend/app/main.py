@@ -27,13 +27,18 @@ from app.routers import (
     auth,
     calendar,
     chat,
+    conversations,
     contact,
+    email,
+    email_webhooks,
     geo,
     help,
     marketplace,
     notifications,
     profit,
+    push,
     rates,
+    reports,
     reviews,
     scraper_health,
     settings as settings_router,
@@ -146,6 +151,12 @@ async def lifespan(app: FastAPI):
 
     start_scheduler()
 
+    # Notification outbox: transient provider failures are retried in the
+    # background so an email outage never breaks a marketplace operation.
+    from app.services.email.queue_worker import start_queue_worker
+
+    start_queue_worker()
+
     # The first scrape runs as a background task rather than being awaited here.
     #
     # Awaiting it made startup depend on several third-party price sites
@@ -162,6 +173,9 @@ async def lifespan(app: FastAPI):
         _startup_scrape.cancel()
         with suppress(asyncio.CancelledError):
             await _startup_scrape
+        from app.services.email.queue_worker import shutdown_queue_worker
+
+        shutdown_queue_worker()
         await close_redis()
 
 
@@ -313,8 +327,13 @@ _fastapi_app.include_router(analytics.router)
 _fastapi_app.include_router(users.router)
 _fastapi_app.include_router(notifications.router)
 _fastapi_app.include_router(chat.router)
+_fastapi_app.include_router(conversations.router)
 _fastapi_app.include_router(geo.router)
 _fastapi_app.include_router(settings_router.router)
+_fastapi_app.include_router(email.router)
+_fastapi_app.include_router(email_webhooks.router)
+_fastapi_app.include_router(push.router)
+_fastapi_app.include_router(reports.router)
 _fastapi_app.include_router(upload.router)
 _fastapi_app.include_router(scraper_health.router)
 # PAYMENT_GATE_REMOVED — _fastapi_app.include_router(payments.router) was here

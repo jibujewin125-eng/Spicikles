@@ -585,15 +585,33 @@ class MessageResponse(BaseModel):
 
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=5000)
+    client_message_id: str | None = Field(default=None, max_length=64)
+
+
+class ConversationMemberResponse(BaseModel):
+    user_id: str
+    joined_at: datetime
+    last_read_at: datetime | None = None
+    last_read_message_id: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ConversationResponse(BaseModel):
-    expression_id: str
-    bid_id: str
-    commodity: str
-    other_user_id: str
-    other_user_name: str
-    other_user_role: str
-    last_message: MessageResponse | None = None
-    unread_count: int = 0
-    updated_at: datetime | None = None
+    id: str
+    user_one_id: str
+    user_two_id: str
+    created_at: datetime
+    updated_at: datetime
+    last_message_id: str | None = None
+    members: list[ConversationMemberResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ConversationCreate(BaseModel):
+    recipient_id: str
+
+
+class ConversationReadRequest(BaseModel):
+    last_read_message_id: str

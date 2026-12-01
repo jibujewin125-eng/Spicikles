@@ -2,6 +2,7 @@ import secrets
 import string
 import uuid
 
+import sqlalchemy as sa
 from geoalchemy2 import Geography
 from sqlalchemy import (
     Boolean,
@@ -473,13 +474,84 @@ class Message(Base):
         ForeignKey("bid_expressions.id", ondelete="CASCADE"),
         nullable=False,
     )
+    client_message_id = Column(String(64), nullable=True)
     content = Column(Text, nullable=False)
     is_read = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    edited_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
 
     sender = relationship("User", foreign_keys=[sender_id], lazy="joined")
     receiver = relationship("User", foreign_keys=[receiver_id], lazy="joined")
     expression = relationship("BidExpression", back_populates="messages")
+
+    __table_args__ = (
+        sa.Index(
+            "ix_messages_sender_client_msg",
+            "sender_id",
+            "client_message_id",
+            unique=True,
+            postgresql_where=sa.text("client_message_id IS NOT NULL"),
+        ),
+        sa.Index("ix_messages_expression_created", "expression_id", "created_at"),
+    )
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_one_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    user_two_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_message_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("messages.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    members = relationship("ConversationMember", back_populates="conversation", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        sa.UniqueConstraint("user_one_id", "user_two_id", name="uq_conversations_users"),
+        sa.Index("ix_conversations_user_one", "user_one_id"),
+        sa.Index("ix_conversations_user_two", "user_two_id"),
+        sa.Index("ix_conversations_updated", "updated_at"),
+    )
+
+
+class ConversationMember(Base):
+    __tablename__ = "conversation_members"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    joined_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_read_at = Column(DateTime(timezone=True), nullable=True)
+    last_read_message_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("messages.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    conversation = relationship("Conversation", back_populates="members")
+
+    __table_args__ = (
+        sa.UniqueConstraint("conversation_id", "user_id", name="uq_conversation_members"),
+        sa.Index("ix_conversation_members_conversation", "conversation_id"),
+        sa.Index("ix_conversation_members_user", "user_id"),
+    )
 
 
 class TransactionLog(Base):
@@ -840,3 +912,230 @@ class AppReview(Base):
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+# ── Communication infrastructure ────────────────────────────────────────────
+#
+# These tables are server-only (REVOKE + FORCE RLS, no policies). All access
+# goes through the privileged backend connection. No authentication secret,
+# OTP, reset link or raw provider payload is ever stored here.
+
+
+class EmailLog(Base):
+    """One row per important outbound email, with delivery-status tracking.
+
+    ``sent_at`` means "Resend accepted the request", never "the recipient
+    read it". Actual delivery is reported by Resend webhooks and recorded in
+    ``email_events``. Provider identifiers and safe errors only — no tokens.
+    """
+
+    __tablename__ = "email_logs"
+    __table_args__ = (
+        Index("ix_email_logs_user_created", "user_id", "created_at"),
+        Index("ix_email_logs_status_created", "status", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    recipient_email = Column(String(255), nullable=False, index=True)
+    sender_email = Column(String(255), nullable=False)
+    email_type = Column(String(50), nullable=False, index=True)
+    subject = Column(String(500), nullable=False)
+    resend_email_id = Column(String(100), nullable=True, index=True)
+    status = Column(String(20), nullable=False, default="queued", index=True)
+    related_entity_type = Column(String(50), nullable=True)
+    related_entity_id = Column(String(120), nullable=True)
+    attempt_count = Column(Integer, nullable=False, default=0)
+    error_code = Column(String(50), nullable=True)
+    safe_error_message = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+    last_updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class EmailEvent(Base):
+    """A Resend lifecycle event for an email log (webhook-derived)."""
+
+    __tablename__ = "email_events"
+    __table_args__ = (
+        UniqueConstraint("resend_event_id", name="uq_email_events_resend_event"),
+        Index("ix_email_events_log", "email_log_id", "event_timestamp"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email_log_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("email_logs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    resend_event_id = Column(String(100), nullable=True, index=True)
+    event_type = Column(String(50), nullable=False, index=True)
+    event_timestamp = Column(DateTime(timezone=True), nullable=False)
+    safe_event_metadata = Column(JSONB, nullable=False, default=dict)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class EmailPreference(Base):
+    """Category-based email preferences. Security mail is never user-disableable."""
+
+    __tablename__ = "email_preferences"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    verification_enabled = Column(Boolean, nullable=False, default=True)
+    welcome_enabled = Column(Boolean, nullable=False, default=True)
+    bid_notifications_enabled = Column(Boolean, nullable=False, default=True)
+    message_notifications_enabled = Column(Boolean, nullable=False, default=True)
+    marketplace_updates_enabled = Column(Boolean, nullable=False, default=True)
+    account_activity_enabled = Column(Boolean, nullable=False, default=True)
+    admin_announcements_enabled = Column(Boolean, nullable=False, default=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class PushSubscription(Base):
+    """A browser/device Web Push subscription owned by one user."""
+
+    __tablename__ = "push_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "endpoint", name="uq_push_subscription_user_endpoint"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    endpoint = Column(Text, nullable=False)
+    p256dh = Column(Text, nullable=False)
+    auth = Column(Text, nullable=False)
+    user_agent = Column(String(400), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class NotificationOutbox(Base):
+    """Durable notification jobs processed asynchronously with bounded retries."""
+
+    __tablename__ = "notification_outbox"
+    __table_args__ = (
+        Index("ix_outbox_status_retry", "status", "next_retry_at"),
+        UniqueConstraint("idempotency_key", name="uq_outbox_idempotency"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    channel = Column(String(20), nullable=False)  # email | push | in_app
+    notification_type = Column(String(50), nullable=False)
+    payload = Column(JSONB, nullable=False, default=dict)
+    status = Column(String(20), nullable=False, default="pending", index=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=3)
+    next_retry_at = Column(DateTime(timezone=True), nullable=True)
+    error_message = Column(Text, nullable=True)
+    idempotency_key = Column(String(100), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class NotificationLog(Base):
+    """Delivery record for in-app/push notifications (no private payload)."""
+
+    __tablename__ = "notification_logs"
+    __table_args__ = (Index("ix_notification_logs_user", "user_id", "created_at"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    notification_type = Column(String(50), nullable=False)
+    channel = Column(String(20), nullable=False)
+    related_entity_type = Column(String(50), nullable=True)
+    related_entity_id = Column(String(120), nullable=True)
+    status = Column(String(20), nullable=False, default="sent")
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    error_message = Column(Text, nullable=True)
+
+
+class AdminAlert(Base):
+    """Internal alert for administrators; deduplicated by dedupe_key."""
+
+    __tablename__ = "admin_alerts"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_admin_alerts_dedupe"),
+        Index("ix_admin_alerts_open", "status", "severity", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    alert_type = Column(String(50), nullable=False, index=True)
+    severity = Column(String(20), nullable=False, default="informational")
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False, default="")
+    dedupe_key = Column(String(200), nullable=False)
+    status = Column(String(20), nullable=False, default="open")
+    related_entity_type = Column(String(50), nullable=True)
+    related_entity_id = Column(String(120), nullable=True)
+    email_sent = Column(Boolean, nullable=False, default=False)
+    acknowledged_by = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    acknowledged_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class IssueReport(Base):
+    """A farmer/trader-reported problem, visible to authorized administrators."""
+
+    __tablename__ = "issue_reports"
+    __table_args__ = (Index("ix_issue_reports_status", "status", "created_at"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    category = Column(String(50), nullable=False)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    page_url = Column(String(500), nullable=True)
+    screenshot_url = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="open")
+    severity = Column(String(20), nullable=False, default="medium")
+    admin_notes = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
