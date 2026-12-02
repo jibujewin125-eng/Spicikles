@@ -25,6 +25,7 @@ import {
   GaugeCircle,
   Inbox,
   LifeBuoy,
+  Mail,
   ScrollText,
   ShieldCheck,
   Siren,
@@ -84,6 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Operations",
     items: [
       { href: "/admin/announcements", label: "Announcements", icon: <Bell className="h-4 w-4" />, permission: "announcements.send" },
+      { href: "/admin/communications", label: "Communications", icon: <Mail className="h-4 w-4" />, permission: "notifications.manage" },
       { href: "/admin/settings", label: "Settings", icon: <Cog className="h-4 w-4" />, permission: "settings.read" },
       { href: "/admin/features", label: "Feature flags", icon: <ToggleLeft className="h-4 w-4" />, permission: "features.read" },
       { href: "/admin/emergency", label: "Emergency", icon: <Siren className="h-4 w-4" />, permission: "system.maintenance" },

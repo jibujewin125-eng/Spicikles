@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block body %}
+<p>Admin,</p>
+<p><strong>{{ alert_type }}</strong> ({{ severity }}): {{ details }}</p>
+{% endblock %}
+{% block action %}
+<tr><td style="padding:8px 0 20px;"><a href="{{ admin_url }}" style="display:inline-block;background:#22C55E;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 24px;border-radius:8px;">Open Admin Console</a></td></tr>
+{% endblock %}

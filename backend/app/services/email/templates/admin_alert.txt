@@ -1,0 +1,3 @@
+Admin alert: {{ alert_type }} ({{ severity }})
+{{ details }}
+{{ admin_url }}

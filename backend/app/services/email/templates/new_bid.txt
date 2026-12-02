@@ -1,0 +1,4 @@
+Hi {{ user_name }},
+
+A trader bid ₹{{ price_per_kg }}/kg on your {{ commodity }} listing.
+View it at {{ bid_url }}

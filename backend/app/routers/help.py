@@ -237,6 +237,28 @@ async def submit_ticket(
         status="open",
     )
     db.add(ticket)
+    await db.flush()
+
+    from app.services.email.email_queue import enqueue
+
+    await enqueue(
+        db,
+        channel="email",
+        notification_type="support_confirmation",
+        payload={
+            "recipient": normalized_email,
+            "subject": "We received your Spicikles support request",
+            "template_name": "support_confirmation",
+            "context": {
+                "user_name": (linked_user.name if linked_user else "there")
+                or "there",
+                "ticket_id": str(ticket.id)[:8],
+                "topic": body.topic,
+            },
+        },
+        idempotency_key=f"support-confirm:{ticket.id}",
+        user_id=linked_user.id if linked_user else None,
+    )
     await db.commit()
 
     # Content and addresses are redacted from logs; only the shape is recorded.

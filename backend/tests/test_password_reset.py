@@ -19,7 +19,7 @@ from sqlalchemy import Select, Update
 from app.core.auth import hash_password, verify_password
 from app.core.database import get_db
 from app.core.request_limits import check_request_limit
-from app.models import PasswordResetToken, User
+from app.models import NotificationOutbox, PasswordResetToken, User
 from app.routers import auth
 from app.services.password_reset_service import (
     build_reset_url,
@@ -42,6 +42,7 @@ class _User:
     def __init__(self, password="OldPass123!"):
         self.id = uuid.uuid4()
         self.email = "user@example.com"
+        self.name = "Test User"
         self.password_hash = hash_password(password)
         self.deleted_at = None
         self.token_version = 0
@@ -75,6 +76,8 @@ class _FakeDB:
             entity = statement.column_descriptions[0]["entity"]
             if entity is User:
                 return _Result(self.user)
+            if entity is NotificationOutbox:
+                return _Result(None)
             if entity is PasswordResetToken:
                 token = self.token
                 if token is None or token.used_at is not None:
@@ -101,6 +104,9 @@ class _FakeDB:
     def add(self, obj):
         # SQLAlchemy's AsyncSession.add is synchronous.
         self.added.append(obj)
+
+    async def flush(self):
+        return None
 
     async def commit(self):
         self.commits += 1

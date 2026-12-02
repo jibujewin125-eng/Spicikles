@@ -13,6 +13,7 @@ from fastapi import APIRouter
 from app.routers.admin import (
     announcements,
     audit,
+    communications,
     config,
     moderation,
     overview,
@@ -42,6 +43,7 @@ router.include_router(support.router)
 router.include_router(config.router)
 router.include_router(moderation.router)
 router.include_router(announcements.router)
+router.include_router(communications.router)
 router.include_router(search.router)
 
 __all__ = ["router"]

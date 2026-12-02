@@ -1,0 +1,3 @@
+Hi {{ user_name }},
+
+We received your support request about {{ topic }} (ticket {{ ticket_id }}).

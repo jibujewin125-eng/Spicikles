@@ -1,0 +1,6 @@
+Hi {{ user_name }},
+
+Your Spicikles verification code is: {{ otp }}
+It expires in {{ expiry_minutes }} minutes.
+
+If you didn't request this, you can ignore this email.

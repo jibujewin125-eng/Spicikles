@@ -190,6 +190,44 @@ async def register(
         )
         db.add(trader)
 
+    # Welcome and admin-alert jobs are written in the same transaction as the
+    # account. A mail outage can never roll back registration.
+    from app.services.email.email_queue import enqueue
+
+    await enqueue(
+        db,
+        channel="email",
+        notification_type="welcome",
+        payload={
+            "recipient": user.email,
+            "subject": f"Welcome to {settings.app_name}",
+            "template_name": "welcome",
+            "context": {
+                "user_name": user.name or user.email.split("@")[0],
+                "role": user.role,
+            },
+        },
+        idempotency_key=f"welcome:{user.id}",
+        user_id=user.id,
+    )
+    await enqueue(
+        db,
+        channel="email",
+        notification_type="admin_alert",
+        payload={
+            "recipient": settings.alert_email_to,
+            "subject": f"[{settings.app_name}] New user registration",
+            "template_name": "admin_alert",
+            "context": {
+                "alert_type": "new_registration",
+                "severity": "informational",
+                "details": f"A new {user.role} account was registered.",
+            },
+        },
+        idempotency_key=f"registration-alert:{user.id}",
+        user_id=None,
+    )
+
     await db.commit()
     await db.refresh(user)
 
@@ -469,6 +507,25 @@ async def reset_password(
         )
         .values(used_at=now)
         .execution_options(synchronize_session=False)
+    )
+
+    from app.services.email.email_queue import enqueue
+
+    await enqueue(
+        db,
+        channel="email",
+        notification_type="password_changed",
+        payload={
+            "recipient": user.email,
+            "subject": f"Your {settings.app_name} password was reset",
+            "template_name": "password_changed",
+            "context": {
+                "user_name": user.name or user.email.split("@")[0],
+                "changed_at": now.isoformat(),
+            },
+        },
+        idempotency_key=f"password-reset-confirm:{token_row.id}",
+        user_id=user.id,
     )
     await db.commit()
 
@@ -908,6 +965,7 @@ async def get_me(
 @router.post("/change-password", response_model=dict)
 async def change_password(
     body: PasswordChangeRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -968,6 +1026,44 @@ async def change_password(
         )
         .values(used_at=datetime.now(UTC))
         .execution_options(synchronize_session=False)
+    )
+
+    from app.services.email.email_queue import enqueue
+
+    changed_at = datetime.now(UTC).isoformat()
+    await enqueue(
+        db,
+        channel="email",
+        notification_type="password_changed",
+        payload={
+            "recipient": current_user.email,
+            "subject": f"Your {settings.app_name} password was changed",
+            "template_name": "password_changed",
+            "context": {
+                "user_name": current_user.name or current_user.email.split("@")[0],
+                "changed_at": changed_at,
+            },
+        },
+        idempotency_key=f"password-changed:{current_user.id}:{changed_at}",
+        user_id=current_user.id,
+    )
+    await enqueue(
+        db,
+        channel="email",
+        notification_type="security_alert",
+        payload={
+            "recipient": current_user.email,
+            "subject": f"{settings.app_name} account security notice",
+            "template_name": "account_security",
+            "context": {
+                "user_name": current_user.name or current_user.email.split("@")[0],
+                "event_type": "Password change",
+                "event_time": changed_at,
+                "ip_address": request.client.host if request.client else "unknown",
+            },
+        },
+        idempotency_key=f"password-security:{current_user.id}:{changed_at}",
+        user_id=current_user.id,
     )
     await db.commit()
     return {"id": str(current_user.id), "updated": True}

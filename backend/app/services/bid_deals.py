@@ -148,6 +148,43 @@ async def notify_expression_transition(
                         "commodity": bid.commodity,
                     },
                 )
+        # Email + push jobs for the same real event. Idempotency keys use the
+        # expression and status so retries never produce duplicate mail.
+        from app.core.config import settings
+        from app.services.email.email_queue import enqueue
+
+        if farmer_user and status in ("contacted", "declined", "transacted"):
+            await enqueue(
+                db,
+                channel="email",
+                notification_type="bid_update",
+                payload={
+                    "recipient": farmer_user.email,
+                    "subject": f"{settings.app_name}: your {bid.commodity} bid was {status}",
+                    "template_name": "bid_update",
+                    "context": {
+                        "user_name": farmer_name,
+                        "commodity": bid.commodity,
+                        "price_per_kg": str(bid.bid_price_per_kg),
+                        "status": status,
+                        "bid_url": f"{settings.password_reset_base_url}/en/bids",
+                    },
+                },
+                idempotency_key=f"bid-email:{expression.id}:{status}:farmer",
+                user_id=farmer_user.id,
+            )
+            await enqueue(
+                db,
+                channel="push",
+                notification_type="bid_update",
+                payload={
+                    "title": f"Bid {status}",
+                    "body": f"Your {bid.commodity} expression was {status}.",
+                    "url": "/en/bids",
+                },
+                idempotency_key=f"bid-push:{expression.id}:{status}:farmer",
+                user_id=farmer_user.id,
+            )
     except Exception:  # noqa: BLE001 — the status update itself is already
         # committed; a failed notification must not fail the request.
         logger.warning("Status-change notification failed", exc_info=True)

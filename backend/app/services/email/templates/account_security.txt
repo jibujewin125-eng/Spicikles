@@ -1,0 +1,4 @@
+Hi {{ user_name }},
+
+{{ event_type }} was detected at {{ event_time }} from {{ ip_address }}.
+If this wasn't you, reset your password immediately.

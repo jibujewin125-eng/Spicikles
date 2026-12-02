@@ -1,0 +1,4 @@
+Hi {{ user_name }},
+
+Your bid on {{ commodity }} at ₹{{ price_per_kg }}/kg was {{ status }}.
+{{ bid_url }}

@@ -1,0 +1,4 @@
+Hi {{ user_name }},
+
+Welcome to Spicikles! Your {{ role }} account is ready.
+Open {{ dashboard_url }} to get started.

@@ -1,0 +1,4 @@
+Hi {{ user_name }},
+
+New message from {{ sender_name }}: {{ preview }}
+Open {{ thread_url }} to reply.

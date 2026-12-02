@@ -16,15 +16,22 @@ pytest.importorskip("aiosqlite")
 
 from fastapi import FastAPI  # noqa: E402
 from sqlalchemy import select  # noqa: E402
+from sqlalchemy.dialects.postgresql import JSONB  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
+from sqlalchemy.ext.compiler import compiles  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 from app.core.auth import hash_password, verify_password  # noqa: E402
 from app.core.database import Base, get_db  # noqa: E402
-from app.models import ActiveSession, PasswordResetToken, User  # noqa: E402
+from app.models import ActiveSession, NotificationOutbox, PasswordResetToken, User  # noqa: E402
 from app.routers import auth  # noqa: E402
 from app.services.password_reset_service import hash_reset_token  # noqa: E402
 from app.services.resend_email_service import get_resend_email_sender  # noqa: E402
+
+
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(type_, compiler, **kw):
+    return "JSON"
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +53,12 @@ async def database():
         poolclass=StaticPool,
         connect_args={"check_same_thread": False},
     )
-    tables = [User.__table__, PasswordResetToken.__table__, ActiveSession.__table__]
+    tables = [
+        User.__table__,
+        PasswordResetToken.__table__,
+        ActiveSession.__table__,
+        NotificationOutbox.__table__,
+    ]
     async with engine.begin() as connection:
         await connection.run_sync(
             lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables)

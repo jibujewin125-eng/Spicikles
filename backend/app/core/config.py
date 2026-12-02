@@ -37,9 +37,25 @@ class Settings(BaseSettings):
     # secret: it is never sent to the browser and never written to a log.
     resend_api_key: str = ""
     email_from: str = "onboarding@resend.dev"
+    email_support: str = "support@yourdomain.com"
+    email_contact: str = "contact@yourdomain.com"
+    email_security: str = "security@yourdomain.com"
     frontend_base_url: str = ""
     password_reset_ttl_minutes: int = 20
     password_reset_locale: str = "en"
+
+    # Resend webhook verification (Svix signature)
+    resend_webhook_secret: str = ""
+
+    # Web Push (VAPID) — backend-only secrets
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@yourdomain.com"
+
+    # Email queue configuration
+    email_queue_batch_size: int = 10
+    email_queue_max_retries: int = 3
+    email_queue_base_delay_seconds: int = 60
 
     frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000"

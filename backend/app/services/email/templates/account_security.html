@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<p>Hi {{ user_name }},</p>
+<p>{{ event_type }} was detected on your Spicikles account.</p>
+<p>Time: {{ event_time }}<br />IP: {{ ip_address }}</p>
+<p>If this wasn't you, reset your password immediately.</p>
+{% endblock %}
