@@ -77,7 +77,7 @@ export default function ConversationPage() {
   }, [expressionId, user]);
 
   return (
-    <div className="animate-in h-full flex flex-col">
+    <div className="messaging-dark animate-in flex h-full flex-col bg-[var(--bg-canvas)]">
       <ChatHeader
         conversation={conv}
         online={online}

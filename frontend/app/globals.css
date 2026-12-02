@@ -212,6 +212,35 @@
   color: var(--text-primary);
 }
 
+/* Messaging surfaces follow the reference mock's dark canvas regardless of
+   the app-wide theme choice. Scoped so the rest of the app is untouched. */
+.messaging-dark {
+  color-scheme: dark;
+  color: var(--text-primary);
+  --bg-canvas-hsl: 0 0% 3.5%;
+  --bg-canvas: #090909;
+  --bg-surface: #141414;
+  --bg-elevated: #1f1f1f;
+  --bg-hover: rgba(243, 243, 233, 0.06);
+  --text-primary: #f5f5f4;
+  --text-secondary: #a8a29e;
+  --text-muted: #78716c;
+  --border-color: #3a3532;
+  --border-strong: #333333;
+  --background: var(--bg-canvas-hsl);
+  --foreground: 30 8% 96%;
+  --card: 25 8% 13%;
+  --card-foreground: 30 8% 96%;
+  --popover: 25 8% 13%;
+  --popover-foreground: 30 8% 96%;
+  --secondary: 25 6% 16%;
+  --secondary-foreground: 30 8% 96%;
+  --muted: 25 6% 18%;
+  --muted-foreground: 30 3% 54%;
+  --border: 30 4% 22%;
+  --input: 25 6% 16%;
+}
+
 @layer base {
   * {
     box-sizing: border-box;

@@ -124,7 +124,12 @@ function useWidgetVisibility(pathname: string | null): { hidden: boolean; aboveM
   return React.useMemo(() => {
     if (!pathname) return { hidden: true, aboveMobileNav: false };
     const path = stripLocale(pathname);
-    const hidden = path === "/admin" || path.startsWith("/admin/");
+    // Chat threads have their own bottom composer; the floating launcher
+    // would cover the send button on small screens.
+    const hidden =
+      path === "/admin" ||
+      path.startsWith("/admin/") ||
+      path.startsWith("/messages/inbox");
     const isLanding = landingRoutes.includes(path);
     const isAuth = authRoutes.includes(path);
     // AppShell renders BottomNav below lg on everything that is not landing

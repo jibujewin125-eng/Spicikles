@@ -63,7 +63,7 @@ export default function AdminMessagesPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-full space-y-6 bg-background p-4 text-foreground sm:p-6">
       <AdminPageHeader
         title="Messages"
         description="Read-only conversation monitoring. Every thread view is recorded in the audit log."

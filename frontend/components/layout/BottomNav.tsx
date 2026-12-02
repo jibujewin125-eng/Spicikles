@@ -10,6 +10,7 @@ interface BottomNavProps {
 
 export function BottomNav({ locale }: BottomNavProps) {
   const pathname = usePathname();
+  const onMessaging = pathname.includes("/messages");
   const { user, loading } = useAuth();
 
   const isActive = (href: string) => {
@@ -42,14 +43,14 @@ export function BottomNav({ locale }: BottomNavProps) {
 
   if (loading || !tabs) {
     return (
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.12)]">
+      <nav className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] ${onMessaging ? "messaging-dark " : ""}bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.12)]`}>
         <div className="h-[68px]" aria-hidden="true" />
       </nav>
     );
   }
 
   return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.12)]">
+    <nav className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] ${onMessaging ? "messaging-dark " : ""}bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.12)]`}>
       <div className="flex items-center justify-around h-[68px] px-1">
         {tabs.map((tab, i) => {
           const active = tab.center ? isActive(centerHref) : isActive(tab.href);
