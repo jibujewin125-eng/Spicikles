@@ -49,7 +49,7 @@ describe("BottomNav", () => {
     render(<BottomNav locale="en" />);
     expect(screen.getByText("Home")).toBeTruthy();
     expect(screen.getByText("Market")).toBeTruthy();
-    expect(screen.getByText("Calendar")).toBeTruthy();
+    expect(screen.getByText("Messages")).toBeTruthy();
     expect(screen.getByText("Profile")).toBeTruthy();
   });
 

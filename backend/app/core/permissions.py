@@ -57,6 +57,7 @@ ANNOUNCEMENTS_SEND = "announcements.send"
 HEALTH_READ = "health.read"
 SYSTEM_MAINTENANCE = "system.maintenance"
 NOTIFICATIONS_MANAGE = "notifications.manage"
+MESSAGES_READ = "messages.read"
 SUPPORT_READ = "support.read"
 SUPPORT_MANAGE = "support.manage"
 
@@ -92,6 +93,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         HEALTH_READ,
         SYSTEM_MAINTENANCE,
         NOTIFICATIONS_MANAGE,
+        MESSAGES_READ,
         SUPPORT_READ,
         SUPPORT_MANAGE,
         REVIEWS_READ,
@@ -129,6 +131,7 @@ _READ_BASELINE: frozenset[str] = frozenset(
         REPORTS_READ,
         ANALYTICS_READ,
         HEALTH_READ,
+        MESSAGES_READ,
     }
 )
 
@@ -188,6 +191,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             REPORTS_MANAGE,
             SUPPORT_READ,
             SUPPORT_MANAGE,
+            MESSAGES_READ,
             REVIEWS_READ,
         }
     ),

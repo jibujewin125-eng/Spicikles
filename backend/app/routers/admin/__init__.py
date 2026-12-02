@@ -15,6 +15,7 @@ from app.routers.admin import (
     audit,
     communications,
     config,
+    messages,
     moderation,
     overview,
     reports,
@@ -38,6 +39,7 @@ router.include_router(users.router)
 router.include_router(traders.router)
 router.include_router(staff.router)
 router.include_router(audit.router)
+router.include_router(messages.router)
 router.include_router(reports.router)
 router.include_router(support.router)
 router.include_router(config.router)

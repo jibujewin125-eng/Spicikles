@@ -1,5 +1,12 @@
 import { api } from "./api";
 
+export interface OfferData {
+  price_per_kg: string;
+  quantity_kg: string;
+  pickup_place: string;
+  note?: string | null;
+}
+
 export interface MessageData {
   id: string;
   sender_id: string;
@@ -8,8 +15,14 @@ export interface MessageData {
   receiver_id: string;
   expression_id: string;
   content: string;
+  message_type?: "text" | "offer";
+  offer?: OfferData | null;
+  offer_status?: "pending" | "accepted" | "countered" | "declined" | null;
+  client_message_id?: string | null;
   is_read: boolean;
   created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
   status?: "sending" | "sent" | "read";
 }
 
@@ -20,6 +33,11 @@ export interface ConversationData {
   other_user_id: string;
   other_user_name: string;
   other_user_role: string;
+  other_user_avatar_url?: string | null;
+  other_user_location?: string | null;
+  expression_status?: string;
+  yield_qty_kg?: string;
+  bid_price_per_kg?: string;
   last_message: MessageData | null;
   unread_count: number;
   updated_at: string | null;
@@ -153,11 +171,52 @@ export async function fetchConversation(
       other_user_id: data.other_user_id as string,
       other_user_name: data.other_user_name as string,
       other_user_role: data.other_user_role as string,
+      other_user_avatar_url: data.other_user_avatar_url as string | null,
+      other_user_location: data.other_user_location as string | null,
+      expression_status: data.expression_status as string,
+      yield_qty_kg: data.yield_qty_kg as string,
+      bid_price_per_kg: data.bid_price_per_kg as string,
       last_message: null,
       unread_count: 0,
       updated_at: null,
     };
   } catch (err) {
     throw toChatError(err, "Couldn't load this conversation");
+  }
+}
+
+export async function sendOffer(
+  expressionId: string,
+  payload: {
+    price_per_kg: number;
+    quantity_kg: number;
+    pickup_place: string;
+    note?: string;
+    client_message_id?: string;
+  }
+): Promise<MessageData> {
+  try {
+    return await api.post<MessageData>(
+      `/chat/conversations/${expressionId}/offers`,
+      payload
+    );
+  } catch (err) {
+    throw toChatError(err, "Couldn't send the offer");
+  }
+}
+
+export async function respondToOffer(
+  expressionId: string,
+  offerId: string,
+  decision: "accept" | "counter",
+  counterPrice?: number
+): Promise<{ status: string; expression_status: string; message: string }> {
+  try {
+    return await api.post(`/chat/conversations/${expressionId}/offers/${offerId}/respond`, {
+      decision,
+      counter_price_per_kg: decision === "counter" ? counterPrice : undefined,
+    });
+  } catch (err) {
+    throw toChatError(err, "Couldn't respond to the offer");
   }
 }

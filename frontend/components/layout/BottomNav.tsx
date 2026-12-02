@@ -2,7 +2,7 @@
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { Home, ShoppingBag, Plus, BarChart3, User, MapPin, ListOrdered, Calendar, Calculator, MessageSquare } from "lucide-react";
+import { Home, ShoppingBag, Plus, BarChart3, User, MapPin, ListOrdered, Calculator, MessageSquare } from "lucide-react";
 
 interface BottomNavProps {
   locale: string;
@@ -33,7 +33,7 @@ export function BottomNav({ locale }: BottomNavProps) {
     { href: "/dashboard", icon: Home, label: "Home" },
     { href: "/marketplace", icon: ShoppingBag, label: "Market" },
     { href: "", icon: Calculator, label: "Profit Analyser", center: true },
-    { href: "/calendar", icon: Calendar, label: "Calendar" },
+    { href: "/messages/inbox", icon: MessageSquare, label: "Messages" },
     { href: "/profile", icon: User, label: "Profile" },
   ];
 

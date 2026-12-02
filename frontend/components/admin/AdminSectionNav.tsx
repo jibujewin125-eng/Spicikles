@@ -26,6 +26,7 @@ import {
   Inbox,
   LifeBuoy,
   Mail,
+  MessageSquare,
   ScrollText,
   ShieldCheck,
   Siren,
@@ -79,6 +80,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/marketplace", label: "Listings", icon: <Store className="h-4 w-4" />, permission: "listings.read" },
       { href: "/admin/trading", label: "Trading", icon: <BarChart3 className="h-4 w-4" />, permission: "trading.read" },
       { href: "/admin/reports", label: "Reports", icon: <LifeBuoy className="h-4 w-4" />, permission: "reports.read" },
+      { href: "/admin/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" />, permission: "messages.read" },
     ],
   },
   {

@@ -2,9 +2,11 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Send, Loader2, Check, CheckCheck, AlertCircle, RefreshCw } from "lucide-react";
 import { cn } from "@/components/ui/utils";
-import { fetchMessages, sendMessage } from "@/lib/chat";
-import type { MessageData } from "@/lib/chat";
+import { fetchMessages, sendMessage, sendOffer, respondToOffer } from "@/lib/chat";
+import type { ConversationData, MessageData } from "@/lib/chat";
 import { onSocketEvent, emitTypingStart, emitTypingStop, emitMarkRead } from "@/lib/socket";
+import { OfferCard } from "./OfferCard";
+import { Button } from "@/components/ui/button";
 
 function timeAgo(dateString: string): string {
   const now = new Date();
@@ -35,9 +37,17 @@ interface ChatThreadProps {
   expressionId: string;
   userId: string;
   otherUserName: string;
+  conversation?: ConversationData;
+  isFarmer?: boolean;
 }
 
-export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadProps) {
+export function ChatThread({
+  expressionId,
+  userId,
+  otherUserName,
+  conversation: _conversation,
+  isFarmer = false,
+}: ChatThreadProps) {
   const [messages, setMessages] = useState<MessageData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +56,12 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
   const [hasMore, setHasMore] = useState(false);
   const [sendPulse, setSendPulse] = useState(false);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerError, setOfferError] = useState<string | null>(null);
+  const [showOfferForm, setShowOfferForm] = useState(false);
+  const [offerPrice, setOfferPrice] = useState("");
+  const [offerQty, setOfferQty] = useState("");
+  const [offerPlace, setOfferPlace] = useState("");
   const [lastExpressionId, setLastExpressionId] = useState(expressionId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -180,6 +196,83 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
     }
   }, [expressionId]);
 
+  const handleSendOffer = async () => {
+    const price = Number(offerPrice);
+    const qty = Number(offerQty);
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(qty) || qty <= 0) {
+      setOfferError("Enter a valid price and quantity");
+      return;
+    }
+    if (offerPlace.trim().length < 2) {
+      setOfferError("Enter the pickup place");
+      return;
+    }
+    setOfferBusy(true);
+    setOfferError(null);
+    try {
+      const msg = await sendOffer(expressionId, {
+        price_per_kg: price,
+        quantity_kg: qty,
+        pickup_place: offerPlace.trim(),
+      });
+      setMessages((prev) => [...prev, msg]);
+      setShowOfferForm(false);
+      setOfferPrice("");
+      setOfferQty("");
+      setOfferPlace("");
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    } catch (err: any) {
+      setOfferError(err?.message || "Could not send the offer");
+    } finally {
+      setOfferBusy(false);
+    }
+  };
+
+  const handleOfferResponse = async (
+    offerId: string,
+    decision: "accept" | "counter",
+  ) => {
+    if (offerBusy) return;
+    setOfferBusy(true);
+    setOfferError(null);
+    try {
+      const res = await respondToOffer(expressionId, offerId, decision);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === offerId
+            ? {
+                ...m,
+                offer_status:
+                  decision === "accept" ? "accepted" : "countered",
+              }
+            : m,
+        ),
+      );
+      if (decision === "counter" && res.message) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `system-${Date.now()}`,
+            sender_id: userId,
+            sender_name: "",
+            sender_role: "",
+            receiver_id: "",
+            expression_id: expressionId,
+            content: res.message,
+            is_read: false,
+            created_at: new Date().toISOString(),
+            status: "sent",
+          },
+        ]);
+      }
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    } catch (err: any) {
+      setOfferError(err?.message || "Could not respond to the offer");
+    } finally {
+      setOfferBusy(false);
+    }
+  };
+
   const handleSend = async () => {
     const content = inputValue.trim();
     if (!content || sending) return;
@@ -296,6 +389,11 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
 
   return (
     <div className="flex flex-col h-full">
+      {offerError && (
+        <p className="px-4 py-2 text-xs text-destructive" role="alert">
+          {offerError}
+        </p>
+      )}
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -325,35 +423,43 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
         {messages.map((msg) => {
           const isMine = msg.sender_id === userId;
           const status = (msg as any).status;
+          const row = cn("flex min-w-0", isMine ? "justify-end" : "justify-start");
+          if (msg.message_type === "offer") {
+            return (
+              <div key={msg.id} className={row}>
+                <div className="w-[280px] max-w-full">
+                  <OfferCard
+                    message={msg}
+                    canRespond={isFarmer}
+                    busy={offerBusy}
+                    onAccept={() => handleOfferResponse(msg.id, "accept")}
+                    onCounter={() => handleOfferResponse(msg.id, "counter")}
+                  />
+                  <p className="mt-1 text-right text-[10px] text-muted-foreground">
+                    {timeAgo(msg.created_at)}
+                  </p>
+                </div>
+              </div>
+            );
+          }
           return (
-            <div
-              key={msg.id}
-              className={cn("flex min-w-0", isMine ? "justify-end" : "justify-start")}
-            >
+            <div key={msg.id} className={row}>
               <div
                 className={cn(
                   "max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words transition-opacity",
                   isMine
-                    ? "bg-gradient-to-r from-accent/90 to-accent-hover/90 text-white rounded-br-md"
+                    ? "bg-primary text-primary-foreground rounded-br-md"
                     : "bg-muted/40 border border-border text-foreground rounded-bl-md",
                   status === "sending" && "opacity-60"
                 )}
               >
                 <p className="break-words">{msg.content}</p>
-                {/* Long unbroken strings (URLs, codes) still overflow the 75%
-                    bubble — give the row a hard break-all safeguard. */}
-                <div className={cn(
-                  "flex items-center gap-1 mt-1",
-                  isMine ? "justify-end" : "justify-start"
-                )}>
-                  <p className={cn(
-                    "text-[10px] opacity-70 break-all",
-                    isMine ? "text-white/70" : "text-muted-foreground"
-                  )}>
+                <div className={cn("flex items-center gap-1 mt-1", isMine ? "justify-end" : "justify-start")}>
+                  <p className={cn("text-[10px] opacity-70 break-all", isMine ? "text-primary-foreground/70" : "text-muted-foreground")}>
                     {timeAgo(msg.created_at)}
                   </p>
                   {isMine && (
-                    <span className="text-white/70">
+                    <span className={isMine ? "text-primary-foreground/70" : ""}>
                       {status === "sending" ? (
                         <Loader2 size={12} className="animate-spin" />
                       ) : msg.is_read ? (
@@ -377,6 +483,55 @@ export function ChatThread({ expressionId, userId, otherUserName }: ChatThreadPr
         <div ref={bottomRef} />
       </div>
 
+      {!isFarmer && (
+        <div className="border-t border-border bg-background px-4 py-3">
+          {showOfferForm ? (
+            <div className="mx-auto grid w-full max-w-3xl gap-2 sm:grid-cols-3">
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={offerPrice}
+                onChange={(e) => setOfferPrice(e.target.value)}
+                placeholder="Price ₹/kg"
+                aria-label="Offer price per kg"
+                className="h-10 rounded-xl border border-border bg-muted/30 px-3 text-sm text-foreground"
+              />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={offerQty}
+                onChange={(e) => setOfferQty(e.target.value)}
+                placeholder="Quantity kg"
+                aria-label="Offer quantity in kg"
+                className="h-10 rounded-xl border border-border bg-muted/30 px-3 text-sm text-foreground"
+              />
+              <input
+                type="text"
+                value={offerPlace}
+                onChange={(e) => setOfferPlace(e.target.value)}
+                placeholder="Pickup place"
+                aria-label="Pickup place"
+                maxLength={200}
+                className="h-10 rounded-xl border border-border bg-muted/30 px-3 text-sm text-foreground"
+              />
+              <div className="flex gap-2 sm:col-span-3">
+                <Button type="button" size="sm" onClick={handleSendOffer} disabled={offerBusy}>
+                  {offerBusy ? "Sending…" : "Send offer"}
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setShowOfferForm(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button type="button" size="sm" variant="outline" onClick={() => setShowOfferForm(true)}>
+              Send offer
+            </Button>
+          )}
+        </div>
+      )}
       <div className="border-t border-border bg-background p-3">
         <div className="mx-auto w-full max-w-3xl lg:max-w-5xl">
           <div className="flex items-end rounded-xl bg-muted/30 border border-border">

@@ -7,6 +7,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    condecimal,
     model_validator,
 )
 
@@ -586,6 +587,25 @@ class MessageResponse(BaseModel):
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=5000)
     client_message_id: str | None = Field(default=None, max_length=64)
+
+
+class OfferCreate(BaseModel):
+    price_per_kg: condecimal(gt=0)
+    quantity_kg: condecimal(gt=0)
+    pickup_place: str = Field(min_length=2, max_length=200)
+    note: str | None = Field(default=None, max_length=500)
+    client_message_id: str | None = Field(default=None, max_length=64)
+
+
+class OfferRespond(BaseModel):
+    decision: Literal["accept", "counter"]
+    counter_price_per_kg: condecimal(gt=0) | None = None
+
+    @model_validator(mode="after")
+    def counter_requires_price(self):
+        if self.decision == "counter" and self.counter_price_per_kg is None:
+            raise ValueError("counter_price_per_kg is required when countering")
+        return self
 
 
 class ConversationMemberResponse(BaseModel):

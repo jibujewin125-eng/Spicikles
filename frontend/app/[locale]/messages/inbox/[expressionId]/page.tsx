@@ -3,10 +3,12 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
-import { ArrowLeft, Loader2, AlertCircle, RefreshCw } from "lucide-react";
+import { Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { useLocale } from "next-intl";
 import { useAuth } from "@/lib/auth";
 import { ChatThread } from "@/components/chat/ChatThread";
+import { ChatHeader } from "@/components/chat/ChatHeader";
+import { onSocketEvent } from "@/lib/socket";
 import { fetchConversations, fetchConversation } from "@/lib/chat";
 import type { ConversationData } from "@/lib/chat";
 
@@ -20,6 +22,20 @@ export default function ConversationPage() {
   const [conv, setConv] = useState<ConversationData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [online, setOnline] = useState(false);
+
+  useEffect(() => {
+    const unsubOn = onSocketEvent("user_online", (data: any) => {
+      if (data.user_id === conv?.other_user_id) setOnline(true);
+    });
+    const unsubOff = onSocketEvent("user_offline", (data: any) => {
+      if (data.user_id === conv?.other_user_id) setOnline(false);
+    });
+    return () => {
+      unsubOn();
+      unsubOff();
+    };
+  }, [conv?.other_user_id]);
 
   const load = async () => {
     setLoading(true);
@@ -62,30 +78,26 @@ export default function ConversationPage() {
 
   return (
     <div className="animate-in h-full flex flex-col">
-      <div className="bg-[var(--bg-canvas)] border-b border-border px-4 sm:px-6 py-3 flex items-center gap-3">
-        <button
-          onClick={() => router.push(`/${locale}/messages/inbox`)}
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-all"
-        >
-          <ArrowLeft size={18} />
-        </button>
-        <div className="min-w-0 flex-1">
-          {loading ? (
-            <div className="h-4 w-24 bg-muted/30 rounded animate-pulse" />
-          ) : (
-            <>
-              <h1 className="text-sm font-bold text-foreground truncate">
-                {conv?.other_user_name ?? "Conversation"}
-              </h1>
-              {conv && (
-                <p className="text-[11px] text-muted-foreground capitalize">
-                  {conv.commodity.replace(/_/g, " ")}
-                </p>
-              )}
-            </>
-          )}
+      <ChatHeader
+        conversation={conv}
+        online={online}
+        loading={loading}
+        onBack={() => router.push(`/${locale}/messages/inbox`)}
+      />
+      {conv && (
+        <div className="flex items-center gap-2 border-b border-border bg-[var(--bg-canvas)] px-4 py-2 text-xs">
+          <span className="rounded-lg bg-primary/15 px-2 py-0.5 font-medium capitalize text-primary">
+            {conv.commodity.replace(/_/g, " ")}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            {conv.yield_qty_kg ? `${conv.yield_qty_kg} kg` : "Lot details"}
+            {conv.bid_price_per_kg ? ` · ₹${conv.bid_price_per_kg}/kg` : ""}
+          </span>
+          <span className="shrink-0 font-medium capitalize text-muted-foreground">
+            {conv.expression_status?.replace(/_/g, " ") ?? "Open"}
+          </span>
         </div>
-      </div>
+      )}
 
       <div className="flex-1 max-w-5xl lg:max-w-6xl mx-auto w-full flex flex-col min-h-0">
         {loading ? (
@@ -134,6 +146,8 @@ export default function ConversationPage() {
             expressionId={expressionId}
             userId={user!.id}
             otherUserName={conv.other_user_name}
+            conversation={conv}
+            isFarmer={String(user?.role ?? "").toLowerCase() === "farmer"}
           />
         )}
       </div>

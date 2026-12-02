@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import BidExpression, Message, Trader, TraderBid, User
-from app.schemas import MessageCreate
+from app.schemas import MessageCreate, OfferCreate, OfferRespond
 from app.services.bid_identity import require_bid
 from app.services.notification_service import NotificationService
 from app.services.socket_service import send_chat_message
@@ -58,8 +58,14 @@ def _message_to_dict(msg: Message) -> dict:
         "sender_role": msg.sender.role,
         "receiver_id": str(msg.receiver_id),
         "content": msg.content,
+        "message_type": msg.message_type or "text",
+        "offer": msg.offer,
+        "offer_status": msg.offer_status,
+        "client_message_id": msg.client_message_id,
         "is_read": msg.is_read,
         "created_at": str(msg.created_at) if msg.created_at else None,
+        "edited_at": str(msg.edited_at) if msg.edited_at else None,
+        "deleted_at": str(msg.deleted_at) if msg.deleted_at else None,
     }
 
 
@@ -174,6 +180,15 @@ async def get_conversations(
                 "other_user_id": str(other_user.id),
                 "other_user_name": other_user.name or other_user.email.split("@")[0],
                 "other_user_role": other_user.role,
+                "other_user_avatar_url": other_user.avatar_url,
+                "other_user_location": (
+                    (trader.manual_city or trader.zone)
+                    if trader
+                    else other_user.role
+                ),
+                "expression_status": expression.status,
+                "yield_qty_kg": str(expression.yield_qty_kg),
+                "bid_price_per_kg": str(expression.trader_bid.bid_price_per_kg),
                 "last_message": _message_to_dict(last_msg) if last_msg else None,
                 "unread_count": unread_map.get(expression.id, 0),
                 "updated_at": str(last_msg.created_at)
@@ -234,6 +249,13 @@ async def get_conversation_by_expression(
         "other_user_id": str(other_user.id),
         "other_user_name": other_user.name or other_user.email.split("@")[0],
         "other_user_role": other_user.role,
+        "other_user_avatar_url": other_user.avatar_url,
+        "other_user_location": (
+            (trader.manual_city or trader.zone) if trader else other_user.role
+        ),
+        "expression_status": expression.status,
+        "yield_qty_kg": str(expression.yield_qty_kg),
+        "bid_price_per_kg": str(expression.trader_bid.bid_price_per_kg),
     }
 
 
@@ -329,11 +351,29 @@ async def send_message(
             detail={"detail": "Cannot determine recipient", "code": "NO_RECIPIENT"},
         )
 
+    if body.client_message_id:
+        existing = await db.execute(
+            select(Message).where(
+                Message.sender_id == current_user.id,
+                Message.client_message_id == body.client_message_id,
+            )
+        )
+        existing_msg = existing.scalar_one_or_none()
+        if existing_msg:
+            result = await db.execute(
+                select(Message)
+                .options(joinedload(Message.sender), joinedload(Message.receiver))
+                .where(Message.id == existing_msg.id)
+            )
+            return _message_to_dict(result.unique().scalar_one())
+
     msg = Message(
         sender_id=current_user.id,
         receiver_id=receiver_id,
         expression_id=eid,
         content=body.content,
+        message_type="text",
+        client_message_id=body.client_message_id,
     )
     db.add(msg)
     await db.commit()
@@ -368,6 +408,183 @@ async def send_message(
         logger.warning("Post-message side effect failed", exc_info=True)
 
     return msg_dict
+
+
+@router.post("/conversations/{expression_id}/offers", response_model=dict)
+async def send_offer(
+    expression_id: str,
+    body: OfferCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Trader sends a structured offer to the farmer in this conversation."""
+    try:
+        eid = uuid.UUID(expression_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid expression ID", "code": "INVALID_ID"},
+        ) from exc
+
+    expression = await _check_participant(eid, current_user.id, db)
+    trader = (
+        await db.execute(
+            select(Trader).where(Trader.id == expression.trader_bid.trader_id)
+        )
+    ).scalar_one_or_none()
+    if not trader or current_user.id != trader.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail={"detail": "Only the trader can send an offer", "code": "FORBIDDEN"},
+        )
+
+    if body.client_message_id:
+        existing = (
+            await db.execute(
+                select(Message).where(
+                    Message.sender_id == current_user.id,
+                    Message.client_message_id == body.client_message_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing:
+            result = await db.execute(
+                select(Message)
+                .options(joinedload(Message.sender), joinedload(Message.receiver))
+                .where(Message.id == existing.id)
+            )
+            return _message_to_dict(result.unique().scalar_one())
+
+    payload = {
+        "price_per_kg": str(body.price_per_kg),
+        "quantity_kg": str(body.quantity_kg),
+        "pickup_place": body.pickup_place,
+        "note": body.note or "",
+    }
+    msg = Message(
+        sender_id=current_user.id,
+        receiver_id=expression.farmer_id,
+        expression_id=eid,
+        content="",
+        message_type="offer",
+        offer=payload,
+        offer_status="pending",
+        client_message_id=body.client_message_id,
+    )
+    db.add(msg)
+    await db.commit()
+    await db.refresh(msg)
+
+    result = await db.execute(
+        select(Message)
+        .options(joinedload(Message.sender), joinedload(Message.receiver))
+        .where(Message.id == msg.id)
+    )
+    msg_dict = _message_to_dict(result.unique().scalar_one())
+
+    try:
+        sender_name = current_user.name or current_user.email.split("@")[0]
+        await NotificationService(db).create_and_notify(
+            user_id=expression.farmer_id,
+            type="new_offer",
+            title="New offer",
+            body=f"{sender_name} sent an offer for {expression.trader_bid.commodity}",
+            metadata={"expression_id": str(eid), "offer_id": str(msg.id)},
+        )
+        await send_chat_message(expression.farmer_id, msg_dict)
+    except Exception:  # noqa: BLE001 — message is already committed
+        logger.warning("Post-offer side effect failed", exc_info=True)
+
+    return msg_dict
+
+
+@router.post("/conversations/{expression_id}/offers/{offer_id}/respond", response_model=dict)
+async def respond_to_offer(
+    expression_id: str,
+    offer_id: str,
+    body: OfferRespond,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Farmer accepts or counters a pending trader offer."""
+    try:
+        eid, oid = uuid.UUID(expression_id), uuid.UUID(offer_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid ID", "code": "INVALID_ID"},
+        ) from exc
+
+    expression = await _check_participant(eid, current_user.id, db)
+    if current_user.id != expression.farmer_id:
+        raise HTTPException(
+            status_code=403,
+            detail={"detail": "Only the farmer can respond to an offer", "code": "FORBIDDEN"},
+        )
+
+    offer_msg = (
+        await db.execute(
+            select(Message).where(
+                Message.id == oid,
+                Message.expression_id == eid,
+                Message.message_type == "offer",
+            )
+        )
+    ).scalar_one_or_none()
+    if not offer_msg:
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Offer not found", "code": "OFFER_NOT_FOUND"},
+        )
+    if offer_msg.offer_status != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail={"detail": "Offer already responded to", "code": "OFFER_ALREADY_RESPONDED"},
+        )
+
+    if body.decision == "accept":
+        offer_msg.offer_status = "accepted"
+        expression.status = "accepted"
+        system_content = f"Offer accepted at ₹{offer_msg.offer.get('price_per_kg')}/kg"
+    else:
+        offer_msg.offer_status = "countered"
+        expression.status = "contacted"
+        system_content = f"Counter offer: ₹{body.counter_price_per_kg}/kg"
+        db.add(
+            Message(
+                sender_id=current_user.id,
+                receiver_id=expression.trader_bid.trader.user_id
+                if expression.trader_bid.trader
+                else offer_msg.sender_id,
+                expression_id=eid,
+                content=system_content,
+                message_type="text",
+            )
+        )
+
+    await db.commit()
+
+    notification_body = (
+        f"Your offer for {expression.trader_bid.commodity} was accepted"
+        if body.decision == "accept"
+        else f"You received a counter offer for {expression.trader_bid.commodity}"
+    )
+    try:
+        await NotificationService(db).create_and_notify(
+            user_id=offer_msg.sender_id,
+            type="offer_response",
+            title="Offer update",
+            body=notification_body,
+            metadata={"expression_id": str(eid), "offer_id": str(oid)},
+        )
+    except Exception:  # noqa: BLE001 — notification is best-effort
+        logger.warning("Offer response notification failed", exc_info=True)
+
+    return {
+        "status": body.decision,
+        "expression_status": expression.status,
+        "message": system_content,
+    }
 
 
 @router.get("/conversations/by-bid/{bid_id}")

@@ -70,6 +70,7 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "reports.read",
         "analytics.read",
         "health.read",
+        "messages.read",
         # people
         "users.update",
         "users.suspend",
@@ -103,6 +104,7 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "reports.read",
         "analytics.read",
         "health.read",
+        "messages.read",
         "traders.verify",
         "traders.update",
         "reports.manage",
@@ -115,6 +117,7 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "reports.read",
         "analytics.read",
         "health.read",
+        "messages.read",
         "listings.moderate",
         "trading.manage",
         "reports.manage",
@@ -128,6 +131,7 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         # reply/escalate — enforced by the /admin/support routes.
         "support.read",
         "support.manage",
+        "messages.read",
         "reviews.read",
     },
     ANALYST: {
@@ -139,6 +143,7 @@ EXPECTED_MATRIX: dict[str, set[str]] = {
         "analytics.read",
         "health.read",
         "audit.read",
+        "messages.read",
         "reports.export",
         "settings.read",
         "features.read",
