@@ -38,7 +38,7 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <div className="flex flex-1">
-        {!isAuth && (
+        {!isAuth && !isMessages && (
           <Sidebar
             locale={locale}
             open={sidebarOpen}
@@ -62,13 +62,13 @@ export function AppShell({ children }: AppShellProps) {
               />
             </div>
           )}
-          <main className="flex-1 pb-20 lg:pb-0">
+          <main className={isMessages ? "flex-1" : "flex-1 pb-20 lg:pb-0"}>
             {children}
           </main>
           {isLanding && <Footer />}
         </div>
       </div>
-      {!isLanding && !isAuth && <BottomNav locale={locale} />}
+      {!isLanding && !isAuth && !isMessages && <BottomNav locale={locale} />}
     </div>
   );
 }

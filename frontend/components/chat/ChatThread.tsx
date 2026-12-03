@@ -62,6 +62,8 @@ export function ChatThread({
   const [offerPrice, setOfferPrice] = useState("");
   const [offerQty, setOfferQty] = useState("");
   const [offerPlace, setOfferPlace] = useState("");
+  const [counterForOfferId, setCounterForOfferId] = useState<string | null>(null);
+  const [counterPrice, setCounterPrice] = useState("");
   const [lastExpressionId, setLastExpressionId] = useState(expressionId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -231,12 +233,13 @@ export function ChatThread({
   const handleOfferResponse = async (
     offerId: string,
     decision: "accept" | "counter",
+    counterValue?: number,
   ) => {
     if (offerBusy) return;
     setOfferBusy(true);
     setOfferError(null);
     try {
-      const res = await respondToOffer(expressionId, offerId, decision);
+      const res = await respondToOffer(expressionId, offerId, decision, counterValue);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === offerId
@@ -248,6 +251,7 @@ export function ChatThread({
             : m,
         ),
       );
+      setCounterForOfferId(null);
       if (decision === "counter" && res.message) {
         setMessages((prev) => [
           ...prev,
@@ -433,8 +437,52 @@ export function ChatThread({
                     canRespond={isFarmer}
                     busy={offerBusy}
                     onAccept={() => handleOfferResponse(msg.id, "accept")}
-                    onCounter={() => handleOfferResponse(msg.id, "counter")}
+                    onCounter={() => {
+                      setCounterForOfferId(msg.id);
+                      setCounterPrice(msg.offer?.price_per_kg ?? "");
+                      setOfferError(null);
+                    }}
                   />
+                  {counterForOfferId === msg.id && msg.offer_status === "pending" && (
+                    <div className="mt-2 space-y-2 rounded-xl border border-border bg-card p-3">
+                      <label
+                        htmlFor={`counter-${msg.id}`}
+                        className="block text-[11px] font-medium text-muted-foreground"
+                      >
+                        Your counter price (₹/kg)
+                      </label>
+                      <input
+                        id={`counter-${msg.id}`}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={counterPrice}
+                        onChange={(e) => setCounterPrice(e.target.value)}
+                        placeholder="Enter counter price"
+                        className="h-10 w-full rounded-lg border border-border bg-muted/30 px-3 text-sm text-foreground"
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={offerBusy || Number(counterPrice) <= 0}
+                          onClick={() =>
+                            handleOfferResponse(msg.id, "counter", Number(counterPrice))
+                          }
+                        >
+                          {offerBusy ? "Sending…" : "Send counter"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setCounterForOfferId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   <p className="mt-1 text-right text-[10px] text-muted-foreground">
                     {timeAgo(msg.created_at)}
                   </p>
