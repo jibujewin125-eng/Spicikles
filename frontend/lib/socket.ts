@@ -23,19 +23,20 @@ const listeners = new Map<string, Set<EventHandler>>();
 // Through the proxy the request is same-origin, the cookie is sent, and the
 // connection is authenticated.
 //
-// The WebSocket upgrade itself does not survive the proxy — the upgrade
-// headers are not relayed, so the backend answers the upgrade request with
-// 400. That is fine: listing "polling" FIRST makes socket.io establish the
-// session over long-polling (which works and is authenticated) and only then
-// attempt an upgrade. A failed upgrade leaves the working polling connection
-// in place, so real-time events still arrive.
+// The WebSocket upgrade does not survive the Vinext/Worker /api rewrite —
+// the upgrade headers are not relayed to Render, so the backend answers it
+// with 400. Verified on the deployed Worker: the polling handshake and a
+// follow-up poll both succeed. Use polling only and disable upgrades so the
+// browser stops attempting a transport that cannot work here.
 export function connectSocket(): Socket | null {
   if (socket?.connected) return socket;
 
   socket = io("/", {
     path: "/api/socket.io",
-    transports: ["polling", "websocket"],
+    transports: ["polling"],
+    upgrade: false,
     withCredentials: true,
+    timeout: 20000,
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,

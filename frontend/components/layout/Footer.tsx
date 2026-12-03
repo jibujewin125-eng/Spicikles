@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from "react";
 import { TransitionLink as Link } from "@/components/navigation/TransitionLink";
-import { usePathname } from "next/navigation";
-import { Mail, Phone, MapPin, Globe, ExternalLink, Share2, Hash } from "lucide-react";
+import { useLocale } from "next-intl";
+import { Mail, Phone, MapPin } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 
 /**
@@ -51,8 +51,7 @@ function usePublicSettings() {
 
 export function Footer() {
   const year = new Date().getFullYear();
-  const pathname = usePathname();
-  const locale = pathname.split("/")[1] || "en";
+  const locale = useLocale();
   const { displayName, supportEmail } = usePublicSettings();
 
   return (
@@ -69,18 +68,6 @@ export function Footer() {
             <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
               Built for the spice ecosystem. From farm to market, simplified.
             </p>
-            <div className="flex gap-2 mt-6">
-              {[
-                { icon: Globe, label: "Website" },
-                { icon: ExternalLink, label: "Social" },
-                { icon: Share2, label: "Share" },
-                { icon: Hash, label: "Community" },
-              ].map((social, i) => (
-                <a key={i} href="#" className="w-8 h-8 rounded-full bg-muted/30 border border-border flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary transition-all" title={social.label}>
-                  <social.icon size={14} />
-                </a>
-              ))}
-            </div>
           </div>
 
           <div>

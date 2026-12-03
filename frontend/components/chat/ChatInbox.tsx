@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { usePathname } from "next/navigation";
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter";
 import { MessageSquare, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -9,13 +8,13 @@ import { fetchConversations } from "@/lib/chat";
 import { onSocketEvent } from "@/lib/socket";
 import { cn } from "@/components/ui/utils";
 import { ConversationRow } from "./ConversationRow";
+import { useLocale } from "next-intl";
 import type { ConversationData } from "@/lib/chat";
 
 export function ChatInbox() {
   const { user } = useAuth();
   const router = useNavigationRouter();
-  const pathname = usePathname();
-  const locale = pathname.split("/")[1] || "en";
+  const locale = useLocale();
   const [conversations, setConversations] = useState<ConversationData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

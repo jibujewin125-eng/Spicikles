@@ -15,6 +15,10 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+
 let mockAuth: { user: unknown; loading: boolean };
 
 vi.mock("@/lib/auth", () => ({

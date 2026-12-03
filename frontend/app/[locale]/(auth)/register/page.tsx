@@ -128,21 +128,6 @@ export default function RegisterPage() {
     showToast(`${provider} sign-in is a demo here. Connect your OAuth provider to enable it.`);
   };
 
-  const handleLegalClick = (legal: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    showToast(`${legal} page has not been connected yet.`);
-  };
-
-  const handleDemoLogin = (e: React.MouseEvent) => {
-    e.preventDefault();
-    showToast("Connect this link to your Spicikles login page.");
-  };
-
-  const handleHomeClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    showToast("Connect this link to your Spicikles home page.");
-  };
-
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--bg-canvas)]">
       {/* Subtle ambient background shapes matching reference */}
@@ -215,7 +200,6 @@ export default function RegisterPage() {
       {/* Home link - top left */}
       <a
         href={`/${locale}`}
-        onClick={handleHomeClick}
         className="home-link fixed top-7 left-7 lg:top-8 lg:left-8 z-10 inline-flex items-center gap-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors text-sm font-medium"
         aria-label={t("home")}
       >
@@ -246,7 +230,6 @@ export default function RegisterPage() {
           Already have an account?{" "}
           <Link
             href={`/${locale}/login`}
-            onClick={handleDemoLogin}
             className="text-[var(--text-primary)] font-semibold underline underline-offset-2 hover:text-[var(--brand-500)] transition-colors"
           >
             Sign in
@@ -459,10 +442,10 @@ export default function RegisterPage() {
             Terms & Conditions
           </Link>{", "}
           <Link
-            href="/legal/acceptable-use"
+            href="/legal/user-content"
             className="text-[#c1c8c2] underline underline-offset-3 hover:text-[var(--brand-500)] transition-colors"
           >
-            Acceptable Use Policy
+            User Content Policy
           </Link>{", and "}
           <Link
             href="/legal/privacy"
