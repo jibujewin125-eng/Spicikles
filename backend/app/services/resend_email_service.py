@@ -24,9 +24,7 @@ async def send_password_reset_email(recipient_email: str, reset_url: str) -> boo
     """Send a reset link through the centralized, logged email pipeline."""
     async with async_session_factory() as db:
         try:
-            ok = await _central_send(
-                db, recipient=recipient_email, reset_url=reset_url
-            )
+            ok = await _central_send(db, recipient=recipient_email, reset_url=reset_url)
             await db.commit()
             return ok
         except Exception:  # noqa: BLE001 — provider failures must not leak

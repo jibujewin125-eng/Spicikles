@@ -30,7 +30,12 @@ def validate_push_endpoint(endpoint: str) -> bool:
         parsed = urlparse(endpoint)
     except ValueError:
         return False
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+    ):
         return False
     host = parsed.hostname
     if not host or host.lower() in ("localhost", "localhost.localdomain"):
@@ -142,7 +147,9 @@ async def _deliver(db: AsyncSession, sub: PushSubscription, payload: dict) -> bo
         return False
 
 
-async def can_push(db: AsyncSession, user_id: UUID, notification_type: str | None = None) -> bool:
+async def can_push(
+    db: AsyncSession, user_id: UUID, notification_type: str | None = None
+) -> bool:
     """True only when push is configured and the user has not disabled it."""
     if not settings.vapid_private_key or not settings.vapid_public_key:
         return False

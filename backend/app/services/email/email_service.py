@@ -113,7 +113,12 @@ async def send_email(
 
 
 async def send_verification_email(
-    db: AsyncSession, *, recipient: str, otp: str, user_name: str, expiry_minutes: int = 5
+    db: AsyncSession,
+    *,
+    recipient: str,
+    otp: str,
+    user_name: str,
+    expiry_minutes: int = 5,
 ) -> bool:
     return await send_email(
         db,
@@ -185,7 +190,12 @@ async def send_security_alert_email(
 
 
 async def send_welcome_email(
-    db: AsyncSession, *, recipient: str, user_name: str, role: str, user_id: UUID | None = None
+    db: AsyncSession,
+    *,
+    recipient: str,
+    user_name: str,
+    role: str,
+    user_id: UUID | None = None,
 ) -> bool:
     role_path = "portal" if role == "trader" else "dashboard"
     return await send_email(

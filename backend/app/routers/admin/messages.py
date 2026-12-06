@@ -50,17 +50,29 @@ async def list_conversations(
     expressions = rows.unique().scalars().all()
 
     trader_ids = list({e.trader_bid.trader_id for e in expressions})
-    traders = {
-        t.id: t
-        for t in (
-            await db.execute(select(Trader).where(Trader.id.in_(trader_ids)))
-        ).scalars().all()
-    } if trader_ids else {}
-    user_ids = {t.user_id for t in traders.values()} | {e.farmer_id for e in expressions}
-    users = {
-        u.id: u
-        for u in (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars().all()
-    } if user_ids else {}
+    traders = (
+        {
+            t.id: t
+            for t in (await db.execute(select(Trader).where(Trader.id.in_(trader_ids))))
+            .scalars()
+            .all()
+        }
+        if trader_ids
+        else {}
+    )
+    user_ids = {t.user_id for t in traders.values()} | {
+        e.farmer_id for e in expressions
+    }
+    users = (
+        {
+            u.id: u
+            for u in (await db.execute(select(User).where(User.id.in_(user_ids))))
+            .scalars()
+            .all()
+        }
+        if user_ids
+        else {}
+    )
 
     items = []
     for e in expressions:
@@ -73,7 +85,10 @@ async def list_conversations(
             if trader_user
             else "Unknown"
         )
-        if participant and participant.lower() not in (farmer_name.lower(), trader_name.lower()):
+        if participant and participant.lower() not in (
+            farmer_name.lower(),
+            trader_name.lower(),
+        ):
             continue
         items.append(
             {
@@ -97,12 +112,16 @@ async def get_conversation(
     ctx: AdminContext = Depends(require_permission(MESSAGES_READ)),
 ):
     expression = (
-        await db.execute(
-            select(BidExpression)
-            .options(joinedload(BidExpression.trader_bid))
-            .where(BidExpression.id == expression_id)
+        (
+            await db.execute(
+                select(BidExpression)
+                .options(joinedload(BidExpression.trader_bid))
+                .where(BidExpression.id == expression_id)
+            )
         )
-    ).unique().scalar_one_or_none()
+        .unique()
+        .scalar_one_or_none()
+    )
     if expression is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -127,7 +146,10 @@ async def get_conversation(
         entity_type="bid_expression",
         entity_id=str(expression_id),
         reason="Administrator inspected a conversation thread",
-        context={"message_count": len(messages), "commodity": expression.trader_bid.commodity},
+        context={
+            "message_count": len(messages),
+            "commodity": expression.trader_bid.commodity,
+        },
     )
     await db.commit()
 

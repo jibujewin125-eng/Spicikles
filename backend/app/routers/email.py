@@ -53,7 +53,10 @@ async def get_email_preferences(
         select(EmailPreference).where(EmailPreference.user_id == current_user.id)
     )
     pref = result.scalar_one_or_none()
-    return {**_defaults(), **({f: getattr(pref, f) for f in _PREF_FIELDS} if pref else {})}
+    return {
+        **_defaults(),
+        **({f: getattr(pref, f) for f in _PREF_FIELDS} if pref else {}),
+    }
 
 
 @router.patch("/preferences")

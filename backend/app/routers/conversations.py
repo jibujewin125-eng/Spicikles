@@ -27,7 +27,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
-def _normalize_user_pair(user_id_1: uuid.UUID, user_id_2: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
+def _normalize_user_pair(
+    user_id_1: uuid.UUID, user_id_2: uuid.UUID
+) -> tuple[uuid.UUID, uuid.UUID]:
     """Normalize user pair so user_one_id < user_two_id for consistent storage."""
     if user_id_1 < user_id_2:
         return user_id_1, user_id_2
@@ -48,7 +50,10 @@ async def _get_or_create_conversation(
     if user_id == recipient_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Cannot start a conversation with yourself", "code": "SELF_MESSAGE"},
+            detail={
+                "detail": "Cannot start a conversation with yourself",
+                "code": "SELF_MESSAGE",
+            },
         ) from None
 
     user_one_id, user_two_id = _normalize_user_pair(user_id, recipient_id)
@@ -86,7 +91,9 @@ async def _get_or_create_conversation(
     await db.flush()
     await db.commit()
 
-    logger.info(f"Created new conversation {conversation.id} between {user_one_id} and {user_two_id}")
+    logger.info(
+        f"Created new conversation {conversation.id} between {user_one_id} and {user_two_id}"
+    )
     return str(conversation.id), True
 
 
@@ -134,7 +141,9 @@ async def create_conversation(
             detail={"detail": "Invalid recipient ID", "code": "INVALID_RECIPIENT"},
         ) from None
 
-    conversation_id, is_new = await _get_or_create_conversation(db, current_user.id, recipient_id)
+    conversation_id, is_new = await _get_or_create_conversation(
+        db, current_user.id, recipient_id
+    )
 
     # Fetch the full conversation for response
     conv = await _verify_participant(uuid.UUID(conversation_id), current_user.id, db)
@@ -148,9 +157,15 @@ async def create_conversation(
     members_data = [
         {
             "user_id": str(m.ConversationMember.user_id),
-            "joined_at": m.ConversationMember.joined_at.isoformat() if m.ConversationMember.joined_at else None,
-            "last_read_at": m.ConversationMember.last_read_at.isoformat() if m.ConversationMember.last_read_at else None,
-            "last_read_message_id": str(m.ConversationMember.last_read_message_id) if m.ConversationMember.last_read_message_id else None,
+            "joined_at": m.ConversationMember.joined_at.isoformat()
+            if m.ConversationMember.joined_at
+            else None,
+            "last_read_at": m.ConversationMember.last_read_at.isoformat()
+            if m.ConversationMember.last_read_at
+            else None,
+            "last_read_message_id": str(m.ConversationMember.last_read_message_id)
+            if m.ConversationMember.last_read_message_id
+            else None,
         }
         for m in members
     ]
@@ -170,7 +185,9 @@ async def create_conversation(
             "id": str(other_user.id),
             "name": other_user.name or other_user.email.split("@")[0],
             "role": other_user.role,
-        } if other_user else None,
+        }
+        if other_user
+        else None,
     }
 
 
@@ -231,7 +248,10 @@ async def get_conversations(
             Message.conversation_id,
             func.count(Message.id).label("cnt"),
         )
-        .join(ConversationMember, Message.conversation_id == ConversationMember.conversation_id)
+        .join(
+            ConversationMember,
+            Message.conversation_id == ConversationMember.conversation_id,
+        )
         .where(
             and_(
                 ConversationMember.user_id == user_id,
@@ -242,7 +262,9 @@ async def get_conversations(
         )
         .group_by(Message.conversation_id)
     )
-    unread_map = {str(row.conversation_id): row.cnt for row in unread_counts_result.all()}
+    unread_map = {
+        str(row.conversation_id): row.cnt for row in unread_counts_result.all()
+    }
 
     # Also handle members with no last_read_at (all messages unread)
     no_read_counts_result = await db.execute(
@@ -250,7 +272,10 @@ async def get_conversations(
             Message.conversation_id,
             func.count(Message.id).label("cnt"),
         )
-        .join(ConversationMember, Message.conversation_id == ConversationMember.conversation_id)
+        .join(
+            ConversationMember,
+            Message.conversation_id == ConversationMember.conversation_id,
+        )
         .where(
             and_(
                 ConversationMember.user_id == user_id,
@@ -279,20 +304,26 @@ async def get_conversations(
                 "user_id": str(m.user_id),
                 "joined_at": m.joined_at.isoformat() if m.joined_at else None,
                 "last_read_at": m.last_read_at.isoformat() if m.last_read_at else None,
-                "last_read_message_id": str(m.last_read_message_id) if m.last_read_message_id else None,
+                "last_read_message_id": str(m.last_read_message_id)
+                if m.last_read_message_id
+                else None,
             }
             for m in conv.members
         ]
 
-        result.append(ConversationResponse(
-            id=str(conv.id),
-            user_one_id=str(conv.user_one_id),
-            user_two_id=str(conv.user_two_id),
-            created_at=conv.created_at,
-            updated_at=conv.updated_at,
-            last_message_id=str(conv.last_message_id) if conv.last_message_id else None,
-            members=members_data,
-        ))
+        result.append(
+            ConversationResponse(
+                id=str(conv.id),
+                user_one_id=str(conv.user_one_id),
+                user_two_id=str(conv.user_two_id),
+                created_at=conv.created_at,
+                updated_at=conv.updated_at,
+                last_message_id=str(conv.last_message_id)
+                if conv.last_message_id
+                else None,
+                members=members_data,
+            )
+        )
 
     return result
 
@@ -324,9 +355,15 @@ async def get_conversation(
     members_data = [
         {
             "user_id": str(m.ConversationMember.user_id),
-            "joined_at": m.ConversationMember.joined_at.isoformat() if m.ConversationMember.joined_at else None,
-            "last_read_at": m.ConversationMember.last_read_at.isoformat() if m.ConversationMember.last_read_at else None,
-            "last_read_message_id": str(m.ConversationMember.last_read_message_id) if m.ConversationMember.last_read_message_id else None,
+            "joined_at": m.ConversationMember.joined_at.isoformat()
+            if m.ConversationMember.joined_at
+            else None,
+            "last_read_at": m.ConversationMember.last_read_at.isoformat()
+            if m.ConversationMember.last_read_at
+            else None,
+            "last_read_message_id": str(m.ConversationMember.last_read_message_id)
+            if m.ConversationMember.last_read_message_id
+            else None,
         }
         for m in members
     ]
@@ -337,7 +374,9 @@ async def get_conversation(
         user_two_id=str(conversation.user_two_id),
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
-        last_message_id=str(conversation.last_message_id) if conversation.last_message_id else None,
+        last_message_id=str(conversation.last_message_id)
+        if conversation.last_message_id
+        else None,
         members=members_data,
     )
 
@@ -370,14 +409,19 @@ async def mark_conversation_read(
 
     # Verify the message belongs to this conversation
     msg_result = await db.execute(
-        select(Message).where(Message.id == last_read_msg_id, Message.conversation_id == cid)
+        select(Message).where(
+            Message.id == last_read_msg_id, Message.conversation_id == cid
+        )
     )
     message = msg_result.scalar_one_or_none()
 
     if not message:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"detail": "Message not found in this conversation", "code": "MESSAGE_NOT_FOUND"},
+            detail={
+                "detail": "Message not found in this conversation",
+                "code": "MESSAGE_NOT_FOUND",
+            },
         ) from None
 
     # Update or create member read position
@@ -404,6 +448,7 @@ async def mark_conversation_read(
 
     # Update conversation updated_at for sorting
     from sqlalchemy import update
+
     await db.execute(
         update(Conversation)
         .where(Conversation.id == cid)
@@ -415,6 +460,7 @@ async def mark_conversation_read(
     # Notify other participant via WebSocket (if online)
     try:
         from app.services.socket_service import sio
+
         other_member_result = await db.execute(
             select(ConversationMember.user_id).where(
                 ConversationMember.conversation_id == cid,
@@ -479,15 +525,13 @@ async def get_messages(
 
     # Mark unread messages as read for this user
     unread_ids = [
-        m.id for m in messages
-        if m.receiver_id == current_user.id and not m.is_read
+        m.id for m in messages if m.receiver_id == current_user.id and not m.is_read
     ]
     if unread_ids:
         from sqlalchemy import update
+
         await db.execute(
-            update(Message)
-            .where(Message.id.in_(unread_ids))
-            .values(is_read=True)
+            update(Message).where(Message.id.in_(unread_ids)).values(is_read=True)
         )
 
     # Return in chronological order
@@ -499,7 +543,9 @@ async def get_messages(
                 "sender_name": m.sender.name or m.sender.email.split("@")[0],
                 "sender_role": m.sender.role,
                 "receiver_id": str(m.receiver_id),
-                "conversation_id": str(m.conversation_id) if m.conversation_id else None,
+                "conversation_id": str(m.conversation_id)
+                if m.conversation_id
+                else None,
                 "expression_id": str(m.expression_id) if m.expression_id else None,
                 "content": m.content,
                 "is_read": m.is_read,
@@ -536,13 +582,19 @@ async def send_message(
     if not content:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Message content cannot be empty", "code": "EMPTY_MESSAGE"},
+            detail={
+                "detail": "Message content cannot be empty",
+                "code": "EMPTY_MESSAGE",
+            },
         ) from None
 
     if len(content) > 5000:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"detail": "Message too long (max 5000 characters)", "code": "MESSAGE_TOO_LONG"},
+            detail={
+                "detail": "Message too long (max 5000 characters)",
+                "code": "MESSAGE_TOO_LONG",
+            },
         ) from None
 
     client_message_id = body.get("client_message_id")
@@ -561,25 +613,35 @@ async def send_message(
                 "sender_id": str(existing_msg.sender_id),
                 "receiver_id": str(existing_msg.receiver_id),
                 "conversation_id": str(existing_msg.conversation_id),
-                "expression_id": str(existing_msg.expression_id) if existing_msg.expression_id else None,
+                "expression_id": str(existing_msg.expression_id)
+                if existing_msg.expression_id
+                else None,
                 "content": existing_msg.content,
                 "is_read": existing_msg.is_read,
-                "created_at": existing_msg.created_at.isoformat() if existing_msg.created_at else None,
-                "edited_at": existing_msg.edited_at.isoformat() if existing_msg.edited_at else None,
-                "deleted_at": existing_msg.deleted_at.isoformat() if existing_msg.deleted_at else None,
+                "created_at": existing_msg.created_at.isoformat()
+                if existing_msg.created_at
+                else None,
+                "edited_at": existing_msg.edited_at.isoformat()
+                if existing_msg.edited_at
+                else None,
+                "deleted_at": existing_msg.deleted_at.isoformat()
+                if existing_msg.deleted_at
+                else None,
                 "client_message_id": existing_msg.client_message_id,
                 "duplicate": True,
             }
 
     # Determine receiver (other participant)
-    conv_result = await db.execute(
-        select(Conversation).where(Conversation.id == cid)
-    )
+    conv_result = await db.execute(select(Conversation).where(Conversation.id == cid))
     conversation = conv_result.scalar_one_or_none()
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
 
-    receiver_id = conversation.user_one_id if conversation.user_two_id == current_user.id else conversation.user_two_id
+    receiver_id = (
+        conversation.user_one_id
+        if conversation.user_two_id == current_user.id
+        else conversation.user_two_id
+    )
 
     msg = Message(
         sender_id=current_user.id,
@@ -592,6 +654,7 @@ async def send_message(
 
     # Update conversation updated_at
     from sqlalchemy import update
+
     await db.execute(
         update(Conversation)
         .where(Conversation.id == cid)
@@ -603,9 +666,7 @@ async def send_message(
 
     # Reload with sender
     result = await db.execute(
-        select(Message)
-        .options(joinedload(Message.sender))
-        .where(Message.id == msg.id)
+        select(Message).options(joinedload(Message.sender)).where(Message.id == msg.id)
     )
     msg_full = result.unique().scalar_one()
 
@@ -615,8 +676,12 @@ async def send_message(
         "sender_name": msg_full.sender.name or msg_full.sender.email.split("@")[0],
         "sender_role": msg_full.sender.role,
         "receiver_id": str(msg_full.receiver_id),
-        "conversation_id": str(msg_full.conversation_id) if msg_full.conversation_id else None,
-        "expression_id": str(msg_full.expression_id) if msg_full.expression_id else None,
+        "conversation_id": str(msg_full.conversation_id)
+        if msg_full.conversation_id
+        else None,
+        "expression_id": str(msg_full.expression_id)
+        if msg_full.expression_id
+        else None,
         "content": msg_full.content,
         "is_read": msg_full.is_read,
         "created_at": msg_full.created_at.isoformat() if msg_full.created_at else None,

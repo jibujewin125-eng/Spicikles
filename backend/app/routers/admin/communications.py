@@ -50,7 +50,9 @@ async def email_overview(
     by_status = {str(s): int(c) for s, c in rows.all()}
     today_count = (
         await db.execute(
-            select(func.count()).select_from(EmailLog).where(EmailLog.created_at >= today)
+            select(func.count())
+            .select_from(EmailLog)
+            .where(EmailLog.created_at >= today)
         )
     ).scalar() or 0
     return {
@@ -103,7 +105,9 @@ async def admin_email_events(
     db: AsyncSession = Depends(get_db),
     ctx: AdminContext = Depends(require_permission(NOTIFICATIONS_MANAGE)),
 ):
-    log = (await db.execute(select(EmailLog).where(EmailLog.id == log_id))).scalar_one_or_none()
+    log = (
+        await db.execute(select(EmailLog).where(EmailLog.id == log_id))
+    ).scalar_one_or_none()
     if log is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

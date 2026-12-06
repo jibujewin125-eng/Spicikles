@@ -250,8 +250,7 @@ async def submit_ticket(
             "subject": "We received your Spicikles support request",
             "template_name": "support_confirmation",
             "context": {
-                "user_name": (linked_user.name if linked_user else "there")
-                or "there",
+                "user_name": (linked_user.name if linked_user else "there") or "there",
                 "ticket_id": str(ticket.id)[:8],
                 "topic": body.topic,
             },

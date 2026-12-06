@@ -18,9 +18,7 @@ logger = logging.getLogger("spicikles.email")
 
 
 @router.post("/resend")
-async def resend_webhook(
-    request: Request, db: AsyncSession = Depends(get_db)
-):
+async def resend_webhook(request: Request, db: AsyncSession = Depends(get_db)):
     # Public endpoint: bound the body to a small limit before reading it.
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit() and int(content_length) > 64 * 1024:
@@ -55,7 +53,9 @@ async def resend_webhook(
 
     # Svix's message id is the stable deduplication key for retries.
     try:
-        await process_webhook_event(db, payload, event_id=request.headers.get("svix-id"))
+        await process_webhook_event(
+            db, payload, event_id=request.headers.get("svix-id")
+        )
         await db.commit()
     except Exception:  # noqa: BLE001 — a DB error must not cause infinite retries
         await db.rollback()

@@ -182,9 +182,7 @@ async def get_conversations(
                 "other_user_role": other_user.role,
                 "other_user_avatar_url": other_user.avatar_url,
                 "other_user_location": (
-                    (trader.manual_city or trader.zone)
-                    if trader
-                    else other_user.role
+                    (trader.manual_city or trader.zone) if trader else other_user.role
                 ),
                 "expression_status": expression.status,
                 "yield_qty_kg": str(expression.yield_qty_kg),
@@ -498,7 +496,9 @@ async def send_offer(
     return msg_dict
 
 
-@router.post("/conversations/{expression_id}/offers/{offer_id}/respond", response_model=dict)
+@router.post(
+    "/conversations/{expression_id}/offers/{offer_id}/respond", response_model=dict
+)
 async def respond_to_offer(
     expression_id: str,
     offer_id: str,
@@ -519,7 +519,10 @@ async def respond_to_offer(
     if current_user.id != expression.farmer_id:
         raise HTTPException(
             status_code=403,
-            detail={"detail": "Only the farmer can respond to an offer", "code": "FORBIDDEN"},
+            detail={
+                "detail": "Only the farmer can respond to an offer",
+                "code": "FORBIDDEN",
+            },
         )
 
     offer_msg = (
@@ -539,7 +542,10 @@ async def respond_to_offer(
     if offer_msg.offer_status != "pending":
         raise HTTPException(
             status_code=409,
-            detail={"detail": "Offer already responded to", "code": "OFFER_ALREADY_RESPONDED"},
+            detail={
+                "detail": "Offer already responded to",
+                "code": "OFFER_ALREADY_RESPONDED",
+            },
         )
 
     if body.decision == "accept":

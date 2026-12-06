@@ -145,14 +145,18 @@ async def process_webhook_event(
                 select(AdminAlert).where(AdminAlert.dedupe_key == dedupe_key)
             )
         ).scalar_one_or_none()
-        alert = None if existing else AdminAlert(
-            alert_type=f"email_{event_type.split('.')[-1]}",
-            severity="high" if event_type == "email.complained" else "medium",
-            title=f"Email {event_type.split('.')[-1]}",
-            body=f"An email of type {log.email_type} was {event_type.split('.')[-1]}.",
-            dedupe_key=dedupe_key,
-            related_entity_type="email_log",
-            related_entity_id=str(log.id),
+        alert = (
+            None
+            if existing
+            else AdminAlert(
+                alert_type=f"email_{event_type.split('.')[-1]}",
+                severity="high" if event_type == "email.complained" else "medium",
+                title=f"Email {event_type.split('.')[-1]}",
+                body=f"An email of type {log.email_type} was {event_type.split('.')[-1]}.",
+                dedupe_key=dedupe_key,
+                related_entity_type="email_log",
+                related_entity_id=str(log.id),
+            )
         )
         if alert is not None:
             db.add(alert)

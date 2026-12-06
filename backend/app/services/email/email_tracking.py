@@ -51,7 +51,9 @@ async def create_email_log(
     return log
 
 
-async def mark_accepted(db: AsyncSession, log: EmailLog, resend_email_id: str | None) -> None:
+async def mark_accepted(
+    db: AsyncSession, log: EmailLog, resend_email_id: str | None
+) -> None:
     """Resend accepted the request — NOT proof of delivery."""
     log.status = "sent"
     log.resend_email_id = resend_email_id

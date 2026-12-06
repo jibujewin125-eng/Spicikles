@@ -510,18 +510,28 @@ class Conversation(Base):
     user_two_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     last_message_id = Column(
         UUID(as_uuid=True),
         ForeignKey("messages.id", ondelete="SET NULL"),
         nullable=True,
     )
 
-    members = relationship("ConversationMember", back_populates="conversation", cascade="all, delete-orphan")
+    members = relationship(
+        "ConversationMember",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+    )
 
     __table_args__ = (
-        sa.UniqueConstraint("user_one_id", "user_two_id", name="uq_conversations_users"),
+        sa.UniqueConstraint(
+            "user_one_id", "user_two_id", name="uq_conversations_users"
+        ),
         sa.Index("ix_conversations_user_one", "user_one_id"),
         sa.Index("ix_conversations_user_two", "user_two_id"),
         sa.Index("ix_conversations_updated", "updated_at"),
@@ -540,7 +550,9 @@ class ConversationMember(Base):
     user_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    joined_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    joined_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     last_read_at = Column(DateTime(timezone=True), nullable=True)
     last_read_message_id = Column(
         UUID(as_uuid=True),
@@ -551,7 +563,9 @@ class ConversationMember(Base):
     conversation = relationship("Conversation", back_populates="members")
 
     __table_args__ = (
-        sa.UniqueConstraint("conversation_id", "user_id", name="uq_conversation_members"),
+        sa.UniqueConstraint(
+            "conversation_id", "user_id", name="uq_conversation_members"
+        ),
         sa.Index("ix_conversation_members_conversation", "conversation_id"),
         sa.Index("ix_conversation_members_user", "user_id"),
     )
@@ -1020,12 +1034,17 @@ class PushSubscription(Base):
 
     __tablename__ = "push_subscriptions"
     __table_args__ = (
-        UniqueConstraint("user_id", "endpoint", name="uq_push_subscription_user_endpoint"),
+        UniqueConstraint(
+            "user_id", "endpoint", name="uq_push_subscription_user_endpoint"
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     endpoint = Column(Text, nullable=False)
     p256dh = Column(Text, nullable=False)
@@ -1048,7 +1067,10 @@ class NotificationOutbox(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     channel = Column(String(20), nullable=False)  # email | push | in_app
     notification_type = Column(String(50), nullable=False)
@@ -1125,7 +1147,10 @@ class IssueReport(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     category = Column(String(50), nullable=False)
     title = Column(String(200), nullable=False)
