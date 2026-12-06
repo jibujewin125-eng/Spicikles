@@ -15,7 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models import EmailPreference
-from app.services.email.email_tracking import create_email_log, mark_accepted, mark_failed
+from app.services.email.email_tracking import (
+    create_email_log,
+    mark_accepted,
+    mark_failed,
+)
 from app.services.email.resend_client import get_resend_client
 from app.services.email.templates import render_email
 

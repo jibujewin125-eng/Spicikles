@@ -20,7 +20,6 @@ from app.models import (
     EmailEvent,
     EmailLog,
     IssueReport,
-    NotificationOutbox,
 )
 from app.routers.admin.common import Page, count_rows, pagination_params
 from app.services.email.email_queue import process_outbox

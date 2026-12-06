@@ -6,15 +6,16 @@ request to declare delivery.
 """
 
 import logging
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Mapping
+from typing import Any
 
-from svix.webhooks import Webhook, WebhookVerificationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from svix.webhooks import Webhook
 
 from app.core.config import settings
-from app.models import AdminAlert, EmailLog, EmailEvent
+from app.models import AdminAlert, EmailLog
 from app.services.email.email_tracking import record_email_event
 
 logger = logging.getLogger("spicikles.email")

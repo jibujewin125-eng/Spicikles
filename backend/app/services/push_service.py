@@ -158,9 +158,7 @@ async def can_push(db: AsyncSession, user_id: UUID, notification_type: str | Non
     if not pref.push_enabled:
         return False
     per_type = pref.per_type or {}
-    if notification_type and per_type.get(notification_type, True) is False:
-        return False
-    return True
+    return not (notification_type and per_type.get(notification_type, True) is False)
 
 
 async def send_push_to_user(

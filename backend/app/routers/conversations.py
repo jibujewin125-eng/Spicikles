@@ -6,17 +6,21 @@ Conversations are normalized to a single record per user pair (user_one_id < use
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import and_, desc, func, or_, select
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import Conversation, ConversationMember, Message, User
-from app.schemas import ConversationCreate, ConversationReadRequest, ConversationResponse
+from app.schemas import (
+    ConversationCreate,
+    ConversationReadRequest,
+    ConversationResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +49,7 @@ async def _get_or_create_conversation(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Cannot start a conversation with yourself", "code": "SELF_MESSAGE"},
-        )
+        ) from None
 
     user_one_id, user_two_id = _normalize_user_pair(user_id, recipient_id)
 
@@ -103,14 +107,14 @@ async def _verify_participant(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Conversation not found", "code": "NOT_FOUND"},
-        )
+        ) from None
 
     member_ids = [m.user_id for m in conversation.members]
     if user_id not in member_ids:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"detail": "Not a participant", "code": "FORBIDDEN"},
-        )
+        ) from None
 
     return conversation
 
@@ -128,7 +132,7 @@ async def create_conversation(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid recipient ID", "code": "INVALID_RECIPIENT"},
-        )
+        ) from None
 
     conversation_id, is_new = await _get_or_create_conversation(db, current_user.id, recipient_id)
 
@@ -219,7 +223,7 @@ async def get_conversations(
             ),
         )
     )
-    last_msg_map = {str(m.conversation_id): m for m in last_messages_result.scalars().all()}
+    _ = last_messages_result.scalars().all()  # Unused, kept for potential future use
 
     # Unread counts per conversation (messages after last_read_at)
     unread_counts_result = await db.execute(
@@ -241,7 +245,7 @@ async def get_conversations(
     unread_map = {str(row.conversation_id): row.cnt for row in unread_counts_result.all()}
 
     # Also handle members with no last_read_at (all messages unread)
-    no_read_result = await db.execute(
+    no_read_counts_result = await db.execute(
         select(
             Message.conversation_id,
             func.count(Message.id).label("cnt"),
@@ -263,7 +267,6 @@ async def get_conversations(
     # Build response
     result = []
     for conv in conversations:
-        last_msg = last_msg_map.get(str(conv.id))
         other_member = next((m for m in conv.members if m.user_id != user_id), None)
         other_user = other_member.user if other_member else None
 
@@ -307,7 +310,7 @@ async def get_conversation(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid conversation ID", "code": "INVALID_ID"},
-        )
+        ) from None
 
     conversation = await _verify_participant(cid, current_user.id, db)
 
@@ -353,7 +356,7 @@ async def mark_conversation_read(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid conversation ID", "code": "INVALID_ID"},
-        )
+        ) from None
 
     await _verify_participant(cid, current_user.id, db)
 
@@ -363,7 +366,7 @@ async def mark_conversation_read(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid message ID", "code": "INVALID_MESSAGE_ID"},
-        )
+        ) from None
 
     # Verify the message belongs to this conversation
     msg_result = await db.execute(
@@ -375,7 +378,7 @@ async def mark_conversation_read(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Message not found in this conversation", "code": "MESSAGE_NOT_FOUND"},
-        )
+        ) from None
 
     # Update or create member read position
     result = await db.execute(
@@ -390,7 +393,7 @@ async def mark_conversation_read(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Not a participant", "code": "FORBIDDEN"},
-        )
+        ) from None
 
     # Never move read position backwards
     if member.last_read_at and message.created_at <= member.last_read_at:
@@ -404,7 +407,7 @@ async def mark_conversation_read(
     await db.execute(
         update(Conversation)
         .where(Conversation.id == cid)
-        .values(updated_at=datetime.utcnow())
+        .values(updated_at=datetime.now(UTC))
     )
 
     await db.commit()
@@ -446,7 +449,7 @@ async def get_messages(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid conversation ID", "code": "INVALID_ID"},
-        )
+        ) from None
 
     await _verify_participant(cid, current_user.id, db)
 
@@ -463,7 +466,7 @@ async def get_messages(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"detail": "Invalid before timestamp", "code": "INVALID_BEFORE"},
-            )
+            ) from None
         query = query.where(Message.created_at < before_dt)
 
     query = query.order_by(desc(Message.created_at)).limit(limit + 1)
@@ -525,7 +528,7 @@ async def send_message(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Invalid conversation ID", "code": "INVALID_ID"},
-        )
+        ) from None
 
     await _verify_participant(cid, current_user.id, db)
 
@@ -534,13 +537,13 @@ async def send_message(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Message content cannot be empty", "code": "EMPTY_MESSAGE"},
-        )
+        ) from None
 
     if len(content) > 5000:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"detail": "Message too long (max 5000 characters)", "code": "MESSAGE_TOO_LONG"},
-        )
+        ) from None
 
     client_message_id = body.get("client_message_id")
     if client_message_id:
@@ -569,20 +572,12 @@ async def send_message(
             }
 
     # Determine receiver (other participant)
-    from sqlalchemy import select
-    member_result = await db.execute(
-        select(ConversationMember.user_id).where(
-            ConversationMember.conversation_id == body.get("conversation_id", ""),
-            ConversationMember.user_id != current_user.id,
-        )
-    )
-    # We need the conversation to get the other participant
     conv_result = await db.execute(
-        select(Conversation).where(Conversation.id == uuid.UUID(conversation_id))
+        select(Conversation).where(Conversation.id == cid)
     )
     conversation = conv_result.scalar_one_or_none()
     if not conversation:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
 
     receiver_id = conversation.user_one_id if conversation.user_two_id == current_user.id else conversation.user_two_id
 
@@ -600,7 +595,7 @@ async def send_message(
     await db.execute(
         update(Conversation)
         .where(Conversation.id == cid)
-        .values(updated_at=datetime.utcnow())
+        .values(updated_at=datetime.now(UTC))
     )
 
     await db.commit()

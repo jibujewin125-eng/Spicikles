@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import EmailLog, EmailEvent
+from app.models import EmailEvent, EmailLog
 
 _URL_RE = re.compile(r"https?://\S+")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
