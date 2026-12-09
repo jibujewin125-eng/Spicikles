@@ -19,6 +19,8 @@ const FEATURES_DATA = [
   {
     icon: ShieldCheck, title: "Verified Network",
     desc: "Every farmer and trader is verified. Transparent ratings, transaction history, and secure communication build trust at scale.",
+    settlementTimeframe: "TODO: real payout settlement timeframe",
+    paymentGuarantee: "TODO: real default payment guarantee terms",
   },
 ];
 
@@ -136,6 +138,22 @@ export default async function LandingPage() {
                       <f.icon className="w-6 h-6" />
                     </div>
                     <h3 className="mb-3 text-lg font-bold text-foreground">{f.title}</h3>
+                    {(f.settlementTimeframe || f.paymentGuarantee) && (
+                      <div className="mb-3 flex flex-col gap-1.5 text-xs text-muted-foreground">
+                        {f.settlementTimeframe && (
+                          <span className="flex items-center gap-1.5">
+                            <span aria-hidden="true">⏱</span>
+                            <span>{f.settlementTimeframe}</span>
+                          </span>
+                        )}
+                        {f.paymentGuarantee && (
+                          <span className="flex items-center gap-1.5">
+                            <span aria-hidden="true">🛡</span>
+                            <span>{f.paymentGuarantee}</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <p className="flex-1 text-sm leading-relaxed text-muted-foreground">{f.desc}</p>
                   </CardContent>
                 </Card>
