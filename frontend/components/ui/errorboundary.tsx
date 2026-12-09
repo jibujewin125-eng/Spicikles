@@ -1,6 +1,7 @@
 'use client';
 import { Component, ReactNode } from "react";
-import { AlertTriangle } from "lucide-react";
+import { Button } from "./button";
+import { StatusScreen } from "./StatusScreen";
 
 interface Props {
   children: ReactNode;
@@ -28,20 +29,24 @@ export default class ErrorBoundary extends Component<Props, State> {
       if (this.props.fallback) return this.props.fallback;
 
       return (
-        <div className="flex flex-col items-center justify-center min-h-[400px] px-6 text-center">
-          <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center text-2xl text-destructive mb-4">
-            !
-          </div>
-          <h2 className="text-xl font-display font-bold text-foreground mb-2">Something went wrong</h2>
-          <p className="text-sm text-muted-foreground mb-6 max-w-md">
-            {this.state.error?.message || "An unexpected error occurred"}
-          </p>
-          <button
-            onClick={() => this.setState({ hasError: false, error: undefined })}
-            className="px-4 py-[13px] bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-brand-700 transition-colors"
-          >
-            Try Again
-          </button>
+        <div className="flex min-h-[400px] items-center justify-center px-4 py-8 sm:px-6">
+          <StatusScreen
+            panel
+            kind="error"
+            title="This section didn't load"
+            description="Try again. If it keeps happening, reload the page."
+            primaryAction={
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  this.setState({ hasError: false, error: undefined })
+                }
+              >
+                Try again
+              </Button>
+            }
+          />
         </div>
       );
     }
@@ -65,20 +70,24 @@ export class SectionErrorBoundary extends Component<Props, State> {
       if (this.props.fallback) return this.props.fallback;
 
       return (
-        <div className="flex flex-col items-center justify-center py-12 px-6 text-center border border-border rounded-xl bg-muted/20">
-          <AlertTriangle className="w-8 h-8 text-amber-500 mb-3" />
-          <h3 className="text-sm font-semibold text-foreground mb-1">
-            {this.props.sectionName || "Section"} failed to load
-          </h3>
-          <p className="text-xs text-muted-foreground mb-4 max-w-sm">
-            {this.state.error?.message || "Something went wrong"}
-          </p>
-          <button
-            onClick={() => this.setState({ hasError: false, error: undefined })}
-            className="px-3 py-1.5 bg-card border border-border rounded-lg text-xs font-semibold text-foreground hover:bg-muted/50 transition-colors"
-          >
-            Try Again
-          </button>
+        <div className="flex items-center justify-center py-8">
+          <StatusScreen
+            panel
+            kind="error"
+            title={`${this.props.sectionName || "This section"} didn't load`}
+            description="Try again. The rest of the page is still available."
+            primaryAction={
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  this.setState({ hasError: false, error: undefined })
+                }
+              >
+                Try again
+              </Button>
+            }
+          />
         </div>
       );
     }

@@ -541,6 +541,25 @@
     100% { background-position: -200% 0; }
   }
 
+  /* Honest progress: a moving segment when no percentage is known. */
+  .progress-indeterminate {
+    width: 42%;
+    animation: progress-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes progress-indeterminate {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(250%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .progress-indeterminate {
+      width: 33.333%;
+      animation: none;
+      transform: none;
+    }
+  }
+
   /* ── Layout utilities ── */
   .scrollbar-hide {
     -ms-overflow-style: none;

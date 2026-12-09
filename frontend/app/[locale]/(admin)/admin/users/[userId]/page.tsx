@@ -39,6 +39,7 @@ import {
   humanizeAction,
 } from "@/components/admin/primitives";
 import { Button } from "@/components/ui/button";
+import { DownloadButton } from "@/components/ui/DownloadButton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 
@@ -181,11 +182,13 @@ export default function AdminUserDetailPage() {
               </Button>
             )}
             {canExport && (
-              <Button size="sm" variant="outline" asChild>
-                <a href={adminApi.userExportUrl(userId)} download>
-                  Export record
-                </a>
-              </Button>
+              <DownloadButton
+                url={adminApi.userExportUrl(userId)}
+                fileName={`account-${userId}.json`}
+                label="Export record"
+                size="sm"
+                variant="outline"
+              />
             )}
           </div>
         }

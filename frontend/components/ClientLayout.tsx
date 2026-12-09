@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { ReactNode } from "react";
 import { NavigationTransitionProvider } from "@/components/navigation/NavigationTransitionProvider";
 import { HelpWidget } from "@/components/HelpWidget";
+import { OnlineStatusGuard } from "@/components/layout/OnlineStatusGuard";
+import { StatusScreen } from "@/components/ui/StatusScreen";
 
 function LayoutContent({ children }: { children: ReactNode }) {
   const { loading } = useAuth();
@@ -36,15 +38,21 @@ function LayoutContent({ children }: { children: ReactNode }) {
           rendered inside the layout rather than a route, because a page only
           rendered the idle one never gets to file a ticket for itself. */}
       <HelpWidget />
+      <OnlineStatusGuard />
       {loading && (
         <div
-          className="fixed inset-0 z-[100] bg-background flex items-center justify-center"
-          aria-hidden="true"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Checking your session"
+          aria-busy="true"
+          className="fixed inset-0 z-[1900] overflow-y-auto bg-background"
         >
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-primary animate-pulse" />
-            <div className="w-24 h-3 rounded bg-muted animate-pulse" />
-          </div>
+          <StatusScreen
+            kind="loading"
+            title="Checking your session"
+            description="This only takes a moment."
+            progressLabel="Checking your session"
+          />
         </div>
       )}
     </div>

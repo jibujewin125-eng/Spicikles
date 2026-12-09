@@ -121,6 +121,48 @@ describe("ImageUpload", () => {
     );
   });
 
+  it("retries the same file after a failed upload", async () => {
+    const spy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        text: async () => JSON.stringify({ detail: "Storage is unreachable" }),
+        json: async () => JSON.parse(JSON.stringify({ detail: "Storage is unreachable" })),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            url: "/uploads/avatars/user_abc.jpg",
+            path: "avatars/user_abc.jpg",
+            storage: "local",
+          }),
+        json: async () =>
+          JSON.parse(
+            JSON.stringify({
+              url: "/uploads/avatars/user_abc.jpg",
+              path: "avatars/user_abc.jpg",
+              storage: "local",
+            }),
+          ),
+      });
+    (globalThis as any).fetch = spy;
+    const onUpload = vi.fn();
+
+    render(<ImageUpload onUpload={onUpload} />);
+    await chooseAndUpload();
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    await userEvent.click(retry);
+
+    await waitFor(() =>
+      expect(onUpload).toHaveBeenCalledWith("/uploads/avatars/user_abc.jpg"),
+    );
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
   it("uploads to the avatar bucket", async () => {
     // There is one bucket, and the component does not get to choose it.
     mockFetch({

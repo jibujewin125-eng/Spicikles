@@ -1,7 +1,8 @@
 'use client';
-import { useState, useRef, useCallback } from 'react';
-import { Upload, X, Loader2, ImagePlus, CheckCircle2 } from 'lucide-react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { Upload, X, ImagePlus, CheckCircle2 } from 'lucide-react';
 import { describeApiFailure } from '@/lib/api';
+import { TransferPanel } from './TransferPanel';
 
 interface ImageUploadProps {
   currentImage?: string | null;
@@ -39,8 +40,14 @@ export function ImageUpload({
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<File | null>(null);
+  const uploadRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => uploadRef.current?.abort(), []);
 
   const handleFile = useCallback((file: File) => {
+    uploadRef.current?.abort();
+    uploadRef.current = null;
+    setUploading(false);
     setError(null);
     setSuccess(false);
     if (!file.type.startsWith('image/')) {
@@ -59,6 +66,8 @@ export function ImageUpload({
 
   const handleUpload = useCallback(async () => {
     if (!fileRef.current) return;
+    const controller = new AbortController();
+    uploadRef.current = controller;
     setUploading(true);
     setError(null);
     try {
@@ -75,6 +84,7 @@ export function ImageUpload({
         method: 'POST',
         body: formData,
         credentials: 'include',
+        signal: controller.signal,
       });
       if (!res.ok) {
         // The body may not be JSON at all (a proxy error page, a gateway
@@ -95,11 +105,22 @@ export function ImageUpload({
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
+      if (err?.name === 'AbortError') return;
       setError(err?.message || 'Upload failed');
     } finally {
-      setUploading(false);
+      if (uploadRef.current === controller) {
+        uploadRef.current = null;
+        setUploading(false);
+      }
     }
   }, [onUpload]);
+
+  const handleCancelUpload = useCallback(() => {
+    uploadRef.current?.abort();
+    uploadRef.current = null;
+    setUploading(false);
+    setError(null);
+  }, []);
 
   const handleDelete = useCallback(async () => {
     if (onDelete) {
@@ -137,7 +158,7 @@ export function ImageUpload({
         <div
           className={`w-24 h-24 rounded-full overflow-hidden border-2 ${
             dragOver ? 'border-primary border-dashed' : 'border-border'
-          } cursor-pointer transition-all hover:opacity-80`}
+          } cursor-pointer transition-opacity hover:opacity-80`}
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
@@ -166,39 +187,45 @@ export function ImageUpload({
         )}
       </div>
 
-      {error && (
+      {error && !preview && (
         <p className="text-xs text-destructive mt-2" role="alert">{error}</p>
       )}
 
       {success && (
-        <p className="text-xs text-green-500 mt-2 flex items-center gap-1">
-          <CheckCircle2 className="w-3 h-3" /> Uploaded successfully
+        <p className="text-xs text-brand-text mt-2 flex items-center gap-1" role="status">
+          <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Uploaded successfully
         </p>
       )}
 
-      {preview && (
+      {preview && (uploading || error) && (
+        <div className="mt-3 w-full max-w-sm">
+          <TransferPanel
+            kind="uploading"
+            state={error ? 'error' : 'active'}
+            title={error ? 'Upload failed' : 'Uploading avatar'}
+            description={
+              error ??
+              'Keep this page open until your photo finishes uploading.'
+            }
+            progressLabel={error ? undefined : 'Uploading avatar'}
+            onCancel={error ? undefined : handleCancelUpload}
+            onRetry={error ? handleUpload : undefined}
+          />
+        </div>
+      )}
+
+      {preview && !uploading && !error && (
         <div className="flex items-center gap-2 mt-3">
           <button
             onClick={handleUpload}
-            disabled={uploading}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-bold hover:bg-brand-700 transition-colors disabled:opacity-50"
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-bold hover:bg-brand-700 transition-colors"
           >
-            {uploading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Uploading...
-              </>
-            ) : (
-              <>
-                <Upload className="w-4 h-4" />
-                Upload
-              </>
-            )}
+            <Upload className="w-4 h-4" aria-hidden="true" />
+            Upload
           </button>
           <button
             onClick={() => { setPreview(null); fileRef.current = null; setError(null); }}
-            disabled={uploading}
-            className="px-4 py-2 bg-muted text-foreground rounded-lg text-sm font-bold hover:bg-muted/80 transition-colors disabled:opacity-50"
+            className="px-4 py-2 bg-muted text-foreground rounded-lg text-sm font-bold hover:bg-muted/80 transition-colors"
           >
             Cancel
           </button>
