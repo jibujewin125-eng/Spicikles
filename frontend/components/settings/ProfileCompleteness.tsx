@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth"
 import { Progress } from "@/components/ui/progress"
 import { Check, ArrowRight } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
 import type { SettingsSection } from "./SettingsNav"
 
 interface CompletenessItem {
@@ -14,7 +15,12 @@ interface CompletenessItem {
   section: SettingsSection
 }
 
-export default function ProfileCompleteness({ onNavigate }: { onNavigate: (s: SettingsSection) => void }) {
+interface ProfileCompletenessProps {
+  onNavigate: (s: SettingsSection) => void
+  className?: string
+}
+
+export default function ProfileCompleteness({ onNavigate, className }: ProfileCompletenessProps) {
   const { user } = useAuth()
   const [items, setItems] = useState<CompletenessItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,22 +66,28 @@ export default function ProfileCompleteness({ onNavigate }: { onNavigate: (s: Se
   const done = items.filter(i => i.done).length
   const pct = Math.round((done / items.length) * 100)
   const missing = items.filter(i => !i.done)
+  const isComplete = missing.length === 0
 
   return (
-    <Card>
-      <CardContent className="space-y-3">
+    <Card className={cn("overflow-hidden transition-all duration-300", className)}>
+      <CardContent className="space-y-3 p-4">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-foreground">Profile completeness</span>
-          <span className="text-xs font-semibold text-muted-foreground">{pct}%</span>
+          <span className={cn("text-xs font-semibold", isComplete ? "text-brand-text" : "text-muted-foreground")}>
+            {pct}%
+          </span>
         </div>
         <Progress value={pct} className="h-2" />
         {missing.length > 0 ? (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pt-1">
             {missing.map((item) => (
               <button
                 key={item.label}
                 onClick={() => onNavigate(item.section)}
-                className="flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors w-full text-left group"
+                className={cn(
+                  "flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors w-full text-left group",
+                  "px-2 py-1.5 rounded-lg hover:bg-muted/50",
+                )}
               >
                 <ArrowRight className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                 <span>Add {item.label.toLowerCase()}</span>
@@ -83,9 +95,11 @@ export default function ProfileCompleteness({ onNavigate }: { onNavigate: (s: Se
             ))}
           </div>
         ) : (
-          <p className="text-xs text-brand-text flex items-center gap-1">
-            <Check className="h-3 w-3" /> Profile is complete
-          </p>
+          <div className="pt-1 animate-in">
+            <p className="text-xs text-brand-text flex items-center gap-1">
+              <Check className="h-3 w-3" /> Profile is complete
+            </p>
+          </div>
         )}
       </CardContent>
     </Card>

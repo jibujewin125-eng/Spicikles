@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
+import { useSettingsDraft } from "./useSettingsDraft"
 
 const COMMODITIES = ["cardamom", "black_pepper", "turmeric", "nutmeg"] as const
 const UNITS = ["kg", "quintal"] as const
@@ -25,23 +26,38 @@ interface TradingPrefs {
   preferred_quality_grade: string
 }
 
+const INITIAL_DATA: TradingPrefs = {
+  preferred_commodities: [],
+  preferred_unit: "kg",
+  preferred_payment_method: "cash",
+  preferred_delivery_method: "pickup",
+  preferred_buying_area: "",
+  preferred_quantity_range: "",
+  preferred_quality_grade: "standard",
+}
+
 export default function TradingPreferences() {
   const { role } = useAuth()
   const isTrader = role === "trader"
-  const [prefs, setPrefs] = useState<TradingPrefs>({
-    preferred_commodities: [],
-    preferred_unit: "kg",
-    preferred_payment_method: "cash",
-    preferred_delivery_method: "pickup",
-    preferred_buying_area: "",
-    preferred_quantity_range: "",
-    preferred_quality_grade: "standard",
-  })
+  const [prefs, setPrefs] = useState<TradingPrefs>(INITIAL_DATA)
   const [saving, setSaving] = useState(false)
 
+  const { saveDraft, clearDraft } = useSettingsDraft<TradingPrefs>({
+    sectionKey: "trading",
+    initialData: INITIAL_DATA,
+    onDataChange: (data) => setPrefs(data),
+  })
+
   useEffect(() => {
-    api.get<TradingPrefs>("/settings/user").then((d) => setPrefs((p) => ({ ...p, ...d }))).catch((err) => { console.error("[TradingPreferences] Failed to load preferences:", err); toast.error("Failed to load trading preferences"); })
+    api.get<TradingPrefs>("/settings/user")
+      .then((d) => setPrefs((p) => ({ ...p, ...d })))
+      .catch((err) => { console.error("[TradingPreferences] Failed to load preferences:", err); toast.error("Failed to load trading preferences"); })
   }, [])
+
+  // Save draft on changes
+  useEffect(() => {
+    saveDraft(prefs)
+  }, [prefs, saveDraft])
 
   const toggleCommodity = (c: string) => {
     setPrefs((p) => ({
@@ -56,6 +72,7 @@ export default function TradingPreferences() {
     setSaving(true)
     try {
       await api.patch("/settings/user", prefs)
+      clearDraft()
       toast.success("Trading preferences saved")
     } catch {
       toast.error("Failed to save preferences")

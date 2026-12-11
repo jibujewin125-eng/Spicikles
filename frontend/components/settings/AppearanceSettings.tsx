@@ -1,19 +1,49 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useTheme } from "@/components/ThemeProvider"
 import { api } from "@/lib/api"
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
+import { useSettingsDraft } from "./useSettingsDraft"
 
 const themes = ["system", "light", "dark"] as const
+
+interface AppearanceData {
+  theme: typeof themes[number]
+  language: string
+  currency: string
+  units: string
+}
+
+const INITIAL_DATA: AppearanceData = { theme: "system", language: "en", currency: "INR", units: "kg" }
 
 export default function AppearanceSettings() {
   const { theme, setTheme } = useTheme()
   const [language, setLanguage] = useState("en")
   const [currency, setCurrency] = useState("INR")
   const [units, setUnits] = useState("kg")
+
+  const { saveDraft, clearDraft } = useSettingsDraft<AppearanceData>({
+    sectionKey: "appearance",
+    initialData: INITIAL_DATA,
+    onDataChange: (data) => {
+      setLanguage(data.language)
+      setCurrency(data.currency)
+      setUnits(data.units)
+      // Theme is handled by useTheme hook
+    },
+  })
+
+  // Save draft on changes - useMemo to avoid recreation on every render
+  const draftData = useMemo(
+    () => ({ theme, language, currency, units }),
+    [theme, language, currency, units],
+  )
+  useEffect(() => {
+    saveDraft(draftData)
+  }, [draftData, saveDraft])
 
   const handleThemeChange = async (t: typeof theme) => {
     setTheme(t)
@@ -36,6 +66,7 @@ export default function AppearanceSettings() {
         currency: field === "currency" ? value : currency,
         units: field === "units" ? value : units,
       })
+      clearDraft()
       toast.success("Appearance updated")
     } catch {
       toast.error("Failed to save appearance")

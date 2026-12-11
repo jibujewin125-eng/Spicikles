@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { ImageUpload } from "@/components/ui/ImageUpload"
 import { toast } from "sonner"
 import { resolveUploadUrl } from "@/lib/backend-origin"
+import { useSettingsDraft } from "./useSettingsDraft"
 
 interface ProfileData {
   name: string
@@ -20,6 +21,13 @@ interface ProfileData {
   created_at: string
 }
 
+interface ProfileFormData {
+  name: string
+  email: string
+}
+
+const INITIAL_DATA: ProfileFormData = { name: "", email: "" }
+
 export default function ProfileSettings() {
   const { user, refreshUser } = useAuth()
   const [name, setName] = useState("")
@@ -27,6 +35,15 @@ export default function ProfileSettings() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  const { saveDraft, clearDraft } = useSettingsDraft<ProfileFormData>({
+    sectionKey: "profile",
+    initialData: INITIAL_DATA,
+    onDataChange: (data) => {
+      setName(data.name)
+      setEmail(data.email)
+    },
+  })
 
   useEffect(() => {
     const load = async () => {
@@ -46,6 +63,11 @@ export default function ProfileSettings() {
     }
     load()
   }, [user])
+
+  // Save draft on changes
+  useEffect(() => {
+    saveDraft({ name, email })
+  }, [name, email, saveDraft])
 
   /**
    * Remove a stored image once the profile no longer points at it.
@@ -110,6 +132,7 @@ export default function ProfileSettings() {
     try {
       await api.patch("/users/profile", { name: name.trim(), email: email.trim() })
       await refreshUser()
+      clearDraft()
       toast.success("Profile updated")
     } catch (err: any) {
       toast.error(err.message || "Failed to update profile")
@@ -119,11 +142,14 @@ export default function ProfileSettings() {
   }
 
   if (loading) {
-    return <div className="space-y-4 animate-pulse">
-      <div className="h-10 bg-muted rounded w-3/4" />
-      <div className="h-10 bg-muted rounded w-1/2" />
-      <div className="h-10 bg-muted rounded w-2/3" />
-    </div>
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="h-24 bg-muted rounded-xl w-full" />
+        <div className="h-10 bg-muted rounded-lg w-3/4" />
+        <div className="h-10 bg-muted rounded-lg w-1/2" />
+        <div className="h-10 bg-muted rounded-lg w-2/3" />
+      </div>
+    )
   }
 
   return (
@@ -140,7 +166,7 @@ export default function ProfileSettings() {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div className="space-y-2">
           <Label htmlFor="name">Full Name</Label>
           <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />

@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
+import { useSettingsDraft } from "./useSettingsDraft"
 
 interface Prefs {
   push_enabled: boolean
@@ -26,10 +27,18 @@ const NOTIFICATION_TYPES = [
   { key: "system_announcement", label: "System announcements", group: "General" },
 ]
 
+const INITIAL_PREFS: Prefs = { push_enabled: true, email_enabled: true, sound_enabled: true, per_type: {} }
+
 export default function NotificationSettings() {
   const { user } = useAuth()
-  const [prefs, setPrefs] = useState<Prefs>({ push_enabled: true, email_enabled: true, sound_enabled: true, per_type: {} })
+  const [prefs, setPrefs] = useState<Prefs>(INITIAL_PREFS)
   const [saving, setSaving] = useState(false)
+
+  const { saveDraft, clearDraft } = useSettingsDraft<Prefs>({
+    sectionKey: "notifications",
+    initialData: INITIAL_PREFS,
+    onDataChange: (data) => setPrefs(data),
+  })
 
   const fetchPrefs = useCallback(async () => {
     try {
@@ -43,10 +52,6 @@ export default function NotificationSettings() {
     } catch (err) { console.error("[NotificationSettings] Failed to load preferences:", err); }
   }, [])
 
-  // The load is started from the effect's own async body rather than
-  // straight from the effect body: a state update made synchronously by
-  // an effect forces React into a second render pass before the browser
-  // paints.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -56,6 +61,11 @@ export default function NotificationSettings() {
     })()
     return () => { cancelled = true }
   }, [fetchPrefs])
+
+  // Save draft on changes
+  useEffect(() => {
+    saveDraft(prefs)
+  }, [prefs, saveDraft])
 
   const updatePref = async (key: string, value: boolean) => {
     const newPerType = { ...prefs.per_type, [key]: value }

@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
 import { CheckCircle2, Loader2, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useSettingsDraft } from "./useSettingsDraft"
 
 const COMMENT_LIMIT = 1000
 
@@ -41,6 +42,13 @@ interface ReviewData {
   updated_at: string
 }
 
+interface RatingDraftData {
+  rating: number
+  comment: string
+}
+
+const INITIAL_DRAFT: RatingDraftData = { rating: 0, comment: "" }
+
 export function RatingSettings() {
   const { user, loading } = useAuth()
   const { replace } = useNavigationRouter()
@@ -53,6 +61,15 @@ export function RatingSettings() {
   const [submitting, setSubmitting] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const { saveDraft, clearDraft } = useSettingsDraft<RatingDraftData>({
+    sectionKey: "ratings",
+    initialData: INITIAL_DRAFT,
+    onDataChange: (data) => {
+      setRating(data.rating)
+      setComment(data.comment)
+    },
+  })
 
   useEffect(() => {
     if (!loading && !user) {
@@ -84,6 +101,11 @@ export function RatingSettings() {
     }
   }, [user])
 
+  // Save draft on changes
+  useEffect(() => {
+    saveDraft({ rating, comment })
+  }, [rating, comment, saveDraft])
+
   const active = hovered || rating
   const canSave = rating >= 1 && !submitting
 
@@ -100,6 +122,7 @@ export function RatingSettings() {
       setExisting(res.review)
       setRating(res.review.overall_rating)
       setComment(res.review.comment ?? "")
+      clearDraft()
       setSaved(true)
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Could not save your rating. Please try again.")

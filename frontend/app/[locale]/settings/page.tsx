@@ -1,10 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { TransitionLink as Link } from "@/components/navigation/TransitionLink"
 import { useAuth } from "@/lib/auth"
 import { useNavigationRouter } from "@/components/navigation/useNavigationRouter"
-import SettingsNav, { type SettingsSection } from "@/components/settings/SettingsNav"
+import { SettingsNav, SettingsSection, SettingsSectionDrawer } from "@/components/settings/SettingsNav"
 import ProfileSettings from "@/components/settings/ProfileSettings"
 import PasswordSettings from "@/components/settings/PasswordSettings"
 import NotificationSettings from "@/components/settings/NotificationSettings"
@@ -14,10 +13,13 @@ import AppearanceSettings from "@/components/settings/AppearanceSettings"
 import DangerZone from "@/components/settings/DangerZone"
 import ProfileCompleteness from "@/components/settings/ProfileCompleteness"
 import { RatingSettings } from "@/components/settings/RatingSettings"
+import { SettingsSectionLayout } from "@/components/settings/SettingsSectionLayout"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { LifeBuoy, Bug, ShieldCheck, Scale, Info, BadgeCheck, ChevronRight } from "lucide-react"
+import { TransitionLink as Link } from "@/components/navigation/TransitionLink"
+import { Input } from "@/components/ui/input"
+import { Search } from "lucide-react"
 
 const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: "Profile",
@@ -123,6 +125,8 @@ export default function SettingsPage() {
   const { user, loading } = useAuth()
   const { replace } = useNavigationRouter()
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   useEffect(() => {
     if (!loading && !user) {
@@ -147,65 +151,107 @@ export default function SettingsPage() {
 
   const renderContent = () => {
     switch (activeSection) {
-      case "profile": return <ProfileSettings />
-      case "password": return <PasswordSettings />
-      case "trading": return <TradingPreferences />
-      case "notifications": return <NotificationSettings />
-      case "security": return <SecuritySettings />
-      case "appearance": return <AppearanceSettings />
-      case "support": return <SupportSection />
-      case "ratings": return <RatingSettings />
-      case "danger": return <DangerZone />
-      default: return <ProfileSettings />
+      case "profile":
+        return <ProfileSettings />
+      case "password":
+        return <PasswordSettings />
+      case "trading":
+        return <TradingPreferences />
+      case "notifications":
+        return <NotificationSettings />
+      case "security":
+        return <SecuritySettings />
+      case "appearance":
+        return <AppearanceSettings />
+      case "support":
+        return <SupportSection />
+      case "ratings":
+        return <RatingSettings />
+      case "danger":
+        return <DangerZone />
+      default:
+        return <ProfileSettings />
     }
   }
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-6xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-foreground">Settings</h1>
-          <p className="text-sm text-muted-foreground mt-1">Manage your account and preferences</p>
+      {/* Mobile drawer for section selection */}
+      <SettingsSectionDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        active={activeSection}
+        onSelect={setActiveSection}
+      />
+
+      <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+            <p className="text-sm text-muted-foreground mt-1">Manage your account and preferences</p>
+          </div>
+
+          {/* Mobile: drawer trigger */}
+          <button
+            className="lg:hidden flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open settings navigation"
+            aria-expanded={drawerOpen}
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            <span>Sections</span>
+          </button>
         </div>
 
-        {/* Single ProfileCompleteness mount: it leads the mobile column and
-            the desktop sidebar without double-firing its API calls. */}
-        <div className="flex flex-col lg:flex-row gap-8">
-          <aside className="lg:w-64 shrink-0 space-y-4">
+        {/* Profile Completeness - visible on all screens */}
+        <ProfileCompleteness onNavigate={setActiveSection} className="mb-6" />
+
+        {/* Main content area */}
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Sidebar navigation (desktop) */}
+          <aside className="lg:w-64 shrink-0 hidden lg:block">
             <div className="lg:sticky lg:top-8 space-y-4">
-              <ProfileCompleteness onNavigate={setActiveSection} />
-              {/* Mobile: dropdown nav */}
-              <div className="lg:hidden">
-                <Select value={activeSection} onValueChange={(v) => setActiveSection(v as SettingsSection)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select section" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(SECTION_TITLES).map(([key, label]) => (
-                      <SelectItem key={key} value={key}>{label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {/* Desktop nav */}
-              <div className="hidden lg:block">
-                <SettingsNav active={activeSection} onSelect={setActiveSection} />
-              </div>
+              <SettingsNav
+                active={activeSection}
+                onSelect={setActiveSection}
+                showSearch
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+              />
             </div>
           </aside>
 
+          {/* Mobile: inline search + section list */}
+          <div className="lg:hidden space-y-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <Input
+                placeholder="Search settings..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 h-10"
+                autoComplete="off"
+              />
+            </div>
+            <SettingsNav
+              active={activeSection}
+              onSelect={setActiveSection}
+              showSearch={false}
+              searchQuery={searchQuery}
+            />
+          </div>
+
           {/* Content */}
-          <main className="flex-1 min-w-0">
-            <Card className="border-border">
-              <CardHeader>
-                <CardTitle className="text-lg">{SECTION_TITLES[activeSection]}</CardTitle>
-                <p className="text-sm text-muted-foreground">{SECTION_DESCRIPTIONS[activeSection]}</p>
-              </CardHeader>
-              <Separator />
-              <CardContent className="pt-6">
-                {renderContent()}
-              </CardContent>
-            </Card>
+          <main className="flex-1 min-w-0 lg:order-2">
+            <SettingsSectionLayout
+              title={SECTION_TITLES[activeSection]}
+              description={SECTION_DESCRIPTIONS[activeSection]}
+            >
+              {renderContent()}
+            </SettingsSectionLayout>
           </main>
         </div>
       </div>

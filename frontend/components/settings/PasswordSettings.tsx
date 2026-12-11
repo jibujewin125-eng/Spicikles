@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress"
 import { toast } from "sonner"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertTriangle, Clock } from "lucide-react"
+import { useSettingsDraft } from "./useSettingsDraft"
 
 function getPasswordStrength(pw: string): { label: string; value: number; color: string } {
   let score = 0
@@ -25,12 +26,30 @@ function getPasswordStrength(pw: string): { label: string; value: number; color:
   return { label: "Strong", value: 100, color: "bg-green-500" }
 }
 
+interface PasswordFormData {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
+const INITIAL_DATA: PasswordFormData = { currentPassword: "", newPassword: "", confirmPassword: "" }
+
 export default function PasswordSettings() {
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [cooldownRemaining, setCooldownRemaining] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
+
+  const { saveDraft, clearDraft } = useSettingsDraft<PasswordFormData>({
+    sectionKey: "password",
+    initialData: INITIAL_DATA,
+    onDataChange: (data) => {
+      setCurrentPassword(data.currentPassword)
+      setNewPassword(data.newPassword)
+      setConfirmPassword(data.confirmPassword)
+    },
+  })
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -39,10 +58,6 @@ export default function PasswordSettings() {
     } catch (err) { console.error("[PasswordSettings] Failed to fetch security status:", err); }
   }, [])
 
-  // The load is started from the effect's own async body rather than
-  // straight from the effect body: a state update made synchronously by
-  // an effect forces React into a second render pass before the browser
-  // paints.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -52,6 +67,11 @@ export default function PasswordSettings() {
     })()
     return () => { cancelled = true }
   }, [fetchStatus])
+
+  // Save draft on changes
+  useEffect(() => {
+    saveDraft({ currentPassword, newPassword, confirmPassword })
+  }, [currentPassword, newPassword, confirmPassword, saveDraft])
 
   const strength = getPasswordStrength(newPassword)
   const passwordsMatch = newPassword === confirmPassword
@@ -92,6 +112,7 @@ export default function PasswordSettings() {
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
+      clearDraft()
       fetchStatus()
     } catch (err: any) {
       const msg = err.message || "Failed to change password"
@@ -116,7 +137,7 @@ export default function PasswordSettings() {
         </Alert>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div className="space-y-2">
           <Label htmlFor="current-pw">Current Password</Label>
           <Input id="current-pw" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Enter current password" />

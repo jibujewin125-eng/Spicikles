@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useRef } from "react"
 import Image from "next/image"
 import QRCode from "qrcode"
 import { api } from "@/lib/api"
@@ -49,6 +49,13 @@ export default function SecuritySettings() {
   const [verifying, setVerifying] = useState(false)
   const [qrDataUrl, setQrDataUrl] = useState<string>("")
 
+  // Refs for focus management
+  const verifyCodeInputRef = useRef<HTMLInputElement>(null)
+  const backupCodeInputRef = useRef<HTMLInputElement>(null)
+  const recoveryEmailInputRef = useRef<HTMLInputElement>(null)
+  const disableCodeInputRef = useRef<HTMLInputElement>(null)
+  const previousActiveElementRef = useRef<HTMLElement | null>(null)
+
   const fetchStatus = useCallback(async () => {
     try {
       const [s, sess] = await Promise.all([
@@ -64,10 +71,6 @@ export default function SecuritySettings() {
     }
   }, [])
 
-  // The load is started from the effect's own async body rather than
-  // straight from the effect body: a state update made synchronously by
-  // an effect forces React into a second render pass before the browser
-  // paints.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -87,6 +90,22 @@ export default function SecuritySettings() {
       }).then(setQrDataUrl).catch(console.error)
     }
   }, [setupData])
+
+  // Focus management for dialog
+  useEffect(() => {
+    if (setupOpen) {
+      previousActiveElementRef.current = document.activeElement as HTMLElement
+      // Focus first input based on step
+      setTimeout(() => {
+        if (setupStep === "verify") verifyCodeInputRef.current?.focus()
+        else if (setupStep === "forgot") backupCodeInputRef.current?.focus()
+        else if (setupStep === "recovery") recoveryEmailInputRef.current?.focus()
+      }, 100)
+    } else if (previousActiveElementRef.current) {
+      previousActiveElementRef.current.focus()
+      previousActiveElementRef.current = null
+    }
+  }, [setupOpen, setupStep])
 
   const resetSetupDialog = () => {
     setSetupOpen(false)
@@ -215,7 +234,14 @@ export default function SecuritySettings() {
           <div className="flex items-end gap-2">
             <div className="flex-1 space-y-1">
               <Label htmlFor="disable-code" className="text-xs">Enter 6-digit code to disable</Label>
-              <Input id="disable-code" placeholder="000000" maxLength={6} value={disableCode} onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, ""))} />
+              <Input
+                ref={disableCodeInputRef}
+                id="disable-code"
+                placeholder="000000"
+                maxLength={6}
+                value={disableCode}
+                onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, ""))}
+              />
             </div>
             <Button variant="destructive" size="sm" onClick={handleDisable2FA} disabled={disableCode.length !== 6}>
               <ShieldOff className="h-4 w-4" /> Disable
@@ -307,7 +333,15 @@ export default function SecuritySettings() {
 
                 <div className="space-y-2">
                   <Label htmlFor="verify-code" className="text-sm">Enter 6-digit verification code</Label>
-                  <Input id="verify-code" placeholder="000000" maxLength={6} value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))} />
+                  <Input
+                    ref={verifyCodeInputRef}
+                    id="verify-code"
+                    placeholder="000000"
+                    maxLength={6}
+                    value={verifyCode}
+                    onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))}
+                    autoComplete="one-time-code"
+                  />
                 </div>
               </div>
             )}
@@ -318,7 +352,15 @@ export default function SecuritySettings() {
                   <p className="text-sm text-muted-foreground">Enter one of your 8-character backup codes. Each backup code can only be used once.</p>
                   <div className="space-y-2">
                     <Label htmlFor="backup-code" className="text-sm">Backup code</Label>
-                    <Input id="backup-code" placeholder="A1B2C3D4" maxLength={8} className="font-mono" value={backupCode} onChange={(e) => setBackupCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))} />
+                    <Input
+                      ref={backupCodeInputRef}
+                      id="backup-code"
+                      placeholder="A1B2C3D4"
+                      maxLength={8}
+                      className="font-mono"
+                      value={backupCode}
+                      onChange={(e) => setBackupCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))}
+                    />
                   </div>
                 </div>
               </div>
@@ -335,7 +377,15 @@ export default function SecuritySettings() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="recovery-email" className="text-sm">Your email address</Label>
-                  <Input id="recovery-email" type="email" placeholder="you@example.com" value={recoveryEmail} onChange={(e) => setRecoveryEmail(e.target.value)} />
+                  <Input
+                    ref={recoveryEmailInputRef}
+                    id="recovery-email"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={recoveryEmail}
+                    onChange={(e) => setRecoveryEmail(e.target.value)}
+                    autoComplete="email"
+                  />
                 </div>
               </div>
             )}
