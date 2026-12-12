@@ -1,6 +1,8 @@
 import asyncio
-from app.core.database import async_session_factory
+
 from sqlalchemy import text
+
+from app.core.database import async_session_factory
 
 
 async def check():
@@ -47,7 +49,5 @@ async def check():
         cols = [row[0] for row in result.fetchall()]
         print(f"Messages columns: {cols}")
 
-
-import asyncio
 
 asyncio.run(check())
