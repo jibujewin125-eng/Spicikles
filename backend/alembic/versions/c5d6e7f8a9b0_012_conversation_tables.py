@@ -88,7 +88,9 @@ def upgrade() -> None:
                 sa.ForeignKey("messages.id", ondelete="SET NULL"),
                 nullable=True,
             ),
-            sa.UniqueConstraint("user_one_id", "user_two_id", name="uq_conversations_users"),
+            sa.UniqueConstraint(
+                "user_one_id", "user_two_id", name="uq_conversations_users"
+            ),
         )
 
         op.create_index("ix_conversations_user_one", "conversations", ["user_one_id"])
@@ -134,11 +136,19 @@ def upgrade() -> None:
                 sa.ForeignKey("messages.id", ondelete="SET NULL"),
                 nullable=True,
             ),
-            sa.UniqueConstraint("conversation_id", "user_id", name="uq_conversation_members"),
+            sa.UniqueConstraint(
+                "conversation_id", "user_id", name="uq_conversation_members"
+            ),
         )
 
-        op.create_index("ix_conversation_members_conversation", "conversation_members", ["conversation_id"])
-        op.create_index("ix_conversation_members_user", "conversation_members", ["user_id"])
+        op.create_index(
+            "ix_conversation_members_conversation",
+            "conversation_members",
+            ["conversation_id"],
+        )
+        op.create_index(
+            "ix_conversation_members_user", "conversation_members", ["user_id"]
+        )
 
     # Ensure conversation_members.id has a default value
     # (in case the table was created without the default)
@@ -150,8 +160,12 @@ def upgrade() -> None:
         """)
     )
     default_val = result.scalar()
-    if not default_val or 'gen_random_uuid' not in str(default_val):
-        op.execute(sa.text("ALTER TABLE conversation_members ALTER COLUMN id SET DEFAULT gen_random_uuid()"))
+    if not default_val or "gen_random_uuid" not in str(default_val):
+        op.execute(
+            sa.text(
+                "ALTER TABLE conversation_members ALTER COLUMN id SET DEFAULT gen_random_uuid()"
+            )
+        )
 
     # ── Message enhancements ──
     # Add missing columns to messages table (they may already exist)
@@ -242,7 +256,7 @@ def upgrade() -> None:
                     JOIN traders t ON tb.trader_id = t.id
                     WHERE tb.id = :bid_id
                 """),
-                {"bid_id": trader_bid_id}
+                {"bid_id": trader_bid_id},
             )
             trader = trader_result.fetchone()
 
@@ -257,7 +271,7 @@ def upgrade() -> None:
                         SELECT id FROM conversations
                         WHERE user_one_id = :u1 AND user_two_id = :u2
                     """),
-                    {"u1": user_one, "u2": user_two}
+                    {"u1": user_one, "u2": user_two},
                 ).fetchone()
 
                 if not existing:
@@ -268,7 +282,7 @@ def upgrade() -> None:
                             VALUES (:u1, :u2, now(), now())
                             RETURNING id
                         """),
-                        {"u1": user_one, "u2": user_two}
+                        {"u1": user_one, "u2": user_two},
                     )
                     conversation_id = str(conv_result.scalar())
 
@@ -278,19 +292,37 @@ def upgrade() -> None:
                             INSERT INTO conversation_members (id, conversation_id, user_id, joined_at)
                             VALUES (gen_random_uuid(), :conv_id, :u1, now()), (gen_random_uuid(), :conv_id, :u2, now())
                         """),
-                        {"conv_id": conversation_id, "u1": user_one, "u2": user_two}
+                        {"conv_id": conversation_id, "u1": user_one, "u2": user_two},
                     )
 
 
 def downgrade() -> None:
     # Drop indexes (only if they exist)
-    op.drop_index("ix_messages_expression_created", table_name="messages", if_exists=True)
-    op.drop_index("ix_messages_sender_client_msg", table_name="messages", if_exists=True)
-    op.drop_index("ix_conversation_members_user", table_name="conversation_members", if_exists=True)
-    op.drop_index("ix_conversation_members_conversation", table_name="conversation_members", if_exists=True)
-    op.drop_index("ix_conversations_updated", table_name="conversations", if_exists=True)
-    op.drop_index("ix_conversations_user_two", table_name="conversations", if_exists=True)
-    op.drop_index("ix_conversations_user_one", table_name="conversations", if_exists=True)
+    op.drop_index(
+        "ix_messages_expression_created", table_name="messages", if_exists=True
+    )
+    op.drop_index(
+        "ix_messages_sender_client_msg", table_name="messages", if_exists=True
+    )
+    op.drop_index(
+        "ix_conversation_members_user",
+        table_name="conversation_members",
+        if_exists=True,
+    )
+    op.drop_index(
+        "ix_conversation_members_conversation",
+        table_name="conversation_members",
+        if_exists=True,
+    )
+    op.drop_index(
+        "ix_conversations_updated", table_name="conversations", if_exists=True
+    )
+    op.drop_index(
+        "ix_conversations_user_two", table_name="conversations", if_exists=True
+    )
+    op.drop_index(
+        "ix_conversations_user_one", table_name="conversations", if_exists=True
+    )
 
     # Drop columns from messages
     op.drop_column("messages", "deleted_at")

@@ -34,7 +34,9 @@ def upgrade() -> None:
 
     # Table, columns, indexes and the unique constraint come from the model.
     ensure_table("password_reset_tokens")
-    ensure_index("password_reset_tokens", "ix_password_reset_user_unused", ["user_id", "used_at"])
+    ensure_index(
+        "password_reset_tokens", "ix_password_reset_user_unused", ["user_id", "used_at"]
+    )
     ensure_unique_constraint(
         "password_reset_tokens", "uq_password_reset_token_hash", ["token_hash"]
     )
